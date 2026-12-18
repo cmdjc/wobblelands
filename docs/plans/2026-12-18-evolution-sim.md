@@ -14,7 +14,7 @@ Status: in progress
 - [x] Task 2: Environment (terrain, food, scent, spatial hash) — merged 9bd9aad; 23 tests
 - [x] Task 3: Flavor (names, narrator, obituaries) — merged; 60 tests
 - [ ] Task 4: Rendering
-- [ ] Task 5: UI panels
+- [x] Task 5: UI panels — merged; 27 helper tests, DOM checked by screenshot
 - [ ] Task 6: Simulation step (needs 1, 2)
 - [ ] Task 7: God commands, absurd events, save and replay (needs 6)
 - [ ] Task 8: App wiring, balance, end to end (needs all)
