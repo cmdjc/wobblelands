@@ -12,7 +12,7 @@ Status: in progress
 ## Progress
 - [x] Task 1: Genetics (genome, brain, species) — merged 95c14b5; 24 tests
 - [x] Task 2: Environment (terrain, food, scent, spatial hash) — merged 9bd9aad; 23 tests
-- [ ] Task 3: Flavor (names, narrator, obituaries)
+- [x] Task 3: Flavor (names, narrator, obituaries) — merged; 60 tests
 - [ ] Task 4: Rendering
 - [ ] Task 5: UI panels
 - [ ] Task 6: Simulation step (needs 1, 2)
