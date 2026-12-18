@@ -1,0 +1,218 @@
+import { CELL, WORLD_H, WORLD_W } from '../core/config';
+import { clamp } from '../core/rng';
+import type { Creature, World } from '../core/types';
+import {
+  clampCamera, panBy, screenToWorld, visibleRect, worldToScreen, zoomAtPoint, type Camera, type View,
+} from './camera';
+import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
+import { drawEffect } from './effects';
+import { drawFood } from './food';
+import { bodyRadius, pickCreature, visionRange } from './pick';
+import { createSpriteCache } from './sprites';
+import { noise, paintMap, terrainKey } from './terrain';
+
+export interface FrameView { selectedId: number | null; showVision: boolean; timeMs: number }
+
+export interface Renderer {
+  camera: Camera;
+  resize(): void;
+  render(world: World, view: FrameView): void;
+  screenToWorld(sx: number, sy: number): { x: number; y: number };
+  creatureAt(world: World, wx: number, wy: number): Creature | null;
+  pan(dxScreen: number, dyScreen: number): void;
+  zoomAt(sx: number, sy: number, factor: number): void;
+  centerOn(x: number, y: number): void;
+}
+
+const TERRAIN_SCALE = 1.5;   // offscreen pixels per world unit
+const PICK_SLOP_PX = 6;
+const CALL_LIFE = 20;        // ticks over which a call ring fades
+const YOUTH_TICKS = 300;
+
+export function createRenderer(canvas: HTMLCanvasElement): Renderer {
+  const ctx = canvas.getContext('2d')!;
+  const sprites = createSpriteCache(canvas.ownerDocument);
+  const ground = canvas.ownerDocument.createElement('canvas');
+  ground.width = WORLD_W * TERRAIN_SCALE;
+  ground.height = WORLD_H * TERRAIN_SCALE;
+  const groundCtx = ground.getContext('2d')!;
+  let groundKey: number | null = null;
+  let gooseSeen: { x: number; facing: number }[] = [];
+
+  const size = (): View => ({ w: canvas.clientWidth || canvas.width || 1, h: canvas.clientHeight || canvas.height || 1 });
+  const dpr = () => globalThis.devicePixelRatio || 1;
+
+  function resize(): void {
+    const v = size(), w = Math.round(v.w * dpr()), h = Math.round(v.h * dpr());
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  }
+
+  /** Smell trails: a sprinkle of specks, denser-looking the stronger the smell. */
+  function drawScent(world: World, rect: ReturnType<typeof visibleRect>): void {
+    const { cols, rows } = world.terrain;
+    const x0 = Math.max(0, Math.floor(rect.x0 / CELL)), x1 = Math.min(cols - 1, Math.floor(rect.x1 / CELL));
+    const y0 = Math.max(0, Math.floor(rect.y0 / CELL)), y1 = Math.min(rows - 1, Math.floor(rect.y1 / CELL));
+    ctx.fillStyle = 'rgba(214,60,170,0.3)';
+    ctx.beginPath();
+    for (let row = y0; row <= y1; row++) {
+      for (let col = x0; col <= x1; col++) {
+        const s = world.scent[row * cols + col] ?? 0;
+        if (s <= 0.05) continue;
+        const r = 1.2 + 2.4 * Math.min(1, s);
+        for (let k = 0; k < 4; k++) {
+          const i = row * cols + col;
+          const x = (col + noise(i, 20 + k)) * CELL, y = (row + noise(i, 30 + k)) * CELL;
+          ctx.moveTo(x + r, y);
+          ctx.arc(x, y, r, 0, TAU);
+        }
+      }
+    }
+    ctx.fill();
+  }
+
+  function drawVision(c: Creature, zoom: number): void {
+    const range = visionRange(c.genome);
+    const half = clamp(c.genome.fov, 0, 1) * Math.PI;
+    ctx.save();
+    ctx.lineWidth = 2 / zoom;
+    ctx.setLineDash([7 / zoom, 6 / zoom]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, range, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    if (c.genome.fov < 1) ctx.moveTo(c.x, c.y);
+    ctx.arc(c.x, c.y, range, c.heading - half, c.heading + half);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,250,180,0.2)';
+    ctx.fill();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,240,120,0.9)';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSelection(c: Creature, zoom: number, timeMs: number): void {
+    const r = Math.max(bodyRadius(c.genome) * 1.9, 13 / zoom);
+    const spin = timeMs / 700;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const [style, width] of [['#2a2622', 6], ['#fff36b', 3]] as const) {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width / zoom;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r, spin + (i * TAU) / 4, spin + (i * TAU) / 4 + 0.95);
+        ctx.stroke();
+      }
+    }
+    ctx.font = `bold ${13 / zoom}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.5 / zoom;
+    ctx.strokeStyle = '#2a2622';
+    ctx.fillStyle = '#fff';
+    const y = c.y + r + 15 / zoom;
+    ctx.strokeText(c.name, c.x, y);
+    ctx.fillText(c.name, c.x, y);
+    ctx.restore();
+  }
+
+  const renderer: Renderer = {
+    // zoom 0 clamps to "whole world fits" on the first frame
+    camera: { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0 },
+    resize,
+
+    render(world, view) {
+      resize();
+      const v = size();
+      const cam = (renderer.camera = clampCamera(renderer.camera, v));
+      const { zoom } = cam;
+      const rect = visibleRect(cam, v);
+      const seen = (x: number, y: number, m: number) => x > rect.x0 - m && x < rect.x1 + m && y > rect.y0 - m && y < rect.y1 + m;
+
+      const key = terrainKey(world.terrain);
+      if (key !== groundKey) {
+        groundKey = key;
+        groundCtx.setTransform(TERRAIN_SCALE, 0, 0, TERRAIN_SCALE, 0, 0);
+        paintMap(groundCtx, world.terrain);
+      }
+
+      ctx.save();
+      ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+      ctx.fillStyle = '#2d2933';
+      ctx.fillRect(0, 0, v.w, v.h);
+      const origin = worldToScreen(cam, v, 0, 0);
+      ctx.setTransform(dpr() * zoom, 0, 0, dpr() * zoom, dpr() * origin.x, dpr() * origin.y);
+      ctx.drawImage(ground, 0, 0, WORLD_W, WORLD_H);
+
+      drawScent(world, rect);
+      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, 20)), zoom);
+
+      for (const call of world.calls) {
+        const k = call.age / CALL_LIFE;
+        if (k >= 1 || !seen(call.x, call.y, 200)) continue;
+        ctx.strokeStyle = `rgba(255,255,255,${0.7 * (1 - k)})`;
+        ctx.lineWidth = 2 / Math.min(1, zoom);
+        for (const lag of [0, 14]) {
+          ctx.beginPath();
+          ctx.arc(call.x, call.y, Math.max(1, 14 + call.age * 6 - lag), 0, TAU);
+          ctx.stroke();
+        }
+      }
+
+      const selected = world.creatures.find((c) => c.id === view.selectedId) ?? null;
+      if (selected && view.showVision) drawVision(selected, zoom);
+
+      const { oldestId, deadliestId, parentId } = world.records;
+      for (const c of world.creatures) {
+        if (!seen(c.x, c.y, 80)) continue;
+        const youth = clamp(1 - c.age / YOUTH_TICKS, 0, 1);
+        const r = bodyRadius(c.genome) * (1 - 0.3 * youth);
+        const px = r * zoom;
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        const pose: Pose = {
+          r, heading: c.heading, mood: c.mood, youth, health: c.health,
+          phase: view.timeMs * 0.012 + c.id * 1.7,
+          gait: clamp(c.speed, 0, 1),
+          lod: px < 3.6 ? 0 : px < 12 ? 1 : 2,
+        };
+        const hats: Hats = {
+          crown: c.id === oldestId, patch: c.id === deadliestId, party: c.id === parentId, halo: c.protected,
+        };
+        if (pose.lod === 2) drawCreature(ctx, c.genome, pose, hats);
+        else stampCreature(ctx, sprites, c.genome, pose, hats);
+        ctx.restore();
+      }
+
+      if (selected) drawSelection(selected, zoom, view.timeMs);
+
+      // Geese turn to face the way they are walking.
+      const geese: typeof gooseSeen = [];
+      for (const e of world.effects) {
+        let facing = 1;
+        if (e.kind === 'goose') {
+          const was = gooseSeen[geese.length];
+          facing = !was || e.x === was.x ? was?.facing ?? 1 : e.x > was.x ? 1 : -1;
+          geese.push({ x: e.x, facing });
+        }
+        if (seen(e.x, e.y, Math.max(0, e.radius) + 450)) drawEffect(ctx, e, facing, view.timeMs);
+      }
+      gooseSeen = geese;
+      ctx.restore();
+    },
+
+    screenToWorld: (sx, sy) => screenToWorld(renderer.camera, size(), sx, sy),
+    creatureAt: (world, wx, wy) => pickCreature(world.creatures, wx, wy, PICK_SLOP_PX / Math.max(0.05, renderer.camera.zoom)),
+    pan(dx, dy) { renderer.camera = panBy(renderer.camera, size(), dx, dy); },
+    zoomAt(sx, sy, factor) {
+      const v = size();
+      renderer.camera = zoomAtPoint(clampCamera(renderer.camera, v), v, sx, sy, factor);
+    },
+    centerOn(x, y) { renderer.camera = clampCamera({ ...renderer.camera, x, y }, size()); },
+  };
+  return renderer;
+}
+
