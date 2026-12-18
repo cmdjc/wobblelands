@@ -10,8 +10,8 @@ Status: in progress
 **Spec:** docs/specs/2026-12-18-evolution-sim-design.md
 
 ## Progress
-- [ ] Task 1: Genetics (genome, brain, species)
-- [ ] Task 2: Environment (terrain, food, scent, spatial hash)
+- [x] Task 1: Genetics (genome, brain, species) — merged 95c14b5; 24 tests
+- [x] Task 2: Environment (terrain, food, scent, spatial hash) — merged 9bd9aad; 23 tests
 - [ ] Task 3: Flavor (names, narrator, obituaries)
 - [ ] Task 4: Rendering
 - [ ] Task 5: UI panels
