@@ -1,5 +1,511 @@
-import type { Ancestor, SimEvent, Species, World } from '../core/types';
+import { hashSeed, rand, type RngHolder } from '../core/rng';
+import type { Ancestor, Command, DeathCause, Genome, SimEvent, Species, World } from '../core/types';
+
+/*
+ * Templates are one string per line. Placeholders are always filled, with a
+ * vaguer phrase when the event lacks the field. {species} and {parent} are
+ * always written after "the".
+ */
+const pool = (s: string) => s.trim().split('\n').map((l) => l.trim());
+
+const BIRTH = pool(`
+  {actor} has had a child. Running total: {n}. Nobody was consulted.
+  A birth. {actor} looks at the newcomer as if it might be someone else's.
+  {actor} adds to the family, which now stands at {kids}.
+  New life arrives, courtesy of {actor}. It immediately wants food.
+  {actor} has reproduced again. The valley braces itself.
+  The miracle of birth. {actor} would like it noted that it was tiring.
+  {actor} is a parent once more, with all the qualifications that implies: none.
+  Another small one for {actor}. It has the family's vacant expression.`);
+
+const DEATHS: Record<DeathCause | 'unknown', string[]> = {
+  starved: pool(`
+    {actor} has starved after {age}. There was food nearby, in the other direction.
+    Hunger takes {actor}, who spent much of {age} walking confidently away from plants.
+    {actor} has run out of energy. The plan, such as it was, did not include lunch.
+    After {age}, {actor} discovers that eating was not optional.
+    {actor} has died of an empty stomach and, one suspects, poor navigation.
+    The last meal of {actor} turns out to have been exactly that.
+    {actor} lies down after {age}, too hungry to be disappointed.`),
+  'old age': pool(`
+    {actor} has died of old age after {age}. Against considerable odds, nothing ate them.
+    After {age}, {actor} simply stops. It is the most organised thing they ever did.
+    {actor} passes peacefully, a luxury few here can afford.
+    Old age collects {actor}, who had perhaps forgotten it was coming.
+    {actor} has finished, after {age} of mostly wandering about.
+    A long life ends. {actor} saw many things and understood very few of them.
+    {actor} dies naturally after {age}. The neighbours are unsure what that looks like.`),
+  eaten: pool(`
+    {actor} has been eaten. Nature calls this recycling.
+    After {age}, {actor} joins the food chain at a lower position than hoped.
+    {actor} is now lunch. The review was favourable.
+    The story of {actor} ends inside somebody else.
+    {actor} has been consumed. In fairness, they looked delicious.
+    {actor} lasted {age}, then met someone hungry.
+    What remains of {actor} is mostly crumbs and a lesson nobody will learn.`),
+  poisoned: pool(`
+    {actor} ate something purple. That was the whole mistake.
+    Poison claims {actor}, who had been warned by the colour.
+    {actor} has died of a meal. The meal is fine.
+    After {age}, {actor} conducts one final experiment in botany.
+    {actor} tried the swamp food. The swamp food won.
+    The stomach of {actor} has lodged a formal and fatal complaint.
+    {actor} is poisoned, and leaves behind a very useful example for others to ignore.`),
+  exposure: pool(`
+    The weather has killed {actor}, who was built for somewhere else entirely.
+    {actor} dies of exposure, having travelled to a climate and disagreed with it.
+    After {age}, {actor} is defeated by temperature.
+    {actor} stood in the wrong place for too long. The place did the rest.
+    The climate takes {actor}. It does not notice.
+    {actor} has expired from the weather, a thing they could have walked away from.
+    Wrong coat, wrong biome. Farewell, {actor}.`),
+  smitten: pool(`
+    {actor} has been smitten, and not in the romantic sense.
+    A bolt from above ends {actor}. We saw who did it.
+    {actor} is removed by divine intervention, for reasons that remain private.
+    After {age}, {actor} attracts the attention of a higher power. Briefly.
+    The heavens have reviewed the case of {actor} and were not lenient.
+    {actor} is now a small scorch mark. You know what you did.
+    Lightning, on a clear day, for {actor}. Suspicious.`),
+  meteor: pool(`
+    {actor} has been met by a meteor travelling the other way.
+    A rock from space ends {actor}, after {age} of never once looking up.
+    {actor} was standing exactly where the meteor wanted to be.
+    The odds of being struck are tiny. {actor} beat them.
+    {actor} is now part of a crater, and frankly most of the crater.
+    Space arrives without warning, and {actor} departs the same way.
+    {actor} has been flattened by astronomy.`),
+  goose: pool(`
+    The goose has killed {actor}. There will be no inquiry.
+    {actor} has been pecked out of existence.
+    After {age}, {actor} meets a goose. Only the goose leaves.
+    {actor} made eye contact with the goose.
+    The goose claims {actor} and shows no interest in remorse.
+    {actor} has fallen to a bird that does not even live here.
+    Honk. That was the last thing {actor} heard.`),
+  unknown: pool(`
+    {actor} has died after {age}. The cause is unrecorded and probably embarrassing.
+    {actor} is gone. Nobody saw anything.
+    The life of {actor} concludes without explanation.
+    {actor} has stopped, permanently and for reasons unclear.
+    We lose {actor}, though to what, we could not say.
+    {actor} has died. The paperwork is incomplete.`),
+};
+
+/** How often a death is worth a line; unlisted causes always are. */
+const DEATH_KEEP: Partial<Record<DeathCause | 'unknown', number>> = {
+  starved: 0.12, 'old age': 0.25, eaten: 0.12, poisoned: 0.3, exposure: 0.2, meteor: 0.35, unknown: 0.2,
+};
+
+const KILL = pool(`
+  {actor} has killed {target}. Table manners are not expected.
+  {actor} attacks {target}, and it goes well for exactly one of them.
+  A successful hunt. {actor} looks surprised. {target} looked more so.
+  {actor} has turned {target} into groceries.
+  The dispute between {actor} and {target} is now settled.
+  {target} has been downgraded from neighbour to snack by {actor}.
+  {actor} strikes. Somewhere in there was a decision, made by a very small brain.
+  {actor} has ended {target}, and will tell no one, lacking the vocabulary.`);
+
+const SHARE = pool(`
+  {actor} shares food with {target}. We are as startled as you.
+  In a shocking display of manners, {actor} feeds {target}.
+  {actor} gives {target} some energy and receives nothing, not even a thank-you.
+  Kindness has been observed. {actor}, towards {target}. We have the footage.
+  {actor} splits a meal with {target}, against all financial advice.
+  {target} is hungry. {actor}, for once, does something about it.
+  A tender moment between {actor} and {target}. It will not last.`);
+
+const FIRST_MEAL = pool(`
+  History is made: {actor} has deliberately eaten something. The first meal in this world.
+  {actor} discovers food. Others had been walking past it all morning.
+  The first meal ever. {actor} appears to recommend it.
+  {actor} puts something in their mouth and, astonishingly, it is the right something.
+  A breakthrough. {actor} has invented lunch.
+  {actor} eats. Civilisation can now begin, or at least snacking.
+  First meal of the world goes to {actor}, who does not grasp the honour.`);
+
+const FIRST_KILL = pool(`
+  {actor} has made the first kill. Things were nice while they lasted.
+  Violence arrives, and {actor} is holding the door for it.
+  The first creature to kill another: {actor}. Their parents had such hopes.
+  {actor} has discovered that neighbours are made of food.
+  An ugly first. {target} is gone, and {actor} is looking at everyone else differently.
+  {actor} invents predation. There is no patent office.
+  Until today nobody had been murdered. Well done, {actor}.`);
+
+const FIRST_SEX = pool(`
+  {actor} and {target} have had the world's first sexual reproduction. It was brief and confusing.
+  For the first time, it takes two. {actor} found {target}, and neither ran away.
+  Romance is invented by {actor}. {target} was also there.
+  The first couple: {actor} and {target}. Splitting in half is suddenly old-fashioned.
+  {actor} has declined to reproduce alone, the first ever to be so picky.
+  A historic courtship between {actor} and {target}, conducted mostly by standing nearby.
+  {actor} and {target} pool their genes, with no idea what they are doing.`);
+
+const SPECIATION = pool(`
+  A new species: the {species}. It is very like the old one, but insists otherwise.
+  The {species} has split from the {parent}. Family gatherings will be awkward.
+  Enough small mistakes have accumulated to call it the {species}.
+  Science welcomes the {species}. The {species} does not notice.
+  After much mutation, the {parent} has produced something it cannot explain: the {species}.
+  Behold the {species}, a bold new way of being slightly different.
+  The {species} now exists. We have prepared a small plaque.
+  A branch sprouts from the {parent}. We are calling it the {species}.`);
+
+const EXTINCTION = pool(`
+  The {species} is extinct. The last one had no idea.
+  We bid farewell to the {species}, which will be missed by scientists and, briefly, predators.
+  That was the last of the {species}. Please update your notes.
+  The {species} has left the gene pool and will not be getting back in.
+  Extinction for the {species}. It tried several things, mostly the same thing.
+  There are now no members of the {species}, which is the fewest you can have.
+  The {species} ends here, a bold experiment with a clear result.
+  Gone: the {species}. Somewhere, a niche sits vacant and slightly relieved.`);
+
+const POPULATION = pool(`
+  Census time: {creatures}. Each believes itself the main one.
+  The land now holds {creatures}, give or take a corpse.
+  Population report: {creatures}. Housing remains unregulated.
+  We count {creatures}. We counted twice, because they will not stand still.
+  The headcount reaches {creatures}. Heads vary in quality.
+  There are presently {creatures} out there, nearly all of them hungry.
+  Latest figures show {creatures}. Make of that what you will.`);
+
+const RECORD_OLDEST = pool(`
+  {actor} is now the oldest creature alive, mainly by not dying.
+  A crown for {actor}, our most elderly resident. They have seen several bushes.
+  {actor} takes the title of oldest living thing and shows no sign of wisdom.
+  The new elder is {actor}. Younger creatures may consult them, at their own risk.
+  {actor} has outlasted everyone currently breathing.
+  Seniority passes to {actor}, who has done nothing to earn it except persist.`);
+
+const RECORD_DEADLIEST = pool(`
+  {actor} is now the deadliest creature in the land. Please do not congratulate them up close.
+  The most dangerous animal alive is currently {actor}.
+  {actor} leads the kill count, a list nobody should want to lead.
+  Neighbours of {actor}: this is your notice to move.
+  A new apex menace has emerged, and it answers to {actor}. Or rather, it does not answer.
+  {actor} has the worst record in the valley, and seems pleased about it.`);
+
+const RECORD_PARENT = pool(`
+  {actor} is now the most prolific parent, with {kids}. Names are running out.
+  With {kids}, {actor} takes the family record.
+  {actor} has {kids}, more than anyone, and remembers none of their birthdays.
+  Top parent: {actor}, on {kids}. A party hat has been issued.
+  {actor} leads the breeding tables with {kids}.
+  Nobody has more offspring than {actor}: {kids}, and counting.`);
+
+const RECORD_OTHER = pool(`
+  {actor} has set a record. We are checking what for.
+  A record falls to {actor}, who was not trying.
+  {actor} is now officially the most something.
+  History notes an achievement by {actor}, details to follow.
+  {actor} has done something nobody alive has done as much.
+  A new record holder: {actor}. There is no prize money.`);
+
+const DISASTER = pool(`
+  A meteor. Those underneath are advised to have been elsewhere.
+  Something large and on fire has arrived from above.
+  A meteor strikes. The survivors agree never to discuss it, being unable to.
+  The sky has thrown a rock. It is not the first time and it is never polite.
+  Impact. One region has been redecorated, at speed.
+  A visitor from space, staying only long enough to leave a hole.
+  A meteor lands, and natural selection briefly becomes a matter of address.`);
+
+const GOOSE = pool(`
+  A goose has arrived. It is not part of this ecosystem and does not care.
+  There is a goose. Nobody ordered a goose.
+  The goose is here, with opinions.
+  A visiting goose surveys the valley and finds everyone in it offensive.
+  Honk. The scientific term for this is a problem.
+  A goose descends. Natural selection now includes a bird with a grudge.
+  The goose walks among them, unbothered by evolution, having finished it.`);
+
+const SOUP = pool(`
+  A suspicious soup has appeared. Who made it is not a question we ask.
+  There is soup. It is warm, unexplained and faintly humming.
+  An unattended soup. Those who sip it may have unusual grandchildren.
+  The primordial soup is back for a limited run.
+  A bowl of something has materialised. The creatures, having no standards, approach.
+  Soup of the day: mutation.
+  Somebody has left soup lying about. Genetics will never forgive them.`);
+
+const RAIN = pool(`
+  It is raining. The plants are thrilled and the rest are merely wet.
+  Rain arrives, bringing salad.
+  A generous downpour. Expect greenery, then crowds.
+  The heavens open, for once without lightning.
+  Rain. Every seed in the valley takes it personally, in a good way.
+  Water falls from the sky, and the buffet restocks.
+  A shower passes over. No creature owns an umbrella.`);
+
+const GOD: Record<Command['type'] | 'unknown', string[]> = {
+  food: pool(`
+    Food has appeared from nowhere. The creatures do not ask questions.
+    A snack falls from the heavens. Somebody is feeling generous.
+    You have provided catering. It may or may not agree with them.
+    Fresh provisions materialise, undermining the entire concept of effort.
+    A mysterious benefactor has set the table.
+    Manna, or something like it, is delivered to the valley.`),
+  spawn: pool(`
+    A new creature appears, fully formed and with no explanation to offer.
+    You have made a creature. It looks at you, or possibly at a shrub.
+    Somebody has been created. No parents, no childhood, straight into it.
+    A newcomer drops in. The locals are not informed.
+    Life, instantly. The older method took much longer.
+    Out of thin air comes {target}, who has a lot of catching up to do.`),
+  smite: pool(`
+    The finger of judgment descends on {target}.
+    You have smitten {target}. We will say they had it coming.
+    Lightning finds {target} with unnatural accuracy.
+    A god has taken a personal dislike to {target}.
+    Zap. The file on {target} is closed.
+    Without trial or warning, {target} receives the sky.`),
+  meteor: pool(`
+    You have ordered a meteor. Delivery is prompt.
+    A god reaches for the big rock.
+    Somebody up there is in a mood. Incoming.
+    The sky darkens on request.
+    You have chosen violence, in its astronomical form.
+    A meteor, called by name. The valley had been having a nice day.`),
+  paint: pool(`
+    The land rearranges itself. Residents were not given notice.
+    A god is landscaping.
+    Geography has been revised. Maps are now wrong.
+    The ground underfoot changes its mind.
+    New terrain, installed overnight. The planning committee did not sit.
+    You redecorate. The inhabitants must now live in it.`),
+  setting: pool(`
+    The laws of nature have been quietly amended.
+    Somebody has adjusted a dial. Physics carries on as if nothing happened.
+    A god fiddles with the rules mid-game.
+    The universe has updated its terms and conditions.
+    Conditions have changed, by decree.
+    You turn a knob. Consequences to follow.`),
+  clone: pool(`
+    There are now two of {target}. Neither finds this remarkable.
+    You have copied {target}, flaws included.
+    A duplicate of {target} steps out, with the same opinions about shrubs.
+    By popular demand of one, more {target}.
+    Cloning complete. {target} is no longer a limited edition.
+    The blueprint of {target} has been run off again.`),
+  pair: pool(`
+    You have arranged a marriage. Nobody asked {target}.
+    A god plays matchmaker, with {target} as the project.
+    An arranged union involving {target}. The chemistry is compulsory.
+    Romance, by divine order. {target} complies.
+    You introduce {target} to someone nice and leave no alternative.
+    Selective breeding is under way, and {target} has been selected.`),
+  protect: pool(`
+    The immortality paperwork for {target} has been revised.
+    You have taken a special interest in {target}. Others may feel this is unfair.
+    A god reviews whether {target} is allowed to die.
+    The rules of mortality have been changed for exactly one: {target}.
+    Favouritism, concerning {target}, has been noted.
+    The divine insurance policy on {target} has been updated.`),
+  editGene: pool(`
+    You have reached into {target} and turned something.
+    A gene has been altered. {target} feels different and cannot say how.
+    Some light editing of {target}, without consent.
+    A god corrects a design decision in {target}.
+    The blueprint of {target} now has handwriting on it.
+    {target} has been improved, or at any rate changed.`),
+  mutate: pool(`
+    {target} has been scrambled. Results are pending.
+    You give {target} a good genetic shake.
+    A burst of mutation hits {target}, who was fine as they were.
+    {target} is now slightly someone else.
+    Random changes are applied to {target}, in the name of curiosity.
+    The genes of {target} have been rearranged by an amateur.`),
+  unknown: pool(`
+    A mysterious force has intervened.
+    Something godlike just happened. We are not sure what.
+    You have meddled.
+    The hand of a higher power is at work, fiddling.
+    Divine interference has been detected.
+    A god does something. The creatures pretend not to see.`),
+};
+
+/** A private stream per key, so lines are stable and the sim RNG is never touched. */
+const stream = (key: string): RngHolder => ({ rngState: hashSeed(key) });
+const choose = <T>(h: RngHolder, xs: readonly T[]): T => xs[Math.floor(rand(h) * xs.length)];
+const has = <K extends string>(table: Record<K, unknown>, key: string | undefined): key is K =>
+  key !== undefined && Object.prototype.hasOwnProperty.call(table, key);
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function duration(ticks: number): string {
+  const days = ticks / 300;
+  return days < 0.5 ? 'less than a day' : count(Math.round(days), 'day', 'days');
+}
+
+const speciesById = (world: World, id: number | null | undefined): Species | undefined =>
+  world.species.find((s) => s.id === id);
+
+/** Capitalises the start of every sentence, for fallbacks that open one. */
+const sentenceCase = (s: string) => s.replace(/(^|[.!?] )([a-z])/g, (_, lead, c) => lead + c.toUpperCase());
+
+const fill = (template: string, values: Record<string, string>) =>
+  sentenceCase(template.replace(/\{(\w+)\}/g, (_, key) => values[key]));
+
+function values(event: SimEvent, world: World): Record<string, string> {
+  const species = speciesById(world, event.speciesId);
+  const n = Number.isFinite(event.value) ? event.value : undefined;
+  return {
+    actor: event.actor || 'a local creature',
+    target: event.target || 'one of the locals',
+    species: event.species || species?.name || 'species in question',
+    parent: speciesById(world, species?.parentId)?.name || 'previous lot',
+    age: n === undefined ? 'an unrecorded length of time' : duration(n),
+    n: n === undefined ? 'several' : String(n),
+    kids: n === undefined ? 'several children' : count(n, 'child', 'children'),
+    creatures: n === undefined ? 'a great many creatures' : count(n, 'creature', 'creatures'),
+  };
+}
+
+/** The templates that suit an event, and the share of such events worth a line. */
+function templates(event: SimEvent): [string[], number] {
+  switch (event.kind) {
+    case 'birth': return [BIRTH, 0.08];
+    case 'death': {
+      const cause = has(DEATHS, event.cause) ? event.cause : 'unknown';
+      return [DEATHS[cause], DEATH_KEEP[cause] ?? 1];
+    }
+    case 'kill': return [KILL, 0.25];
+    case 'share': return [SHARE, 0.25];
+    case 'first-meal': return [FIRST_MEAL, 1];
+    case 'first-kill': return [FIRST_KILL, 1];
+    case 'first-sex': return [FIRST_SEX, 1];
+    case 'speciation': return [SPECIATION, 1];
+    case 'extinction': return [EXTINCTION, 1];
+    case 'population': return [POPULATION, 1];
+    case 'record':
+      return [event.detail === 'oldest' ? RECORD_OLDEST
+        : event.detail === 'deadliest' ? RECORD_DEADLIEST
+        : event.detail === 'parent' ? RECORD_PARENT : RECORD_OTHER, 1];
+    case 'disaster': return [DISASTER, 1];
+    case 'goose': return [GOOSE, 1];
+    case 'soup': return [SOUP, 1];
+    case 'rain': return [RAIN, 1];
+    case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
+  }
+}
+
 /** Returns a narrator line, or null if the event is not worth remarking on. */
-export function narrate(_event: SimEvent, _world: World): string | null { return null; }
-export function obituary(a: Ancestor, _world: World): string { return `${a.name} is no longer with us.`; }
-export function speciesBlurb(s: Species, _world: World): string { return s.name; }
+export function narrate(event: SimEvent, world: World): string | null {
+  const [lines, keep] = templates(event);
+  const h = stream(`${world.seed}:${event.kind}:${event.id}`);
+  if (rand(h) >= keep) return null;
+  return fill(choose(h, lines), values(event, world));
+}
+
+const EPITAPHS: Record<DeathCause | 'unknown', string[]> = {
+  starved: pool(`
+    The cause was hunger, within sight of several perfectly good plants.
+    They starved, having never quite cracked the business of lunch.
+    An empty stomach did it.`),
+  'old age': pool(`
+    They died of old age, which around here counts as showing off.
+    Old age got there before anything with teeth could.
+    They simply wore out, a rare and enviable achievement.`),
+  eaten: pool(`
+    They were eaten, and by all accounts went down well.
+    The cause of death was somebody else's appetite.
+    They ended as a meal, contributing more than ever before.`),
+  poisoned: pool(`
+    Poison was the cause; the warning colour was ignored.
+    They ate something that was, on reflection, not food.
+    A toxic meal settled the matter.`),
+  exposure: pool(`
+    The weather killed them, slowly and without malice.
+    They succumbed to a climate they were never built for.
+    Exposure did it, in a place they could have simply left.`),
+  smitten: pool(`
+    They were smitten from above, with no right of appeal.
+    A god struck them down, and you know which one.
+    Divine lightning was the cause, and no explanation was offered.`),
+  meteor: pool(`
+    A meteor was the cause, and very nearly the headstone.
+    They were struck by a rock from space, which is at least memorable.
+    The sky fell, specifically on them.`),
+  goose: pool(`
+    A goose was responsible and has declined to comment.
+    They were pecked to death by a visiting goose.
+    The goose got them.`),
+  unknown: pool(`
+    The cause of death was not recorded.
+    How it happened is anybody's guess.
+    No witness has come forward.`),
+};
+
+export function obituary(a: Ancestor, world: World): string {
+  const h = stream(`obituary:${world.seed}:${a.id}`);
+  const alive = a.died === null && a.cause === null;
+  const names = a.parents.map((id) => world.lineage[id]?.name).filter(Boolean);
+  const v = {
+    name: a.name,
+    species: speciesById(world, a.speciesId)?.name || 'species nobody wrote down',
+    age: duration((a.died ?? world.tick) - a.born),
+    parents: names.join(' and '),
+  };
+
+  const family = a.parents.length === 0
+    ? choose(h, pool(`
+        No parents are on record; {name} simply turned up.
+        They had no parents to disappoint.
+        They came with no family, and no family has come forward.`))
+    : names.length === 0
+      ? choose(h, pool(`
+          Their parents have since slipped out of the records.
+          Who raised them, if anyone, is lost to history.
+          The family tree above them has been pruned.`))
+      : choose(h, pool(`
+          They were the child of {parents}, who did what they could.
+          They are descended from {parents}, and it showed.
+          Born to {parents}, they never wrote home.`));
+
+  if (alive) {
+    const still = choose(h, pool(`
+      {name} of the {species} is still alive after {age}, which makes this obituary premature.
+      {name} of the {species}, {age} in, remains living and would rather you did not rush them.`));
+    return `${fill(still, v)} ${fill(family, v)}`;
+  }
+  const life = choose(h, pool(`
+    {name} of the {species} lived for {age}.
+    {name}, a member of the {species}, managed {age}.
+    The {species} mourns {name}, who lasted {age}.
+    {name} of the {species} leaves us after {age}.`));
+  const end = choose(h, EPITAPHS[has(EPITAPHS, a.cause ?? undefined) ? a.cause! : 'unknown']);
+  return [life, end, family].map((s) => fill(s, v)).join(' ');
+}
+
+const stature = (g: Genome) => (g.size < 0.9 ? 'small' : g.size > 1.5 ? 'large' : 'middling');
+const diet = (g: Genome) => (g.diet < 0.33 ? 'herbivore' : g.diet > 0.66 ? 'carnivore' : 'omnivore');
+
+export function speciesBlurb(s: Species, world: World): string {
+  const h = stream(`species:${world.seed}:${s.id}`);
+  const g = s.founder;
+  const habits = {
+    herbivore: ['It grazes, and regards anything that fights back as poor value.', 'It eats plants, slowly and with enormous concentration.'],
+    omnivore: ['It will eat a leaf or a neighbour, depending on which is closer.', 'It has no principles at mealtimes.'],
+    carnivore: ['It prefers food that was recently walking about.', 'It views the other residents as a sort of mobile pantry.'],
+  }[diet(g)];
+  const home = g.thermal < -0.33 ? 'It favours the cold and complains in the warm.'
+    : g.thermal > 0.33 ? 'It thrives in the heat and sulks anywhere cooler.'
+    : 'It prefers mild weather and no surprises.';
+  const swamp = g.toxinResist > 0.5 ? ' Its stomach tolerates swamp food that would finish off most visitors.' : '';
+  const breeding = g.sexuality > 0.5
+    ? `It needs a mate to reproduce, and is ${g.choosiness > 0.5 ? 'extremely particular' : 'not at all fussy'} about which.`
+    : 'It reproduces by splitting, which saves a great deal of small talk.';
+  const parent = speciesById(world, s.parentId);
+  const origin = parent ? ` It branched off from the ${parent.name}.` : '';
+
+  let fate: string;
+  if (s.extinctTick !== null) {
+    fate = `Now extinct, after ${duration(s.extinctTick - s.bornTick)} and ${count(s.totalBorn, 'individual', 'individuals')} in total.`;
+  } else {
+    fate = `Currently ${count(s.count, 'living member', 'living members')}, from a peak of ${s.peakCount}.`;
+  }
+  return `The ${s.name} is a ${stature(g)} ${diet(g)}. ${choose(h, habits)} ${home}${swamp} ${breeding}${origin} ${fate}`;
+}
