@@ -1,0 +1,208 @@
+/**
+ * Shared data model. Everything inside World is plain JSON (no classes, Maps,
+ * typed arrays, Infinity or NaN) so that save/load and replay are trivial.
+ */
+
+export const TERRAIN = ['grass', 'forest', 'desert', 'tundra', 'swamp', 'water', 'rock'] as const;
+export type TerrainKind = (typeof TERRAIN)[number];
+
+export interface Terrain {
+  cols: number;
+  rows: number;
+  /** Row-major indices into TERRAIN, length cols*rows. */
+  cells: number[];
+}
+
+export interface Genome {
+  size: number;          // 0.5..2.5   body radius multiplier
+  speed: number;         // 0.5..2.5   max speed multiplier
+  sense: number;         // 0.5..2.0   vision range multiplier
+  fov: number;           // 0.2..1.0   fraction of a full circle it can see
+  diet: number;          // 0 herbivore .. 1 carnivore
+  toxinResist: number;   // 0..1
+  thermal: number;       // -1 likes cold .. 1 likes heat
+  lifespan: number;      // 0.5..2.0
+  brood: number;         // 0.2..0.8   share of parent energy given to a child
+  sexuality: number;     // 0..1; >0.5 means the creature needs a mate
+  choosiness: number;    // 0..1; how similar a mate must be
+  hue: number;           // 0..360 (wraps)
+  pattern: number;       // 0..1 cosmetic
+}
+export type GeneName = keyof Genome;
+
+/** Order matters: brain weights index into these. Used as labels by the brain view. */
+export const BRAIN_INPUTS = [
+  'bias', 'energy', 'health', 'age', 'temp stress',
+  'plant near', 'plant angle', 'plant toxic',
+  'meat near', 'meat angle',
+  'other near', 'other angle', 'other bigger', 'other kin', 'other fierce',
+  'wall ahead', 'scent left', 'scent right',
+  'call near', 'call angle',
+] as const;
+export const BRAIN_OUTPUTS = [
+  'turn', 'thrust', 'eat', 'attack', 'breed', 'call', 'scent', 'share',
+] as const;
+
+export type DeathCause =
+  | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose';
+
+export type Mood = 'idle' | 'eating' | 'attacking' | 'hurt' | 'love' | 'calling' | 'sharing';
+
+export interface Creature {
+  id: number;
+  name: string;
+  speciesId: number;
+  x: number;
+  y: number;
+  heading: number;       // radians
+  speed: number;         // current, world units per tick
+  energy: number;
+  health: number;        // 0..1
+  age: number;           // ticks
+  born: number;          // tick
+  generation: number;
+  parents: number[];     // 0, 1 or 2 ids
+  children: number;
+  kills: number;
+  meals: number;
+  genome: Genome;
+  brain: number[];       // weights, see sim/brain.ts
+  hidden: number[];      // recurrent memory, length HIDDEN
+  inputs: number[];      // last tick, length BRAIN_INPUTS.length
+  outputs: number[];     // last tick, length BRAIN_OUTPUTS.length, each -1..1
+  breedCooldown: number; // ticks
+  attackCooldown: number;
+  mood: Mood;
+  protected: boolean;    // god-protected: cannot die
+}
+
+export interface Food {
+  id: number;
+  kind: 'plant' | 'meat';
+  x: number;
+  y: number;
+  energy: number;
+  toxicity: number;      // 0..1
+  age: number;
+}
+
+export interface Call { x: number; y: number; from: number; age: number }
+
+export interface Species {
+  id: number;
+  name: string;
+  latin: string;
+  parentId: number | null;
+  bornTick: number;
+  extinctTick: number | null;
+  founder: Genome;
+  count: number;
+  peakCount: number;
+  totalBorn: number;
+}
+
+/** Minimal record kept for family trees after a creature dies. */
+export interface Ancestor {
+  id: number;
+  name: string;
+  speciesId: number;
+  parents: number[];
+  born: number;
+  died: number | null;
+  cause: DeathCause | null;
+}
+
+export type EventKind =
+  | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
+  | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god';
+
+export interface SimEvent {
+  id: number;
+  tick: number;
+  kind: EventKind;
+  actor?: string;        // creature name
+  actorId?: number;
+  target?: string;
+  targetId?: number;
+  speciesId?: number;
+  species?: string;      // species name at the time
+  cause?: DeathCause;
+  value?: number;        // age in ticks, population, children count...
+  detail?: string;       // god command type, record type, disaster type
+}
+
+export interface Effect {
+  kind: 'meteor' | 'lightning' | 'goose' | 'soup' | 'rain';
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  duration: number;
+}
+
+export interface Settings {
+  mutationRate: number;      // multiplier, default 1
+  plantGrowth: number;       // multiplier, default 1
+  temperature: number;       // global shift -1..1, default 0
+  metabolism: number;        // energy cost multiplier, default 1
+  initialCreatures: number;  // default 150
+  maxCreatures: number;      // default 700
+  randomEvents: boolean;     // default true
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  mutationRate: 1, plantGrowth: 1, temperature: 0, metabolism: 1,
+  initialCreatures: 150, maxCreatures: 700, randomEvents: true,
+};
+
+export interface StatSample {
+  tick: number;
+  population: number;
+  plants: number;
+  species: Record<number, number>; // speciesId -> count
+  avg: { size: number; speed: number; sense: number; diet: number; toxinResist: number; thermal: number; sexuality: number };
+}
+
+export type Command =
+  | { type: 'food'; x: number; y: number; meat: boolean; toxic: boolean }
+  | { type: 'spawn'; x: number; y: number; fromId?: number }
+  | { type: 'smite'; creatureId: number }
+  | { type: 'meteor'; x: number; y: number; radius: number }
+  | { type: 'paint'; x: number; y: number; radius: number; terrain: TerrainKind }
+  | { type: 'setting'; key: keyof Settings; value: number | boolean }
+  | { type: 'clone'; creatureId: number }
+  | { type: 'pair'; a: number; b: number }
+  | { type: 'protect'; creatureId: number; value: boolean }
+  | { type: 'editGene'; creatureId: number; gene: GeneName; value: number }
+  | { type: 'mutate'; creatureId: number };
+
+export interface LoggedCommand { tick: number; command: Command }
+
+export interface Records {
+  oldestId: number | null;     // living creature with greatest age
+  deadliestId: number | null;  // living creature with most kills (>0)
+  parentId: number | null;     // living creature with most children (>0)
+}
+
+export interface World {
+  seed: string;
+  tick: number;
+  rngState: number;
+  nextId: number;              // shared counter for creatures, food, species, events
+  settings: Settings;
+  initialSettings: Settings;
+  terrain: Terrain;
+  creatures: Creature[];
+  food: Food[];
+  scent: number[];             // COLS*ROWS, 0..1
+  calls: Call[];
+  effects: Effect[];
+  species: Species[];
+  lineage: Record<number, Ancestor>;
+  events: SimEvent[];          // oldest first, capped at MAX_EVENTS
+  stats: StatSample[];
+  records: Records;
+  commandLog: LoggedCommand[];
+  firsts: string[];            // once-only milestones already announced
+}
