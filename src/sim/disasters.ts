@@ -1,0 +1,154 @@
+/** Absurd events: meteors, a visiting goose, suspicious soup and rain. All randomness is world.rngState. */
+import { STAT_INTERVAL, WORLD_H, WORLD_W } from '../core/config';
+import { chance, clamp, rand, randNormal, randRange } from '../core/rng';
+import type { Creature, Effect, World } from '../core/types';
+import { emit } from './events';
+import { addFood, GROWTH_WEIGHT, MAX_PLANTS, PLANT_ENERGY } from './food';
+import { killCreature, radiusOf } from './lifecycle';
+import { terrainAt } from './terrain';
+
+/** Minimum ticks between narrator events for the same dragged god tool. */
+export const GOD_EVENT_GAP = 90;
+/** Mutation rate multiplier for the children of soup drinkers. */
+export const SOUP_BOOST = 5;
+
+/** Nothing absurd happens before the world has had a moment to settle. */
+const QUIET_TICKS = 900;
+/** Chance per tick of each event. */
+const ODDS = { meteor: 1 / 12000, goose: 1 / 9000, soup: 1 / 8000, rain: 1 / 4000 };
+
+const METEOR_LIFE = 60;
+const METEOR_RADIUS = [60, 140] as const;
+
+const GOOSE_LIFE = 900;
+const GOOSE_RADIUS = 30;
+const GOOSE_SPEED = 1.6;
+const GOOSE_SIGHT = 160;
+const GOOSE_PECK = 0.4; // health
+const GOOSE_COOLDOWN = 40;
+
+const SOUP_LIFE = 900;
+const SOUP_RADIUS = 40;
+
+const RAIN_LIFE = 300;
+const RAIN_RADIUS = 260;
+const RAIN_ATTEMPTS = 3; // per tick
+
+/**
+ * Kills everyone unprotected inside the circle, destroys the food there and shows the impact.
+ * The caller announces it.
+ */
+export function impact(world: World, x: number, y: number, radius: number): void {
+  const hit = (o: { x: number; y: number }) => Math.hypot(o.x - x, o.y - y) <= radius;
+  world.food = world.food.filter((f) => !hit(f));
+  for (const c of world.creatures.filter((o) => !o.protected && hit(o))) killCreature(world, c, 'meteor');
+  world.effects.push({ kind: 'meteor', x, y, radius, age: 0, duration: METEOR_LIFE });
+}
+
+export function startMeteor(world: World, x: number, y: number): void {
+  emit(world, { kind: 'disaster', detail: 'meteor' });
+  impact(world, x, y, randRange(world, ...METEOR_RADIUS));
+}
+
+function show(world: World, kind: 'goose' | 'soup' | 'rain', x: number, y: number, radius: number, duration: number): void {
+  world.effects.push({ kind, x, y, radius, age: 0, duration });
+  emit(world, { kind });
+}
+
+/** There is only ever one goose. */
+export function startGoose(world: World, x: number, y: number): void {
+  if (world.effects.some((e) => e.kind === 'goose')) return;
+  world.visitors.goose = { heading: rand(world) * Math.PI * 2, cooldown: 0 };
+  show(world, 'goose', x, y, GOOSE_RADIUS, GOOSE_LIFE);
+}
+
+export const startSoup = (world: World, x: number, y: number) => show(world, 'soup', x, y, SOUP_RADIUS, SOUP_LIFE);
+export const startRain = (world: World, x: number, y: number) => show(world, 'rain', x, y, RAIN_RADIUS, RAIN_LIFE);
+
+/** Rarely starts something silly. */
+export function maybeRandomEvent(world: World): void {
+  if (world.tick < QUIET_TICKS) return;
+  let roll = rand(world);
+  const starts = { meteor: startMeteor, goose: startGoose, soup: startSoup, rain: startRain };
+  for (const kind of Object.keys(ODDS) as (keyof typeof ODDS)[]) {
+    if (roll < ODDS[kind]) {
+      starts[kind](world, randRange(world, 0, WORLD_W - 1), randRange(world, 0, WORLD_H - 1));
+      return;
+    }
+    roll -= ODDS[kind];
+  }
+}
+
+function walkGoose(world: World, effect: Effect): void {
+  const goose = world.visitors.goose;
+  if (!goose) return;
+  let prey: Creature | undefined;
+  let closest = GOOSE_SIGHT;
+  for (const c of world.creatures) {
+    const d = Math.hypot(c.x - effect.x, c.y - effect.y);
+    if (!c.protected && d < closest) [prey, closest] = [c, d];
+  }
+  goose.heading = prey
+    ? Math.atan2(prey.y - effect.y, prey.x - effect.x)
+    : (goose.heading + randNormal(world) * 0.15) % (Math.PI * 2);
+  if (goose.cooldown > 0) goose.cooldown--;
+
+  const reach = prey ? effect.radius + radiusOf(prey.genome) : 0;
+  if (!prey || closest > reach) {
+    const x = effect.x + Math.cos(goose.heading) * GOOSE_SPEED;
+    const y = effect.y + Math.sin(goose.heading) * GOOSE_SPEED;
+    effect.x = clamp(x, 0, WORLD_W - 1);
+    effect.y = clamp(y, 0, WORLD_H - 1);
+    // Turn back at the edge of the world.
+    if (x !== effect.x || y !== effect.y) goose.heading = (goose.heading + Math.PI) % (Math.PI * 2);
+  } else if (goose.cooldown === 0) {
+    goose.cooldown = GOOSE_COOLDOWN;
+    prey.health = Math.max(0, prey.health - GOOSE_PECK);
+    if (prey.health === 0) killCreature(world, prey, 'goose');
+  }
+}
+
+function sip(world: World, soup: Effect): void {
+  const souped = world.visitors.souped;
+  for (const c of world.creatures) {
+    if (Math.hypot(c.x - soup.x, c.y - soup.y) <= soup.radius + radiusOf(c.genome) && !souped.includes(c.id)) {
+      souped.push(c.id);
+    }
+  }
+}
+
+function pour(world: World, rain: Effect): void {
+  let plants = 0;
+  for (const f of world.food) if (f.kind === 'plant') plants++;
+  for (let i = 0; i < RAIN_ATTEMPTS && plants < MAX_PLANTS; i++) {
+    const angle = rand(world) * Math.PI * 2;
+    const distance = Math.sqrt(rand(world)) * rain.radius;
+    const x = rain.x + Math.cos(angle) * distance, y = rain.y + Math.sin(angle) * distance;
+    const terrain = terrainAt(world.terrain, x, y); // out of bounds is rock
+    if (!chance(world, GROWTH_WEIGHT[terrain])) continue;
+    const toxic = chance(world, terrain === 'swamp' ? 0.7 : 0.01);
+    addFood(world, 'plant', x, y, PLANT_ENERGY, toxic ? randRange(world, 0.3, 1) : 0);
+    plants++;
+  }
+}
+
+/** Keeps running events going, whether or not new ones are allowed. */
+export function updateVisitors(world: World): void {
+  let goose = false;
+  for (const e of world.effects) {
+    if (e.kind === 'goose') {
+      goose = true;
+      walkGoose(world, e);
+    } else if (e.kind === 'soup') sip(world, e);
+    else if (e.kind === 'rain') pour(world, e);
+  }
+  if (!goose) world.visitors.goose = null;
+  if (world.visitors.souped.length > 0 && world.tick % STAT_INTERVAL === 0) {
+    const living = new Set(world.creatures.map((c) => c.id));
+    world.visitors.souped = world.visitors.souped.filter((id) => living.has(id));
+  }
+}
+
+export function mutationBoost(world: World, parents: Creature[]): number {
+  return parents.some((p) => world.visitors.souped.includes(p.id)) ? SOUP_BOOST : 1;
+}

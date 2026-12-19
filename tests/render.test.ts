@@ -149,7 +149,7 @@ function world(over: Partial<World> = {}): World {
     terrain: { cols: COLS, rows: ROWS, cells: Array.from({ length: COLS * ROWS }, (_, i) => Math.floor(i / CELL) % 7) },
     creatures: [], food: [], scent: new Array(COLS * ROWS).fill(0), calls: [], effects: [], species: [],
     lineage: {}, events: [], stats: [], records: { oldestId: null, deadliestId: null, parentId: null },
-    commandLog: [], firsts: [], ...over,
+    commandLog: [], firsts: [], visitors: { goose: null, souped: [] }, ...over,
   };
 }
 

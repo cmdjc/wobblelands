@@ -3,6 +3,7 @@ import { WORLD_H, WORLD_W } from '../core/config';
 import { BRAIN_OUTPUTS } from '../core/types';
 import type { Creature, DeathCause, Food, World } from '../core/types';
 import { chance, clamp, rand } from '../core/rng';
+import { mutationBoost } from './disasters';
 import { crossoverBrain } from './brain';
 import { emit } from './events';
 import { crossover, genomeDistance } from './genome';
@@ -240,6 +241,7 @@ function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
     world,
     mate ? crossover(c.genome, mate.genome, world) : c.genome,
     mate ? crossoverBrain(c.brain, mate.brain, world) : c.brain,
+    mutationBoost(world, parents),
   );
   // Each parent gives its share of the child's starting energy, so mates pay half as much.
   let energy = 0;
