@@ -15,9 +15,10 @@ Status: in progress
 - [x] Task 3: Flavor (names, narrator, obituaries) — merged; 60 tests
 - [x] Task 4: Rendering — merged; 26 tests
 - [x] Task 5: UI panels — merged; 27 helper tests, DOM checked by screenshot
-- [ ] Task 6: Simulation step (needs 1, 2)
+- [x] Task 6: Simulation step — merged; plants now wither (PLANT_LIFE) to stop the world clogging
 - [ ] Task 7: God commands, absurd events, save and replay (needs 6)
-- [ ] Task 8: App wiring, balance, end to end (needs all)
+- [ ] Task 8: App wiring and persistence
+- [ ] Task 9: Balance (foraging, carnivory, sexual reproduction, speciation)
 
 Tasks 1-5 are independent and run in parallel.
 
