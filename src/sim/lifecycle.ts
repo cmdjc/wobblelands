@@ -141,8 +141,10 @@ export function applySafetyNet(world: World): void {
 }
 
 /** Child genome and brain are mutated copies (or a mutated mix) of the parents'. */
-export function inherit(world: World, genome: Genome, brain: number[]): { genome: Genome; brain: number[] } {
-  const rate = world.settings.mutationRate;
+export function inherit(
+  world: World, genome: Genome, brain: number[], boost = 1,
+): { genome: Genome; brain: number[] } {
+  const rate = world.settings.mutationRate * boost;
   return { genome: mutateGenome(genome, world, rate), brain: mutateBrain(brain, world, rate) };
 }
 

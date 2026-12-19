@@ -21,7 +21,7 @@ function makeWorld(terrain: Terrain = uniform('grass'), rngState = 1): World {
     terrain, creatures: [], food: [], scent: new Array(COLS * ROWS).fill(0),
     calls: [], effects: [], species: [], lineage: {}, events: [], stats: [],
     records: { oldestId: null, deadliestId: null, parentId: null },
-    commandLog: [], firsts: [],
+    commandLog: [], firsts: [], visitors: { goose: null, souped: [] },
   };
 }
 

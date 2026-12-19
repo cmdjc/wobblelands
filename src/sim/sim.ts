@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from '../core/types';
 import type { Call, Creature, Food, Settings, World } from '../core/types';
 import { act, type Tick } from './actions';
 import { think } from './brain';
+import { maybeRandomEvent, updateVisitors } from './disasters';
 import { seedPlants, updateFood } from './food';
 import {
   addAncestor, addCreature, applySafetyNet, maxAge, pruneLineage, recordDeath, sampleStats,
@@ -30,7 +31,7 @@ export function createWorld(seed: string, settings: Partial<Settings> = {}): Wor
     creatures: [], food: [], scent: new Array(COLS * ROWS).fill(0),
     calls: [], effects: [], species: [], lineage: {}, events: [], stats: [],
     records: { oldestId: null, deadliestId: null, parentId: null },
-    commandLog: [], firsts: [],
+    commandLog: [], firsts: [], visitors: { goose: null, souped: [] },
   };
   world.terrain = generateTerrain(world);
   seedPlants(world, SEED_PLANTS);
@@ -71,6 +72,8 @@ export function stepWorld(world: World): void {
   updateFood(world);
   decayScent(world);
   updateSignals(world);
+  if (world.settings.randomEvents) maybeRandomEvent(world);
+  updateVisitors(world);
 
   const foodHash = new SpatialHash<Food>(HASH_CELL);
   for (const f of world.food) foodHash.insert(f);

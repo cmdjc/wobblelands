@@ -205,4 +205,12 @@ export interface World {
   records: Records;
   commandLog: LoggedCommand[];
   firsts: string[];            // once-only milestones already announced
+  visitors: Visitors;
+}
+
+/** State of the absurd events that outlives their visual effect. */
+export interface Visitors {
+  /** The goose's wandering; its position and lifetime are the 'goose' effect. */
+  goose: { heading: number; cooldown: number } | null;
+  souped: number[];            // ids of living creatures that have sipped the soup
 }
