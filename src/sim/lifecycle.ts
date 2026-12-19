@@ -15,13 +15,19 @@ const LIFESPAN_TICKS = 6000;
 const ENERGY_PER_SIZE = 100;
 const RADIUS_PER_SIZE = 9;
 const START_ENERGY = 0.7; // share of maxEnergy for a fresh ancestor
-const CORPSE_PER_SIZE = 12;
+const CORPSE_PER_SIZE = 25;
 const CORPSE_SHARE = 0.6;
 /** While a world is younger than this, a near-empty one is topped up with ancestors. */
 export const SAFETY_TICKS = 9000;
 const SAFETY_MIN = 40;
 const SAFETY_BATCH = 5;
 const SAFETY_INTERVAL = 30;
+/** Shares of ancestors born as omnivores, or needing a mate, so those ways of life get a chance early. */
+const OMNIVORE_SHARE = 0.15;
+const OMNIVORE_DIET: [number, number] = [0.5, 0.8];
+const OMNIVORE_TEMPER = 1.2; // added to the attack bias
+const SEXUAL_SHARE = 0.25;
+const SEXUAL_GENE: [number, number] = [0.6, 0.9];
 const LINEAGE_GENERATIONS = 5;
 const LINEAGE_RECENT_DEAD = 500;
 const POPULATION_MILESTONES = [200, 300, 400, 500, 600, 700];
@@ -128,7 +134,16 @@ function ancestorBrain(world: World): number[] {
 export function addAncestor(world: World): Creature {
   const founding = world.species[0];
   const genome = founding ? mutateGenome(founding.founder, world, 1) : randomGenome(world);
-  return addCreature(world, { ...openSpot(world), genome, brain: ancestorBrain(world), speciesId: founding?.id });
+  const brain = ancestorBrain(world);
+  const roll = rand(world);
+  if (roll < OMNIVORE_SHARE) {
+    genome.diet = randRange(world, ...OMNIVORE_DIET);
+    const attackBias = brain.length - OUTPUT_ROW * (BRAIN_OUTPUTS.length - BRAIN_OUTPUTS.indexOf('attack')) + HIDDEN;
+    brain[attackBias] += OMNIVORE_TEMPER;
+  } else if (roll < OMNIVORE_SHARE + SEXUAL_SHARE) {
+    genome.sexuality = randRange(world, ...SEXUAL_GENE);
+  }
+  return addCreature(world, { ...openSpot(world), genome, brain, speciesId: founding?.id });
 }
 
 export function applySafetyNet(world: World): void {
