@@ -6,7 +6,7 @@ import { terrainAt } from './terrain';
 export const PLANT_ENERGY = 20;
 export const MAX_PLANTS = 2200;
 /** Growth attempts per tick at plantGrowth 1; each succeeds with the terrain weight. */
-export const GROWTH_ATTEMPTS = 4;
+export const GROWTH_ATTEMPTS = 4.5;
 export const GROWTH_WEIGHT: Record<TerrainKind, number> = {
   forest: 1, grass: 0.6, swamp: 0.6, desert: 0.12, tundra: 0.12, water: 0, rock: 0,
 };
@@ -16,7 +16,7 @@ export const PATCH_SPREAD = 18;
 /** Plants wither between half and one and a half times this age, staggered by id. */
 export const PLANT_LIFE = 1000;
 /** Meat loses MEAT_ROT_RATE of its energy plus MEAT_ROT_FLAT each tick, gone below MEAT_MIN. */
-export const MEAT_ROT_RATE = 0.002;
+export const MEAT_ROT_RATE = 0.001;
 export const MEAT_ROT_FLAT = 0.01;
 export const MEAT_MIN = 1;
 

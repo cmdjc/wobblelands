@@ -44,10 +44,12 @@ const REGEN = 0.001;
 const REACH = 6;
 const MEAT_BITE = 8; // energy per tick per unit of size
 const POISON = 0.3;
-const ATTACK_DAMAGE = 0.12;
+const ATTACK_DAMAGE = 0.3;
 const ATTACK_COOLDOWN = 30;
 const ATTACK_COST = 0.5;
 const BITE_BACK = 0.04;
+/** Energy a meat-eater tears from its victim, per full health bar removed, per unit of diet and of victim capacity. */
+const BITE_FEED = 0.6;
 const GANG_BONUS = 0.5;
 const GANG_MAX = 2;
 
@@ -63,7 +65,10 @@ const BREED_ENERGY = 0.7; // share of maxEnergy
 const BREED_COOLDOWN = 300;
 const BIRTH_COST = 3;
 const MATE_ENERGY = 0.4;
-const MATE_RANGE = 50;
+const MATE_RANGE = 120;
+// Two parents are slower to get together than one, so sex has to pay: a better-fed child and a quicker recovery.
+const HYBRID_VIGOUR = 1.7;
+const MATED_COOLDOWN = BREED_COOLDOWN * 0.6;
 
 /** State shared by every creature during one tick. */
 export interface Tick {
@@ -171,7 +176,13 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   c.attackCooldown = ATTACK_COOLDOWN;
   c.energy -= ATTACK_COST;
   c.mood = 'attacking';
+  const wound = Math.min(damage, target.health);
   hurt(tick, target, damage, 'eaten');
+  // A transfer, not new energy: what the biter gains the bitten loses.
+  const torn = clamp(BITE_FEED * wound * maxEnergy(target.genome) * c.genome.diet, 0,
+    Math.max(0, Math.min(target.energy, maxEnergy(c.genome) - c.energy)));
+  target.energy -= torn;
+  c.energy += torn;
   hurt(tick, c, BITE_BACK * clamp(target.genome.size / c.genome.size, 0.3, 2), 'eaten');
   if (target.health <= 0) {
     c.kills++;
@@ -247,9 +258,10 @@ function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
     const gift = Math.min(p.energy * p.genome.brood / parents.length, maxEnergy(child.genome) / parents.length);
     energy += gift;
     p.energy -= gift + BIRTH_COST / parents.length;
-    p.breedCooldown = BREED_COOLDOWN;
+    p.breedCooldown = mate ? MATED_COOLDOWN : BREED_COOLDOWN;
     p.mood = 'love';
   }
+  if (mate) energy = Math.min(maxEnergy(child.genome), energy * HYBRID_VIGOUR);
   const angle = rand(world) * Math.PI * 2;
   const gap = radiusOf(c.genome) * 2 + 4;
   let x = c.x + Math.cos(angle) * gap, y = c.y + Math.sin(angle) * gap;
