@@ -3,7 +3,7 @@ import { createApp } from './app/app';
 import { bindCanvas, createNotice, download } from './app/dom';
 import { renderDue } from './app/loop';
 import { idbStore } from './app/storage';
-import { WORLD_H, WORLD_W } from './core/config';
+import { busiestSpot, START_ZOOM } from './app/view';
 import { createRenderer, type Renderer } from './render/renderer';
 import { applyCommand } from './sim/commands';
 import { deserialize, serialize } from './sim/save';
@@ -17,13 +17,13 @@ async function main(): Promise<void> {
   const notify = createNotice();
   let renderer: Renderer | null = null;
   let changed = true;
+  let reframe = true;
 
   const app = await createApp({
     createWorld, stepWorld, applyCommand, serialize, deserialize, notify, download,
     store: idbStore(),
     worldReplaced() {
-      // zoom 0 clamps to "whole world fits"
-      if (renderer) renderer.camera = { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0 };
+      reframe = true;
       changed = true;
     },
     randomSeed: () => Math.random().toString(36).slice(2, 8),
@@ -49,6 +49,11 @@ async function main(): Promise<void> {
     last = time;
     try {
       app.advance(dt);
+      // Deferred to a frame so the canvas has its size.
+      if (reframe) {
+        reframe = false;
+        renderer!.camera = { ...busiestSpot(c.world().creatures), zoom: START_ZOOM };
+      }
       const target = app.followTarget();
       if (target) renderer!.centerOn(target.x, target.y);
       if (renderDue(c.speed(), time - drawn, changed)) {

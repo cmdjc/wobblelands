@@ -153,13 +153,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       for (const call of world.calls) {
         const k = call.age / CALL_LIFE;
         if (k >= 1 || !seen(call.x, call.y, 200)) continue;
-        ctx.strokeStyle = `rgba(255,255,255,${0.7 * (1 - k)})`;
-        ctx.lineWidth = 2 / Math.min(1, zoom);
-        for (const lag of [0, 14]) {
-          ctx.beginPath();
-          ctx.arc(call.x, call.y, Math.max(1, 14 + call.age * 6 - lag), 0, TAU);
-          ctx.stroke();
-        }
+        // Faint on purpose: a chatty population would otherwise bury the map.
+        ctx.strokeStyle = `rgba(255,255,255,${0.22 * (1 - k)})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(call.x, call.y, 14 + call.age * 2, 0, TAU);
+        ctx.stroke();
       }
 
       const selected = world.creatures.find((c) => c.id === view.selectedId) ?? null;
