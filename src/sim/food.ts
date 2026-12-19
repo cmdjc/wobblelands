@@ -11,8 +11,10 @@ export const GROWTH_WEIGHT: Record<TerrainKind, number> = {
   forest: 1, grass: 0.6, swamp: 0.6, desert: 0.12, tundra: 0.12, water: 0, rock: 0,
 };
 /** Chance that a new plant sprouts next to an existing one, and how close. */
-export const PATCH_CHANCE = 0.6;
-export const PATCH_SPREAD = 30;
+export const PATCH_CHANCE = 0.25;
+export const PATCH_SPREAD = 18;
+/** Plants wither between half and one and a half times this age, staggered by id. */
+export const PLANT_LIFE = 1000;
 /** Meat loses MEAT_ROT_RATE of its energy plus MEAT_ROT_FLAT each tick, gone below MEAT_MIN. */
 export const MEAT_ROT_RATE = 0.002;
 export const MEAT_ROT_FLAT = 0.01;
@@ -69,6 +71,7 @@ export function updateFood(world: World): void {
       if (f.energy < MEAT_MIN) continue;
     } else {
       if (f.energy <= 0 || terrainAt(world.terrain, f.x, f.y) === 'rock') continue;
+      if (f.age > PLANT_LIFE * (0.5 + (f.id % 100) / 100)) continue;
       plants++;
     }
     food[kept++] = f;

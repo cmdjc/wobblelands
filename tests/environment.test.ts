@@ -4,7 +4,7 @@ import { rand } from '../src/core/rng';
 import { DEFAULT_SETTINGS, TERRAIN } from '../src/core/types';
 import type { Terrain, TerrainKind, World } from '../src/core/types';
 import { generateTerrain, isBlocked, paintTerrain, temperatureAt, terrainAt } from '../src/sim/terrain';
-import { MAX_PLANTS, PLANT_ENERGY, addFood, seedPlants, updateFood } from '../src/sim/food';
+import { MAX_PLANTS, PLANT_ENERGY, PLANT_LIFE, addFood, seedPlants, updateFood } from '../src/sim/food';
 import { decayScent, depositScent, sampleScent } from '../src/sim/scent';
 import { SpatialHash } from '../src/sim/spatial';
 
@@ -199,7 +199,20 @@ describe('food', () => {
     expect(crowded(w.food)).toBeGreaterThan(crowded(scattered) * 1.5);
   });
 
-  it('rots meat until it disappears, while plants stay', () => {
+  it('withers uneaten plants in the end, so empty regions cannot hog the cap', () => {
+    const w = makeWorld();
+    w.settings.plantGrowth = 0;
+    for (let i = 0; i < 100; i++) addFood(w, 'plant', 100 + i * 20, 100, PLANT_ENERGY, 0);
+    grow(w, PLANT_LIFE / 2 - 1);
+    expect(plants(w)).toHaveLength(100);
+    grow(w, PLANT_LIFE / 2 + 1);
+    expect(plants(w).length).toBeGreaterThan(20); // not all at once
+    expect(plants(w).length).toBeLessThan(80);
+    grow(w, PLANT_LIFE);
+    expect(plants(w)).toHaveLength(0);
+  });
+
+  it('rots meat until it disappears, while plants keep their energy', () => {
     const w = makeWorld();
     w.settings.plantGrowth = 0;
     addFood(w, 'meat', 100, 100, 40, 0);
@@ -207,9 +220,9 @@ describe('food', () => {
     grow(w, 100);
     expect(w.food[0].energy).toBeLessThan(40);
     expect(w.food[0].age).toBe(100);
+    expect(w.food[1]).toMatchObject({ kind: 'plant', energy: 20 });
     grow(w, 3000);
-    expect(w.food.map((f) => f.kind)).toEqual(['plant']);
-    expect(w.food[0].energy).toBe(20);
+    expect(w.food.filter((f) => f.kind === 'meat')).toEqual([]);
   });
 
   it('removes eaten food and plants buried under rock', () => {
