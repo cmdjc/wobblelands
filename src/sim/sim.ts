@@ -1,0 +1,112 @@
+/** World creation and the fixed simulation step. Deterministic: all randomness is world.rngState. */
+import { COLS, ROWS, STAT_INTERVAL } from '../core/config';
+import { hashSeed } from '../core/rng';
+import { DEFAULT_SETTINGS } from '../core/types';
+import type { Call, Creature, Food, Settings, World } from '../core/types';
+import { act, type Tick } from './actions';
+import { think } from './brain';
+import { seedPlants, updateFood } from './food';
+import {
+  addAncestor, addCreature, applySafetyNet, maxAge, pruneLineage, recordDeath, sampleStats,
+  updatePopulationMilestones, updateRecords,
+} from './lifecycle';
+import { decayScent } from './scent';
+import { sense, visionRange } from './senses';
+import { SpatialHash } from './spatial';
+import { updateSpecies } from './species';
+import { generateTerrain } from './terrain';
+
+const SEED_PLANTS = 1400;
+const HASH_CELL = 80;
+const CALL_LIFE = 20; // ticks
+const SPECIES_INTERVAL = 30;
+
+export function createWorld(seed: string, settings: Partial<Settings> = {}): World {
+  const merged = { ...DEFAULT_SETTINGS, ...settings };
+  const world: World = {
+    seed, tick: 0, rngState: hashSeed(seed), nextId: 1,
+    settings: { ...merged }, initialSettings: { ...merged },
+    terrain: { cols: COLS, rows: ROWS, cells: [] },
+    creatures: [], food: [], scent: new Array(COLS * ROWS).fill(0),
+    calls: [], effects: [], species: [], lineage: {}, events: [], stats: [],
+    records: { oldestId: null, deadliestId: null, parentId: null },
+    commandLog: [], firsts: [],
+  };
+  world.terrain = generateTerrain(world);
+  seedPlants(world, SEED_PLANTS);
+  const count = Math.min(merged.initialCreatures, merged.maxCreatures);
+  for (let i = 0; i < count; i++) addAncestor(world);
+  updateRecords(world);
+  return world;
+}
+
+/** Ages calls and effects and drops the finished ones. */
+function updateSignals(world: World): void {
+  for (const k of world.calls) k.age++;
+  world.calls = world.calls.filter((k) => k.age < CALL_LIFE);
+  for (const e of world.effects) e.age++;
+  world.effects = world.effects.filter((e) => e.age < e.duration);
+}
+
+function resolveDeaths(tick: Tick): void {
+  const { world, causes } = tick;
+  const survivors: Creature[] = [];
+  const dead: [Creature, Parameters<typeof recordDeath>[2]][] = [];
+  for (const c of world.creatures) {
+    if (c.protected) {
+      c.energy = Math.max(c.energy, 5);
+      c.health = Math.max(c.health, 0.1);
+      survivors.push(c);
+    } else if (c.health <= 0) dead.push([c, causes.get(c.id) ?? 'exposure']);
+    else if (c.energy <= 0) dead.push([c, 'starved']);
+    else if (c.age >= maxAge(c.genome)) dead.push([c, 'old age']);
+    else survivors.push(c);
+  }
+  world.creatures = survivors;
+  for (const [c, cause] of dead) recordDeath(world, c, cause);
+}
+
+export function stepWorld(world: World): void {
+  world.tick++;
+  updateFood(world);
+  decayScent(world);
+  updateSignals(world);
+
+  const foodHash = new SpatialHash<Food>(HASH_CELL);
+  for (const f of world.food) foodHash.insert(f);
+  const callHash = new SpatialHash<Call>(HASH_CELL * 2);
+  for (const k of world.calls) callHash.insert(k);
+  const tick: Tick = {
+    world, creatures: new SpatialHash<Creature>(HASH_CELL), causes: new Map(), births: [],
+  };
+  for (const c of world.creatures) {
+    tick.creatures.insert(c);
+    c.mood = 'idle';
+  }
+
+  for (const c of world.creatures) {
+    if (c.health <= 0) continue; // killed earlier this tick
+    c.age++;
+    // Even the shortest sight outreaches every interaction, so one query serves both.
+    const range = visionRange(c);
+    const nearFood = foodHash.query(c.x, c.y, range);
+    const nearCreatures = tick.creatures.query(c.x, c.y, range);
+    c.inputs = sense(world, c, nearFood, nearCreatures, callHash);
+    const thought = think(c.brain, c.inputs, c.hidden);
+    c.hidden = thought.hidden;
+    c.outputs = thought.outputs;
+    act(tick, c, nearFood, nearCreatures);
+  }
+
+  resolveDeaths(tick);
+  for (const birth of tick.births) addCreature(world, birth);
+  applySafetyNet(world);
+
+  updateRecords(world);
+  updatePopulationMilestones(world);
+  if (world.tick % SPECIES_INTERVAL === 0) updateSpecies(world);
+  if (world.tick % STAT_INTERVAL === 0) {
+    pruneLineage(world);
+    sampleStats(world);
+  }
+}
