@@ -1,0 +1,477 @@
+/**
+ * The one and only creature drawing code, shared by the world view and portraits.
+ * Everything is drawn in units of the body radius around the current origin.
+ */
+import { clamp } from '../core/rng';
+import type { Genome, Mood } from '../core/types';
+import type { SpriteCache } from './sprites';
+
+export const TAU = Math.PI * 2;
+
+export interface Pose {
+  r: number;          // body radius in current canvas units
+  heading: number;    // radians
+  phase: number;      // animation clock, radians
+  gait: number;       // 0 standing .. 1 running
+  mood: Mood;
+  lod: 0 | 1 | 2;     // dot, simple, everything
+  youth: number;      // 1 newborn .. 0 adult
+  health: number;     // 0..1
+}
+export interface Hats { crown?: boolean; patch?: boolean; party?: boolean; halo?: boolean }
+
+/** Sprite half-edge in body radii: room for spikes and ears. */
+const SPRITE_REACH = 1.8;
+const SPRITE_R = 18;   // body radius in sprite pixels
+
+/**
+ * Small creatures (lod 0 and 1) stamped from a cache, keyed by the few genes visible at that size.
+ * Facing right in the sprite; the caller's origin is the creature.
+ */
+export function stampCreature(ctx: CanvasRenderingContext2D, sprites: SpriteCache, g: Genome, p: Pose, hats: Hats): void {
+  const hue = (Math.round(g.hue / 10) % 36) * 10;
+  const diet = Math.round(g.diet * 5) / 5;
+  const sense = g.sense > 1.25 ? 1.6 : 0.9;
+  const youth = p.youth > 0.5 ? 1 : 0;
+  const patch = !!hats.patch && p.lod === 1;
+  const edge = Math.ceil(SPRITE_R * SPRITE_REACH * 2);
+  const sprite = sprites(`c${p.lod}|${hue}|${diet}|${sense}|${youth}|${patch}`, edge, (s) => {
+    drawCreature(s, { ...g, hue, diet, sense }, { ...p, r: SPRITE_R, heading: 0, phase: 1, youth, health: 1 }, { patch }, false);
+  });
+  const half = (edge / 2) * (p.r / SPRITE_R);
+  // squash and stretch while on the move
+  const squash = 1 + 0.07 * Math.sin(p.phase) * p.gait;
+  ctx.save();
+  ctx.rotate(p.heading);
+  ctx.scale(squash, 2 - squash);
+  ctx.drawImage(sprite, -half, -half, half * 2, half * 2);
+  ctx.restore();
+  if (hats.crown || hats.party || hats.halo || (hats.patch && p.lod === 0)) {
+    ctx.save();
+    ctx.scale(p.r, p.r);
+    ctx.lineJoin = 'round';
+    if (p.lod === 0) marker(ctx, hats);
+    else headgear(ctx, p, hats);
+    ctx.restore();
+  }
+}
+
+/** A tiny flag so record holders can be found when zoomed right out. */
+function marker(ctx: CanvasRenderingContext2D, hats: Hats): void {
+  if (!(hats.crown || hats.party || hats.patch)) return;
+  ctx.strokeStyle = '#2a2622';
+  ctx.lineWidth = 0.2;
+  ctx.fillStyle = hats.crown ? '#ffcf2e' : hats.party ? '#3fb8ff' : '#1b1b1f';
+  poly(ctx, [-0.8, -0.8, 0.8, -0.8, 0, -2.1]);
+}
+
+export function colours(g: Genome, health = 1) {
+  const h = Math.round(g.hue);
+  const sat = Math.round(45 + 30 * clamp(health, 0, 1));
+  const light = Math.round(60 - 14 * g.diet);
+  return {
+    body: `hsl(${h}, ${sat}%, ${light}%)`,
+    dark: `hsl(${h}, ${sat}%, ${Math.round(light * 0.65)}%)`,
+    pale: `hsl(${h}, ${sat}%, ${Math.round(light + 20)}%)`,
+    line: `hsl(${h}, 45%, 17%)`,
+  };
+}
+
+export function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fill();
+}
+
+function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  disc(ctx, x, y, r);
+  ctx.stroke();
+}
+
+function poly(ctx: CanvasRenderingContext2D, pts: number[]): void {
+  ctx.beginPath();
+  ctx.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+/** A smooth, slightly jiggly closed blob. */
+function blob(ctx: CanvasRenderingContext2D, rx: number, ry: number, phase: number, wobble: number, bumps = 0): void {
+  const n = bumps ? 14 : 10;
+  const at = (i: number): [number, number] => {
+    const a = (i / n) * TAU;
+    const k = 1 + wobble * Math.sin(phase + i * 2.4);
+    return [Math.cos(a) * rx * k, Math.sin(a) * ry * k];
+  };
+  ctx.beginPath();
+  if (bumps) {
+    // fluffy outline for the cold-adapted
+    ctx.moveTo(...at(0));
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * TAU;
+      ctx.quadraticCurveTo(Math.cos(a) * rx * (1 + bumps), Math.sin(a) * ry * (1 + bumps), ...at(i + 1));
+    }
+  } else {
+    const mid = (i: number): [number, number] => {
+      const [ax, ay] = at(i), [bx, by] = at(i + 1);
+      return [(ax + bx) / 2, (ay + by) / 2];
+    };
+    ctx.moveTo(...mid(n - 1));
+    for (let i = 0; i < n; i++) ctx.quadraticCurveTo(...at(i), ...mid(i));
+  }
+  ctx.closePath();
+}
+
+function legs(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, line: string, foot: string): void {
+  const pairs = g.speed > 1.6 ? 3 : 2;
+  const len = 1.05 + g.speed * 0.17;
+  ctx.lineWidth = 0.2;
+  ctx.strokeStyle = line;
+  ctx.fillStyle = foot;
+  for (let i = 0; i < pairs; i++) {
+    for (const side of [-1, 1]) {
+      const along = pairs === 2 ? 0.5 - i : 0.6 - i * 0.6;
+      const swing = Math.sin(p.phase + i * Math.PI + (side > 0 ? Math.PI : 0)) * 0.4 * p.gait;
+      const fx = along + swing, fy = side * len;
+      ctx.beginPath();
+      ctx.moveTo(along * 0.8, side * 0.6);
+      ctx.lineTo(fx, fy);
+      ctx.stroke();
+      ctx.lineWidth = 0.1;
+      ring(ctx, fx + 0.06, fy, 0.22);
+      ctx.lineWidth = 0.2;
+    }
+  }
+}
+
+function tail(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, c: ReturnType<typeof colours>): void {
+  const wag = Math.sin(p.phase * 0.8) * (0.2 + 0.2 * p.gait);
+  ctx.fillStyle = c.dark;
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.13;
+  if (g.diet > 0.5) {
+    ctx.beginPath();
+    ctx.moveTo(-0.8, -0.3);
+    ctx.quadraticCurveTo(-1.5, -0.25 + wag, -2.05, wag * 1.8);
+    ctx.quadraticCurveTo(-1.5, 0.3 + wag, -0.8, 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = c.pale;
+    ring(ctx, -1.18, wag * 0.6, 0.36);
+  }
+}
+
+function markings(ctx: CanvasRenderingContext2D, g: Genome, c: ReturnType<typeof colours>): void {
+  ctx.save();
+  blob(ctx, 1.12, 0.95, 0, 0);
+  ctx.clip();
+  const style = Math.min(3, Math.floor(g.pattern * 4));
+  if (style === 0) {
+    ctx.fillStyle = c.pale;
+    disc(ctx, -0.25, 0, 0.55);
+  } else if (style === 1) {
+    ctx.fillStyle = c.dark;
+    disc(ctx, -0.55, -0.4, 0.27);
+    disc(ctx, -0.2, 0.45, 0.22);
+    disc(ctx, -0.75, 0.25, 0.17);
+    disc(ctx, 0.1, -0.2, 0.15);
+  } else if (style === 2) {
+    ctx.strokeStyle = c.dark;
+    ctx.lineWidth = 0.22;
+    for (const x of [-0.75, -0.3, 0.15]) {
+      ctx.beginPath();
+      ctx.moveTo(x, -1.2);
+      ctx.quadraticCurveTo(x + 0.45, 0, x, 1.2);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = c.pale;
+    disc(ctx, -1.15, 0, 0.95);
+    ctx.fillStyle = c.dark;
+    disc(ctx, -1.25, 0, 0.55);
+  }
+  ctx.restore();
+}
+
+function eyes(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, c: ReturnType<typeof colours>, patch: boolean): void {
+  // Prey look sideways, hunters look forward.
+  const spread = 1.15 - 0.7 * g.diet;
+  const er = (0.4 - 0.09 * g.diet) * (0.85 + 0.15 * g.sense) * (1 + 0.25 * p.youth);
+  for (const side of [-1, 1]) {
+    const x = Math.cos(spread) * 0.72, y = side * Math.sin(spread) * 0.66;
+    if (patch && side === 1) {
+      ctx.strokeStyle = '#1b1b1f';
+      ctx.lineWidth = 0.12;
+      ctx.beginPath();
+      ctx.moveTo(x + 0.45, y - 0.5);
+      ctx.lineTo(x - 0.6, y + 0.4);
+      ctx.stroke();
+      ctx.fillStyle = '#1b1b1f';
+      disc(ctx, x, y, er * 1.05);
+      continue;
+    }
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = c.line;
+    ctx.lineWidth = 0.1;
+    ring(ctx, x, y, er);
+    if (p.mood === 'hurt' && p.lod === 2) {
+      const d = er * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(x - d, y - d);
+      ctx.lineTo(x + d, y + d);
+      ctx.moveTo(x + d, y - d);
+      ctx.lineTo(x - d, y + d);
+      ctx.stroke();
+    } else {
+      // googly: each pupil rattles around on its own
+      const j = p.phase * 0.9 + side * 2 + g.hue;
+      ctx.fillStyle = '#14141a';
+      disc(ctx, x + er * (0.3 + 0.12 * Math.sin(j)), y + er * 0.3 * Math.cos(j * 1.3), er * (0.48 + 0.1 * p.youth));
+    }
+    if (p.lod === 2 && (p.mood === 'attacking' || g.diet > 0.65)) {
+      ctx.strokeStyle = c.line;
+      ctx.lineWidth = 0.17;
+      ctx.beginPath();
+      ctx.moveTo(x + er * 0.2, y + side * er * 1.25);
+      ctx.lineTo(x + er * 1.25, y - side * er * 0.2);
+      ctx.stroke();
+    }
+  }
+}
+
+function mouth(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, line: string): void {
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 0.08;
+  const front = 1.02 + 0.14 * g.diet;
+  if (p.mood === 'eating' || p.mood === 'attacking') {
+    const open = 0.12 + 0.2 * Math.abs(Math.sin(p.phase * 1.4));
+    ctx.fillStyle = '#5a1620';
+    ctx.beginPath();
+    ctx.ellipse(front - 0.12, 0, 0.22, open + 0.08, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    if (p.mood === 'eating') {
+      ctx.fillStyle = g.diet > 0.5 ? '#c4554a' : '#8fd05a';
+      for (let i = 0; i < 3; i++) {
+        const t = (p.phase * 0.25 + i / 3) % 1;
+        disc(ctx, front + 0.15 + t * 0.6, (i - 1) * (0.2 + t * 0.5), 0.11 * (1 - t));
+      }
+    }
+  }
+  ctx.fillStyle = '#fff';
+  if (g.diet > 0.5) {
+    for (const y of [-0.3, 0.3]) poly(ctx, [front - 0.2, y - 0.14, front + 0.32, y * 0.7, front - 0.2, y + 0.14]);
+  } else if (g.diet < 0.25) {
+    for (const y of [-0.19, 0.01]) poly(ctx, [front - 0.08, y, front + 0.2, y, front + 0.2, y + 0.18, front - 0.08, y + 0.18]);
+  }
+}
+
+function body(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, patch: boolean): void {
+  const c = colours(g, p.health);
+  const full = p.lod === 2;
+  if (full) {
+    legs(ctx, g, p, c.line, c.dark);
+    tail(ctx, g, p, c);
+  }
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.13;
+  if (g.diet > 0.6) {
+    ctx.fillStyle = '#f4ead2';
+    for (const [x, y] of [[-0.55, -0.72], [0.05, -0.85], [-0.55, 0.72], [0.05, 0.85], [-1.02, 0]]) {
+      const len = Math.hypot(x, y), ux = x / len, uy = y / len;
+      const tip = 0.3 + 0.35 * g.diet;
+      poly(ctx, [x - uy * 0.22, y + ux * 0.22, x + ux * tip - 0.15, y + uy * tip, x + uy * 0.22, y - ux * 0.22]);
+    }
+  }
+  if (full && g.thermal > 0.35) {
+    // big radiator ears
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = c.dark;
+      poly(ctx, [0.35, side * 0.6, -0.25 - 0.3 * g.thermal, side * (1.25 + 0.4 * g.thermal), -0.35, side * 0.65]);
+    }
+  }
+  ctx.fillStyle = c.body;
+  ctx.lineWidth = 0.15;
+  blob(ctx, 1.08 + 0.14 * g.diet, 0.98 - 0.08 * g.diet, p.phase * 0.7, 0.035, full && g.thermal < -0.35 ? 0.2 : 0);
+  ctx.fill();
+  ctx.stroke();
+  if (full) {
+    markings(ctx, g, c);
+    if (g.toxinResist > 0.45) {
+      ctx.fillStyle = '#9ad13c';
+      ctx.lineWidth = 0.05;
+      ring(ctx, -0.5, -0.45, 0.14);
+      ring(ctx, -0.05, 0.6, 0.11);
+      if (g.toxinResist > 0.7) ring(ctx, -0.65, 0.3, 0.17);
+    }
+    // shine
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(-0.15, -0.5, 0.42, 0.18, -0.25, 0, TAU);
+    ctx.fill();
+    mouth(ctx, g, p, c.line);
+    if (g.sense > 1.3) {
+      for (const side of [-1, 1]) {
+        const bob = Math.sin(p.phase * 0.6 + side) * 0.15;
+        const x = 1.2 + 0.25 * g.sense, y = side * (0.75 + bob);
+        ctx.strokeStyle = c.line;
+        ctx.lineWidth = 0.09;
+        ctx.beginPath();
+        ctx.moveTo(0.8, side * 0.4);
+        ctx.quadraticCurveTo(1.4, side * 0.35, x, y);
+        ctx.stroke();
+        ctx.fillStyle = c.pale;
+        ring(ctx, x, y, 0.14);
+      }
+    }
+  }
+  eyes(ctx, g, p, c, patch);
+  if (full && g.sexuality > 0.5) {
+    // a bow: this lineage goes courting
+    ctx.fillStyle = '#ff5fa2';
+    ctx.strokeStyle = '#7c1646';
+    ctx.lineWidth = 0.08;
+    poly(ctx, [-0.05, 0, -0.35, -0.38, 0.15, -0.32]);
+    poly(ctx, [-0.05, 0, -0.35, 0.38, 0.15, 0.32]);
+    ring(ctx, -0.04, 0, 0.13);
+  }
+}
+
+export function heart(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y + s);
+  ctx.quadraticCurveTo(x - s * 1.5, y - s * 0.1, x - s * 0.55, y - s * 0.75);
+  ctx.quadraticCurveTo(x, y - s * 0.9, x, y - s * 0.2);
+  ctx.quadraticCurveTo(x, y - s * 0.9, x + s * 0.55, y - s * 0.75);
+  ctx.quadraticCurveTo(x + s * 1.5, y - s * 0.1, x, y + s);
+  ctx.fill();
+}
+
+function bubble(ctx: CanvasRenderingContext2D, p: Pose): void {
+  const bob = Math.sin(p.phase * 0.5) * 0.12;
+  if (p.mood === 'hurt') {
+    ctx.fillStyle = '#ffe14a';
+    for (let i = 0; i < 3; i++) {
+      const a = p.phase * 0.6 + (i * TAU) / 3;
+      disc(ctx, Math.cos(a) * 0.9, -1.35 + Math.sin(a) * 0.3, 0.17);
+    }
+    return;
+  }
+  if (p.mood === 'idle') {
+    if (p.gait > 0.06) return;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.14;
+    for (let i = 0; i < 2; i++) {
+      const x = 0.7 + i * 0.6, y = -1.3 - i * 0.6 + bob, s = 0.18 + i * 0.08;
+      ctx.beginPath();
+      ctx.moveTo(x - s, y - s);
+      ctx.lineTo(x + s, y - s);
+      ctx.lineTo(x - s, y + s);
+      ctx.lineTo(x + s, y + s);
+      ctx.stroke();
+    }
+    return;
+  }
+  if (p.mood === 'eating') return; // the chewing says it all
+  const x = 1.15, y = -1.95 + bob;
+  ctx.fillStyle = '#fffdf4';
+  ctx.strokeStyle = '#2a2622';
+  ctx.lineWidth = 0.1;
+  poly(ctx, [0.55, -1.0, 0.75, -1.65, 1.15, -1.5]);
+  ctx.beginPath();
+  ctx.ellipse(x, y, 0.82, 0.7, 0, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  if (p.mood === 'love') {
+    ctx.fillStyle = '#ff4571';
+    heart(ctx, x, y, 0.42);
+  } else if (p.mood === 'attacking') {
+    ctx.fillStyle = '#e0301e';
+    poly(ctx, [x - 0.17, y - 0.5, x + 0.17, y - 0.5, x + 0.07, y + 0.13, x - 0.07, y + 0.13]);
+    disc(ctx, x, y + 0.38, 0.13);
+  } else if (p.mood === 'calling') {
+    ctx.fillStyle = '#2a2622';
+    disc(ctx, x - 0.18, y + 0.22, 0.18);
+    ctx.lineWidth = 0.12;
+    ctx.beginPath();
+    ctx.moveTo(x - 0.04, y + 0.22);
+    ctx.lineTo(x - 0.04, y - 0.4);
+    ctx.quadraticCurveTo(x + 0.35, y - 0.3, x + 0.38, y);
+    ctx.stroke();
+  } else {
+    // sharing: a gifted berry
+    ctx.fillStyle = '#e8473f';
+    disc(ctx, x, y + 0.08, 0.32);
+    ctx.fillStyle = '#4fa33a';
+    ctx.beginPath();
+    ctx.ellipse(x + 0.17, y - 0.3, 0.22, 0.11, -0.5, 0, TAU);
+    ctx.fill();
+  }
+}
+
+function headgear(ctx: CanvasRenderingContext2D, p: Pose, hats: Hats): void {
+  ctx.strokeStyle = '#3a2a10';
+  ctx.lineWidth = 0.11;
+  const hx = Math.cos(p.heading) * 0.2, hy = Math.sin(p.heading) * 0.2;
+  if (hats.halo) {
+    ctx.strokeStyle = '#ffe566';
+    ctx.lineWidth = 0.18;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy - 1.45, 0.75, 0.26, 0, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = '#3a2a10';
+    ctx.lineWidth = 0.11;
+  }
+  if (hats.party) {
+    const x = hats.crown ? hx - 0.6 : hx, y = hy - 0.4;
+    ctx.fillStyle = '#3fb8ff';
+    poly(ctx, [x - 0.52, y, x + 0.52, y, x + 0.05, y - 1.25]);
+    ctx.fillStyle = '#ff5fa2';
+    poly(ctx, [x - 0.33, y - 0.45, x + 0.35, y - 0.45, x + 0.23, y - 0.77, x - 0.2, y - 0.77]);
+    ctx.fillStyle = '#ffe14a';
+    ring(ctx, x + 0.05, y - 1.3, 0.2);
+  }
+  if (hats.crown) {
+    const x = hats.party ? hx + 0.45 : hx, y = hy - 0.45;
+    ctx.fillStyle = '#ffcf2e';
+    poly(ctx, [x - 0.65, y, x - 0.72, y - 0.8, x - 0.32, y - 0.4, x, y - 0.95, x + 0.32, y - 0.4, x + 0.72, y - 0.8, x + 0.65, y]);
+    ctx.fillStyle = '#e0301e';
+    disc(ctx, x, y - 0.22, 0.12);
+  }
+}
+
+/** Draws one creature centred at the current origin. */
+export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, hats: Hats = {}, shadow = true): void {
+  ctx.save();
+  ctx.scale(p.r, p.r);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (p.lod === 0) {
+    const c = colours(g, p.health);
+    ctx.fillStyle = c.body;
+    ctx.strokeStyle = c.line;
+    ctx.lineWidth = 0.24;
+    ring(ctx, 0, 0, 1.08);
+    ctx.fillStyle = '#fff';
+    disc(ctx, Math.cos(p.heading) * 0.55, Math.sin(p.heading) * 0.55, 0.36);
+    marker(ctx, hats);
+  } else {
+    if (shadow) {
+      ctx.fillStyle = 'rgba(30,25,15,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0.12, 0.35, 1.15, 0.95, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.save();
+    ctx.rotate(p.heading);
+    body(ctx, g, p, !!hats.patch);
+    ctx.restore();
+    headgear(ctx, p, hats);
+    if (p.lod === 2) bubble(ctx, p);
+  }
+  ctx.restore();
+}

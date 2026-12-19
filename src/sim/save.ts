@@ -1,0 +1,183 @@
+/** Save files and replay. Imported files are untrusted, so every field the app reads is checked. */
+import { COLS, HIDDEN, ROWS, WORLD_H, WORLD_W } from '../core/config';
+import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../core/types';
+import type { DeathCause, EventKind, LoggedCommand, Mood, Settings, World } from '../core/types';
+import { randomBrain } from './brain';
+import { applyCommand, cleanCommand, SETTING_RANGES } from './commands';
+import { GENE_RANGES } from './genome';
+import { createWorld, stepWorld } from './sim';
+
+const APP = 'wobblelands';
+const VERSION = 1;
+
+export function serialize(world: World): string {
+  return JSON.stringify({ app: APP, version: VERSION, world });
+}
+
+/** Throws if value is not acceptable; path says where in the file it sits. */
+type Check = (value: unknown, path: string) => void;
+
+function fail(path: string, expected: string): never {
+  throw new Error(`This save file is damaged: ${path} should be ${expected}.`);
+}
+
+/** Far beyond anything the sim produces, small enough that arithmetic stays finite. */
+const HUGE = 1e12;
+
+const num = (min = -HUGE, max = HUGE): Check => (v, p) => {
+  if (typeof v !== 'number' || !(v >= min && v <= max)) fail(p, `a number from ${min} to ${max}`);
+};
+const int = (min = -HUGE, max = HUGE): Check => (v, p) => {
+  if (!Number.isInteger(v)) fail(p, 'a whole number');
+  num(min, max)(v, p);
+};
+const str: Check = (v, p) => { if (typeof v !== 'string') fail(p, 'text'); };
+const bool: Check = (v, p) => { if (typeof v !== 'boolean') fail(p, 'true or false'); };
+const oneOf = (options: readonly unknown[]): Check => (v, p) => {
+  if (!options.includes(v)) fail(p, `one of ${options.join(', ')}`);
+};
+const nullable = (check: Check): Check => (v, p) => { if (v !== null) check(v, p); };
+const optional = (check: Check): Check => (v, p) => { if (v !== undefined) check(v, p); };
+const list = (item: Check, length?: number): Check => (v, p) => {
+  if (!Array.isArray(v)) fail(p, 'a list');
+  if (length !== undefined && v.length !== length) fail(p, `a list of ${length}`);
+  v.forEach((x, i) => item(x, `${p}[${i}]`));
+};
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const record = (item: Check): Check => (v, p) => {
+  if (!isObject(v)) fail(p, 'an object');
+  for (const [key, x] of Object.entries(v)) item(x, `${p}.${key}`);
+};
+/** Every key of T must have a check, so a new field cannot be forgotten. */
+const shape = <T>(fields: { [K in keyof Required<T>]: Check }): Check => (v, p) => {
+  if (!isObject(v)) fail(p, 'an object');
+  for (const [key, check] of Object.entries<Check>(fields)) check(v[key], `${p}.${key}`);
+};
+
+const CAUSES = Object.keys({
+  starved: 0, 'old age': 0, eaten: 0, poisoned: 0, exposure: 0, smitten: 0, meteor: 0, goose: 0,
+} satisfies Record<DeathCause, 0>);
+const MOODS = Object.keys({
+  idle: 0, eating: 0, attacking: 0, hurt: 0, love: 0, calling: 0, sharing: 0,
+} satisfies Record<Mood, 0>);
+const EVENT_KINDS = Object.keys({
+  birth: 0, death: 0, kill: 0, 'first-meal': 0, 'first-kill': 0, 'first-sex': 0, speciation: 0, extinction: 0,
+  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0,
+} satisfies Record<EventKind, 0>);
+
+const id = int(0);
+const tick = int(0);
+const x = num(0, WORLD_W);
+const y = num(0, WORLD_H);
+const share = num(0, 1);
+
+const genome = shape<World['species'][number]['founder']>(
+  Object.fromEntries(Object.entries(GENE_RANGES).map(([gene, range]) => [gene, num(...range)])) as never,
+);
+
+const setting = (key: keyof typeof SETTING_RANGES) => {
+  const [min, max, whole] = SETTING_RANGES[key];
+  return (whole ? int : num)(min, max);
+};
+const settings = shape<Settings>({
+  mutationRate: setting('mutationRate'), plantGrowth: setting('plantGrowth'), temperature: setting('temperature'),
+  metabolism: setting('metabolism'), initialCreatures: setting('initialCreatures'),
+  maxCreatures: setting('maxCreatures'), randomEvents: bool,
+});
+
+const command: Check = (v, p) => { if (!cleanCommand(v)) fail(p, 'a known command'); };
+
+function worldCheck(brainLength: number): Check {
+  const amount = num(0);
+  return shape<World>({
+    seed: str, tick, rngState: int(0, 0xffffffff), nextId: int(1),
+    settings, initialSettings: settings,
+    terrain: shape<World['terrain']>({
+      cols: oneOf([COLS]), rows: oneOf([ROWS]), cells: list(int(0, TERRAIN.length - 1), COLS * ROWS),
+    }),
+    creatures: list(shape<World['creatures'][number]>({
+      id, name: str, speciesId: id, x, y, heading: num(), speed: num(0, 100), energy: num(), health: share,
+      age: tick, born: tick, generation: int(0), parents: list(id), children: int(0), kills: int(0), meals: int(0),
+      genome, brain: list(num(), brainLength), hidden: list(num(), HIDDEN),
+      inputs: list(num(), BRAIN_INPUTS.length), outputs: list(num(), BRAIN_OUTPUTS.length),
+      breedCooldown: num(), attackCooldown: num(), mood: oneOf(MOODS), protected: bool,
+    })),
+    food: list(shape<World['food'][number]>({
+      id, kind: oneOf(['plant', 'meat']), x, y, energy: num(), toxicity: share, age: tick,
+    })),
+    scent: list(share, COLS * ROWS),
+    calls: list(shape<World['calls'][number]>({ x, y, from: id, age: tick })),
+    effects: list(shape<World['effects'][number]>({
+      kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain']), x, y,
+      radius: num(0, 1000), age: tick, duration: tick,
+    })),
+    species: list(shape<World['species'][number]>({
+      id, name: str, latin: str, parentId: nullable(id), bornTick: tick, extinctTick: nullable(tick),
+      founder: genome, count: int(0), peakCount: int(0), totalBorn: int(0),
+    })),
+    lineage: record(shape<World['lineage'][number]>({
+      id, name: str, speciesId: id, parents: list(id), born: tick, died: nullable(tick),
+      cause: nullable(oneOf(CAUSES)),
+    })),
+    events: list(shape<World['events'][number]>({
+      id, tick, kind: oneOf(EVENT_KINDS),
+      actor: optional(str), actorId: optional(id), target: optional(str), targetId: optional(id),
+      speciesId: optional(id), species: optional(str), cause: optional(oneOf(CAUSES)),
+      value: optional(num()), detail: optional(str),
+    })),
+    stats: list(shape<World['stats'][number]>({
+      tick, population: int(0), plants: int(0), species: record(amount),
+      avg: shape<World['stats'][number]['avg']>({
+        size: num(), speed: num(), sense: num(), diet: num(), toxinResist: num(), thermal: num(), sexuality: num(),
+      }),
+    })),
+    records: shape<World['records']>({ oldestId: nullable(id), deadliestId: nullable(id), parentId: nullable(id) }),
+    commandLog: list(shape<LoggedCommand>({ tick, command })),
+    firsts: list(str),
+    visitors: shape<World['visitors']>({
+      goose: nullable(shape<NonNullable<World['visitors']['goose']>>({ heading: num(), cooldown: num() })),
+      souped: list(id),
+    }),
+  });
+}
+
+/** Rules that span several fields. */
+function checkLinks(world: World): void {
+  for (const [key, entry] of Object.entries(world.lineage)) {
+    if (key !== String(entry.id)) fail(`world.lineage.${key}`, 'filed under its own id');
+  }
+  // Species are numbered in order of founding; this also rules out family loops.
+  for (const s of world.species) {
+    if (s.parentId !== null && s.parentId >= s.id) fail(`species ${s.id}`, 'younger than its parent');
+  }
+}
+
+/** Throws an Error with a readable message on anything that is not a valid save. */
+export function deserialize(json: string): World {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    throw new Error('This file is not readable JSON.');
+  }
+  if (!isObject(data) || data.app !== APP) throw new Error('This file is not a Wobblelands save.');
+  if (data.version !== VERSION) {
+    throw new Error(`This save is version ${String(data.version)}; only version ${VERSION} can be opened.`);
+  }
+  worldCheck(randomBrain({ rngState: 0 }).length)(data.world, 'world');
+  const world = data.world as World;
+  checkLinks(world);
+  return world;
+}
+
+/** Rebuilds a world from its seed and everything the player did, up to and including untilTick. */
+export function replay(seed: string, initialSettings: Settings, log: LoggedCommand[], untilTick: number): World {
+  const world = createWorld(seed, initialSettings);
+  let next = 0;
+  for (;;) {
+    while (next < log.length && log[next].tick <= world.tick) applyCommand(world, log[next++].command);
+    if (world.tick >= untilTick) return world;
+    stepWorld(world);
+  }
+}

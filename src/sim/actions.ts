@@ -1,0 +1,293 @@
+/** Turns brain outputs into movement, costs and interactions. */
+import { WORLD_H, WORLD_W } from '../core/config';
+import { BRAIN_OUTPUTS } from '../core/types';
+import type { Creature, DeathCause, Food, World } from '../core/types';
+import { chance, clamp, rand } from '../core/rng';
+import { mutationBoost } from './disasters';
+import { crossoverBrain } from './brain';
+import { emit } from './events';
+import { crossover, genomeDistance } from './genome';
+import { inherit, maxEnergy, once, radiusOf, type NewCreature } from './lifecycle';
+import { depositScent } from './scent';
+import type { SpatialHash } from './spatial';
+import { isBlocked, temperatureAt, terrainAt } from './terrain';
+
+// An output counts as "wants to" above its threshold. Basic needs are lenient so
+// that random-brained ancestors eat and breed; aggression has to be meant.
+const EAT_ABOVE = -0.5;
+const BREED_ABOVE = -0.2;
+const ATTACK_ABOVE = 0.5;
+const SHARE_ABOVE = 0.6;
+const CALL_ABOVE = 0.6;
+const SCENT_ABOVE = 0.5;
+
+const MAX_TURN = 0.25; // radians per tick
+const MAX_SPEED = 1.8; // world units per tick at speed gene 1
+const BUMPED = 0.2; // share of the intended step below which it counts as a bump
+const BUMP_TURN = 0.2;
+const WATER_SLOWDOWN = 0.5;
+const WATER_COST = 0.03;
+// Energy per tick.
+const COST_BASE = 0.008;
+const COST_SIZE = 0.012; // times size squared
+const COST_SPEED = 0.005;
+const COST_SENSE = 0.004; // times sense, more with a wider view
+const COST_RESIST = 0.004;
+const COST_LIFESPAN = 0.003;
+const COST_BRAIN = 0.006;
+const COST_MOVE = 0.006; // times size times speed squared
+const COMFORT = 0.35; // temperature mismatch that costs nothing
+const STRESS_ENERGY = 0.04;
+const STRESS_HARMS_ABOVE = 0.3;
+const STRESS_HARM = 0.004;
+const REGEN = 0.001;
+
+const REACH = 6;
+const MEAT_BITE = 8; // energy per tick per unit of size
+const POISON = 0.3;
+const ATTACK_DAMAGE = 0.3;
+const ATTACK_COOLDOWN = 30;
+const ATTACK_COST = 0.5;
+const BITE_BACK = 0.04;
+/** Energy a meat-eater tears from its victim, per full health bar removed, per unit of diet and of victim capacity. */
+const BITE_FEED = 0.6;
+const GANG_BONUS = 0.5;
+const GANG_MAX = 2;
+
+const SHARE_RATE = 2;
+const SHARE_EVENT_CHANCE = 0.02;
+const CALL_INTERVAL = 15;
+const CALL_COST = 0.2;
+const SCENT_AMOUNT = 0.2;
+const SCENT_COST = 0.01;
+
+const MATURITY = 300;
+const BREED_ENERGY = 0.7; // share of maxEnergy
+const BREED_COOLDOWN = 300;
+const BIRTH_COST = 3;
+const MATE_ENERGY = 0.4;
+const MATE_RANGE = 120;
+// Two parents are slower to get together than one, so sex has to pay: a better-fed child and a quicker recovery.
+const HYBRID_VIGOUR = 1.7;
+const MATED_COOLDOWN = BREED_COOLDOWN * 0.6;
+
+/** State shared by every creature during one tick. */
+export interface Tick {
+  world: World;
+  creatures: SpatialHash<Creature>;
+  causes: Map<number, DeathCause>;
+  births: NewCreature[];
+}
+
+const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
+
+const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < WORLD_W && y < WORLD_H;
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+const inReach = (a: Creature, b: Creature) =>
+  distance(a, b) <= radiusOf(a.genome) + radiusOf(b.genome) + REACH;
+
+function hurt(tick: Tick, c: Creature, amount: number, cause: DeathCause): void {
+  if (amount <= 0) return;
+  c.health = Math.max(c.protected ? 0.1 : 0, c.health - amount);
+  c.mood = 'hurt';
+  if (c.health <= 0) tick.causes.set(c.id, cause);
+}
+
+/** Moves, and pays for living: body, brain, weather and water. */
+function live(tick: Tick, c: Creature): void {
+  const { world } = tick;
+  const g = c.genome;
+  c.heading = (c.heading + c.outputs[OUT.turn] * MAX_TURN) % (Math.PI * 2);
+  const wet = terrainAt(world.terrain, c.x, c.y) === 'water';
+  let throttle = (c.outputs[OUT.thrust] + 1) / 2;
+  if (throttle < 0.02) throttle = 0;
+  const speed = throttle * MAX_SPEED * g.speed * (wet ? WATER_SLOWDOWN : 1);
+  c.speed = 0;
+  if (speed > 0) {
+    const x = c.x + Math.cos(c.heading) * speed;
+    const y = c.y + Math.sin(c.heading) * speed;
+    // Slide along walls; a creature already inside painted rock may walk out.
+    const stuck = isBlocked(world.terrain, c.x, c.y);
+    const free = (nx: number, ny: number) =>
+      inside(nx, ny) && (stuck || !isBlocked(world.terrain, nx, ny));
+    const to = free(x, y) ? [x, y] : free(x, c.y) ? [x, c.y] : free(c.x, y) ? [c.x, y] : null;
+    if (to) {
+      c.speed = distance(c, { x: to[0], y: to[1] });
+      [c.x, c.y] = to;
+    }
+    // A bump turns the creature, so nobody starves with their nose against a rock.
+    if (c.speed < speed * BUMPED) c.heading += c.id % 2 ? BUMP_TURN : -BUMP_TURN;
+  }
+
+  let brainUse = 0;
+  for (const h of c.hidden) brainUse += Math.abs(h);
+  brainUse /= c.hidden.length;
+  const temperature = temperatureAt(world.terrain, c.x, c.y, world.settings.temperature);
+  const stress = Math.max(0, Math.abs(temperature - g.thermal) - COMFORT);
+  const basal = COST_BASE + COST_SIZE * g.size * g.size + COST_SPEED * g.speed
+    + COST_SENSE * g.sense * (0.5 + g.fov) + COST_RESIST * g.toxinResist
+    + COST_LIFESPAN * g.lifespan + COST_BRAIN * brainUse;
+  const move = COST_MOVE * g.size * c.speed * c.speed;
+  c.energy -= (basal + move + stress * STRESS_ENERGY + (wet ? WATER_COST : 0)) * world.settings.metabolism;
+
+  if (stress > STRESS_HARMS_ABOVE) hurt(tick, c, (stress - STRESS_HARMS_ABOVE) * STRESS_HARM, 'exposure');
+  else if (stress === 0 && c.health > 0 && c.energy > maxEnergy(g) * 0.3) c.health = Math.min(1, c.health + REGEN);
+}
+
+function eat(tick: Tick, c: Creature, nearFood: Food[]): void {
+  const max = maxEnergy(c.genome);
+  if (c.outputs[OUT.eat] <= EAT_ABOVE || c.energy >= max) return;
+  const reach = radiusOf(c.genome) + REACH;
+  let food: Food | undefined;
+  let closest = reach;
+  for (const f of nearFood) {
+    if (f.energy <= 0) continue;
+    const d = distance(c, f);
+    if (d <= closest) [food, closest] = [f, d];
+  }
+  if (!food) return;
+  const diet = c.genome.diet;
+  const bite = food.kind === 'meat' ? Math.min(food.energy, MEAT_BITE * c.genome.size) : food.energy;
+  const efficiency = food.kind === 'meat' ? 0.15 + 1.25 * diet : 1 - 0.9 * diet * Math.sqrt(diet);
+  food.energy -= bite;
+  c.energy = Math.min(max, c.energy + bite * efficiency);
+  c.meals++;
+  c.mood = 'eating';
+  once(tick.world, 'first-meal', { kind: 'first-meal', actor: c.name, actorId: c.id, speciesId: c.speciesId });
+  hurt(tick, c, POISON * food.toxicity * (1 - c.genome.toxinResist), 'poisoned');
+}
+
+/** Creatures in touching distance, nearest first. */
+function neighbours(c: Creature, nearCreatures: Creature[]): Creature[] {
+  return nearCreatures
+    .filter((o) => o !== c && o.health > 0 && inReach(c, o))
+    .sort((a, b) => distance(c, a) - distance(c, b) || a.id - b.id);
+}
+
+function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
+  if (c.outputs[OUT.attack] <= ATTACK_ABOVE || c.attackCooldown > 0) return;
+  // Strangers first; a creature only turns on its own species when there is nobody else.
+  const target = adjacent.find((o) => o.speciesId !== c.speciesId) ?? adjacent[0];
+  if (!target) return;
+  const gang = tick.creatures.query(target.x, target.y, radiusOf(target.genome) + 30)
+    .filter((o) => o !== c && o !== target && o.health > 0 && o.speciesId === c.speciesId && inReach(o, target))
+    .length;
+  const damage = ATTACK_DAMAGE * clamp(c.genome.size / target.genome.size, 0.3, 2)
+    * (0.25 + c.genome.diet) * (1 + GANG_BONUS * Math.min(gang, GANG_MAX));
+  c.attackCooldown = ATTACK_COOLDOWN;
+  c.energy -= ATTACK_COST;
+  c.mood = 'attacking';
+  const wound = Math.min(damage, target.health);
+  hurt(tick, target, damage, 'eaten');
+  // A transfer, not new energy: what the biter gains the bitten loses.
+  const torn = clamp(BITE_FEED * wound * maxEnergy(target.genome) * c.genome.diet, 0,
+    Math.max(0, Math.min(target.energy, maxEnergy(c.genome) - c.energy)));
+  target.energy -= torn;
+  c.energy += torn;
+  hurt(tick, c, BITE_BACK * clamp(target.genome.size / c.genome.size, 0.3, 2), 'eaten');
+  if (target.health <= 0) {
+    c.kills++;
+    const event = {
+      actor: c.name, actorId: c.id, target: target.name, targetId: target.id, speciesId: c.speciesId,
+    };
+    emit(tick.world, { kind: 'kill', ...event });
+    once(tick.world, 'first-kill', { kind: 'first-kill', ...event });
+  }
+}
+
+function share(tick: Tick, c: Creature, adjacent: Creature[]): void {
+  if (c.outputs[OUT.share] <= SHARE_ABOVE || c.energy <= maxEnergy(c.genome) * 0.3) return;
+  const other = adjacent.find((o) => o.energy < c.energy && o.energy < maxEnergy(o.genome));
+  if (!other) return;
+  const amount = Math.min(SHARE_RATE, maxEnergy(other.genome) - other.energy);
+  c.energy -= amount;
+  other.energy += amount;
+  c.mood = 'sharing';
+  if (chance(tick.world, SHARE_EVENT_CHANCE)) {
+    emit(tick.world, {
+      kind: 'share', actor: c.name, actorId: c.id, target: other.name, targetId: other.id, speciesId: c.speciesId,
+    });
+  }
+}
+
+function signal(tick: Tick, c: Creature): void {
+  const { world } = tick;
+  if (c.outputs[OUT.call] > CALL_ABOVE) {
+    c.mood = 'calling';
+    // Staggered by id so a chorus does not all shout on the same tick.
+    if ((world.tick + c.id) % CALL_INTERVAL === 0) {
+      world.calls.push({ x: c.x, y: c.y, from: c.id, age: 0 });
+      c.energy -= CALL_COST;
+    }
+  }
+  if (c.outputs[OUT.scent] > SCENT_ABOVE) {
+    depositScent(world, c.x, c.y, SCENT_AMOUNT);
+    c.energy -= SCENT_COST;
+  }
+}
+
+const ready = (c: Creature, energy: number) =>
+  c.health > 0 && c.age >= MATURITY && c.breedCooldown <= 0
+  && c.energy >= maxEnergy(c.genome) * energy && c.outputs[OUT.breed] > BREED_ABOVE;
+
+/** A willing creature nearby and similar enough for c's taste. */
+function findMate(c: Creature, nearCreatures: Creature[]): Creature | undefined {
+  const limit = 0.06 + (1 - c.genome.choosiness) * 0.5;
+  return nearCreatures.find((o) => o !== c && ready(o, MATE_ENERGY)
+    && distance(c, o) <= MATE_RANGE && genomeDistance(c.genome, o.genome) <= limit);
+}
+
+/** Queues a child; it joins the world once everyone has had their turn. */
+function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
+  const { world, births } = tick;
+  if (!ready(c, BREED_ENERGY) || world.creatures.length + births.length >= world.settings.maxCreatures) return;
+  let parents = [c];
+  if (c.genome.sexuality > 0.5) {
+    const mate = findMate(c, nearCreatures);
+    if (!mate) return;
+    parents = [c, mate];
+  }
+  const [, mate] = parents;
+  const child = inherit(
+    world,
+    mate ? crossover(c.genome, mate.genome, world) : c.genome,
+    mate ? crossoverBrain(c.brain, mate.brain, world) : c.brain,
+    mutationBoost(world, parents),
+  );
+  // Each parent gives its share of the child's starting energy, so mates pay half as much.
+  let energy = 0;
+  for (const p of parents) {
+    const gift = Math.min(p.energy * p.genome.brood / parents.length, maxEnergy(child.genome) / parents.length);
+    energy += gift;
+    p.energy -= gift + BIRTH_COST / parents.length;
+    p.breedCooldown = mate ? MATED_COOLDOWN : BREED_COOLDOWN;
+    p.mood = 'love';
+  }
+  if (mate) energy = Math.min(maxEnergy(child.genome), energy * HYBRID_VIGOUR);
+  const angle = rand(world) * Math.PI * 2;
+  const gap = radiusOf(c.genome) * 2 + 4;
+  let x = c.x + Math.cos(angle) * gap, y = c.y + Math.sin(angle) * gap;
+  if (isBlocked(world.terrain, x, y)) [x, y] = [c.x, c.y];
+  births.push({ x, y, ...child, parents, energy });
+  if (mate) {
+    once(world, 'first-sex', {
+      kind: 'first-sex', actor: c.name, actorId: c.id, target: mate.name, targetId: mate.id, speciesId: c.speciesId,
+    });
+  }
+}
+
+/** One creature's turn. c.outputs must hold this tick's decision. */
+export function act(tick: Tick, c: Creature, nearFood: Food[], nearCreatures: Creature[]): void {
+  if (c.breedCooldown > 0) c.breedCooldown--;
+  if (c.attackCooldown > 0) c.attackCooldown--;
+  live(tick, c);
+  if (c.health <= 0) return;
+  eat(tick, c, nearFood);
+  if (c.health <= 0) return;
+  const adjacent = neighbours(c, nearCreatures);
+  attack(tick, c, adjacent);
+  if (c.health <= 0) return;
+  share(tick, c, adjacent);
+  signal(tick, c);
+  breed(tick, c, nearCreatures);
+}

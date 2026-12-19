@@ -1,0 +1,191 @@
+/** God powers. Commands are cleaned first, so the log only ever holds values that can be replayed. */
+import { WORLD_H, WORLD_W } from '../core/config';
+import { clamp } from '../core/rng';
+import { TERRAIN } from '../core/types';
+import type { Command, Creature, GeneName, Settings, World } from '../core/types';
+import { crossover, GENE_RANGES, mutateGenome } from './genome';
+import { crossoverBrain, mutateBrain } from './brain';
+import { GOD_EVENT_GAP, impact, mutationBoost } from './disasters';
+import { emit } from './events';
+import { addFood, MAX_PLANTS, PLANT_ENERGY } from './food';
+import { addAncestor, addCreature, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
+import { isBlocked, paintTerrain, terrainAt } from './terrain';
+
+type NumericSetting = Exclude<keyof Settings, 'randomEvents'>;
+/** Allowed range of every numeric setting, and whether it must be whole. */
+export const SETTING_RANGES: Record<NumericSetting, [min: number, max: number, whole?: true]> = {
+  mutationRate: [0, 10],
+  plantGrowth: [0, 10],
+  temperature: [-1, 1],
+  metabolism: [0.1, 10],
+  initialCreatures: [0, 5000, true],
+  maxCreatures: [0, 5000, true],
+};
+
+const METEOR_RADIUS = [20, 300] as const;
+const BRUSH_RADIUS = [1, 300] as const;
+const MEAT_ENERGY = 40;
+const MAX_MEAT = 1500;
+/** Mutation rate used by the 'mutate' power, whatever the world's own rate is. */
+const SCRAMBLE_RATE = 4;
+const LIGHTNING = { radius: 30, duration: 20 };
+
+const has = <T extends object>(table: T, key: unknown): key is keyof T =>
+  typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key);
+const finite = (...values: unknown[]) => values.every((v) => Number.isFinite(v));
+const isId = (v: unknown): v is number => Number.isInteger(v);
+const inX = (x: number) => clamp(x, 0, WORLD_W - 0.001) || 0;
+const inY = (y: number) => clamp(y, 0, WORLD_H - 0.001) || 0;
+
+/** A fresh, clamped copy of a command, or null if it makes no sense. */
+export function cleanCommand(input: unknown): Command | null {
+  if (typeof input !== 'object' || input === null) return null;
+  const c = input as Command;
+  switch (c.type) {
+    case 'food':
+      if (!finite(c.x, c.y) || typeof c.meat !== 'boolean' || typeof c.toxic !== 'boolean') return null;
+      return { type: c.type, x: inX(c.x), y: inY(c.y), meat: c.meat, toxic: c.toxic };
+    case 'spawn': {
+      if (!finite(c.x, c.y) || (c.fromId !== undefined && !isId(c.fromId))) return null;
+      const spawn: Command = { type: c.type, x: inX(c.x), y: inY(c.y) };
+      return c.fromId === undefined ? spawn : { ...spawn, fromId: c.fromId };
+    }
+    case 'meteor':
+      if (!finite(c.x, c.y, c.radius)) return null;
+      return { type: c.type, x: inX(c.x), y: inY(c.y), radius: clamp(c.radius, ...METEOR_RADIUS) };
+    case 'paint':
+      if (!finite(c.x, c.y, c.radius) || !TERRAIN.includes(c.terrain)) return null;
+      return { type: c.type, x: inX(c.x), y: inY(c.y), radius: clamp(c.radius, ...BRUSH_RADIUS), terrain: c.terrain };
+    case 'setting': {
+      if (c.key === 'randomEvents') {
+        return typeof c.value === 'boolean' ? { type: c.type, key: c.key, value: c.value } : null;
+      }
+      if (!has(SETTING_RANGES, c.key) || typeof c.value !== 'number' || !finite(c.value)) return null;
+      const [min, max, whole] = SETTING_RANGES[c.key];
+      const value = clamp(c.value, min, max);
+      return { type: c.type, key: c.key, value: (whole ? Math.round(value) : value) || 0 };
+    }
+    case 'smite':
+    case 'clone':
+    case 'mutate':
+      return isId(c.creatureId) ? { type: c.type, creatureId: c.creatureId } : null;
+    case 'pair':
+      return isId(c.a) && isId(c.b) && c.a !== c.b ? { type: c.type, a: c.a, b: c.b } : null;
+    case 'protect':
+      return isId(c.creatureId) && typeof c.value === 'boolean'
+        ? { type: c.type, creatureId: c.creatureId, value: c.value } : null;
+    case 'editGene': {
+      if (!isId(c.creatureId) || !has(GENE_RANGES, c.gene) || !finite(c.value)) return null;
+      const gene: GeneName = c.gene;
+      const value = gene === 'hue' ? ((c.value % 360) + 360) % 360 : clamp(c.value, ...GENE_RANGES[gene]);
+      return { type: c.type, creatureId: c.creatureId, gene, value: value || 0 };
+    }
+    default:
+      return null;
+  }
+}
+
+function announce(world: World, detail: Command['type'], target?: Creature): void {
+  // Dragged tools send a command per mouse step: one line is plenty.
+  const dragged = detail === 'food' || detail === 'paint';
+  if (dragged && world.events.some(
+    (e) => e.kind === 'god' && e.detail === detail && world.tick - e.tick < GOD_EVENT_GAP,
+  )) return;
+  emit(world, {
+    kind: 'god', detail,
+    ...(target && { target: target.name, targetId: target.id, speciesId: target.speciesId }),
+  });
+}
+
+const living = (world: World, id: number) => world.creatures.find((c) => c.id === id);
+const full = (world: World) => world.creatures.length >= world.settings.maxCreatures;
+
+function dropFood(world: World, x: number, y: number, meat: boolean, toxic: boolean): void {
+  const kind = meat ? 'meat' : 'plant';
+  const count = world.food.reduce((n, f) => n + (f.kind === kind ? 1 : 0), 0);
+  if (count >= (meat ? MAX_MEAT : MAX_PLANTS) || terrainAt(world.terrain, x, y) === 'rock') return;
+  addFood(world, kind, x, y, meat ? MEAT_ENERGY : PLANT_ENERGY, toxic ? 0.8 : 0);
+}
+
+/** An exact copy of source, standing at (x, y). */
+function copy(world: World, source: Creature, x: number, y: number, parents: Creature[]): void {
+  addCreature(world, {
+    x, y, parents, genome: { ...source.genome }, brain: [...source.brain], speciesId: source.speciesId,
+  });
+}
+
+/** Beside c, or on top of it if that spot is rock or off the map. */
+function beside(world: World, c: Creature): [number, number] {
+  const x = c.x + radiusOf(c.genome) * 2 + 4;
+  return isBlocked(world.terrain, x, c.y) ? [c.x, c.y] : [x, c.y];
+}
+
+/** Returns false if the command had nothing to act on. */
+function perform(world: World, command: Command): boolean {
+  switch (command.type) {
+    case 'food':
+      dropFood(world, command.x, command.y, command.meat, command.toxic);
+      announce(world, command.type);
+      return true;
+    case 'paint':
+      paintTerrain(world.terrain, command.x, command.y, command.radius, command.terrain);
+      announce(world, command.type);
+      return true;
+    case 'setting':
+      (world.settings as unknown as Record<string, number | boolean>)[command.key] = command.value;
+      announce(world, command.type);
+      return true;
+    case 'meteor':
+      announce(world, command.type);
+      impact(world, command.x, command.y, command.radius);
+      return true;
+    case 'spawn': {
+      const source = command.fromId === undefined ? undefined : living(world, command.fromId);
+      if (full(world) || (command.fromId !== undefined && !source)) return false;
+      if (source) copy(world, source, command.x, command.y, []);
+      else Object.assign(addAncestor(world), { x: command.x, y: command.y });
+      announce(world, command.type, world.creatures[world.creatures.length - 1]);
+      return true;
+    }
+    case 'pair': {
+      const a = living(world, command.a), b = living(world, command.b);
+      if (!a || !b || full(world)) return false;
+      announce(world, command.type, a);
+      const child = inherit(
+        world,
+        crossover(a.genome, b.genome, world),
+        crossoverBrain(a.brain, b.brain, world),
+        mutationBoost(world, [a, b]),
+      );
+      const [x, y] = beside(world, a);
+      addCreature(world, { x, y, ...child, parents: [a, b] });
+      return true;
+    }
+    default: {
+      const c = living(world, command.creatureId);
+      if (!c || (command.type === 'clone' && full(world))) return false;
+      announce(world, command.type, c);
+      if (command.type === 'smite') {
+        world.effects.push({ kind: 'lightning', x: c.x, y: c.y, age: 0, ...LIGHTNING });
+        killCreature(world, c, 'smitten');
+      } else if (command.type === 'clone') {
+        copy(world, c, ...beside(world, c), [c]);
+      } else if (command.type === 'protect') {
+        c.protected = command.value;
+      } else if (command.type === 'editGene') {
+        c.genome = { ...c.genome, [command.gene]: command.value };
+        c.energy = Math.min(c.energy, maxEnergy(c.genome));
+      } else {
+        c.genome = mutateGenome(c.genome, world, SCRAMBLE_RATE);
+        c.brain = mutateBrain(c.brain, world, SCRAMBLE_RATE);
+      }
+      return true;
+    }
+  }
+}
+
+/** Applies a player action at a tick boundary and records it in world.commandLog. */
+export function applyCommand(world: World, command: Command): void {
+  const clean = cleanCommand(command);
+  if (clean && perform(world, clean)) world.commandLog.push({ tick: world.tick, command: clean });
+}
