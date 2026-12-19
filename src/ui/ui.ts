@@ -101,6 +101,7 @@ export function createUI(root: HTMLElement, c: Controller): { canvas: HTMLCanvas
   let lastTick = 0;
   let refreshed = 0;
   let state = '';
+  let shownSelection: number | null = null;
 
   return {
     canvas,
@@ -119,6 +120,12 @@ export function createUI(root: HTMLElement, c: Controller): { canvas: HTMLCanvas
       lastTick = w.tick;
       const running = c.speed();
       if (running !== 0) resume = running;
+      // Picking a creature, from anywhere, opens it in the inspector.
+      const selection = c.selectedId();
+      if (selection !== shownSelection) {
+        shownSelection = selection;
+        if (selection !== null) showInspect();
+      }
       // Changes made from the canvas (selection, tool...) show immediately.
       const next = `${running}|${toolKey(c.tool())}|${c.selectedId()}|${c.following()}|${c.showVision()}|${c.brushRadius()}`;
       if (next !== state) {
