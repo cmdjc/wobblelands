@@ -17,7 +17,7 @@ Status: in progress
 - [x] Task 5: UI panels — merged; 27 helper tests, DOM checked by screenshot
 - [x] Task 6: Simulation step — merged; plants now wither (PLANT_LIFE) to stop the world clogging
 - [x] Task 7: God commands, absurd events, save and replay — merged; 25 tests
-- [ ] Task 8: App wiring and persistence
+- [x] Task 8: App wiring and persistence — merged
 - [ ] Task 9: Balance (foraging, carnivory, sexual reproduction, speciation)
 
 Tasks 1-5 are independent and run in parallel.
