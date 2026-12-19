@@ -1,6 +1,6 @@
 # Wobblelands Implementation Plan
 
-Status: in progress
+Status: complete (2026-12-19)
 
 > Execution: dev-workflow (one Sonnet implementer per task, own worktree, TDD, reviewed by the main session).
 
@@ -18,7 +18,7 @@ Status: in progress
 - [x] Task 6: Simulation step — merged; plants now wither (PLANT_LIFE) to stop the world clogging
 - [x] Task 7: God commands, absurd events, save and replay — merged; 25 tests
 - [x] Task 8: App wiring and persistence — merged
-- [ ] Task 9: Balance (foraging, carnivory, sexual reproduction, speciation)
+- [x] Task 9: Balance — merged; sexual reproduction remains rare (see Follow-ups)
 
 Tasks 1-5 are independent and run in parallel.
 
@@ -162,3 +162,15 @@ Owns `index.html`, `src/main.ts`, `src/app/*`, `tests/balance.test.ts`, `README.
 - Headless balance check on several seeds: population survives 30k ticks, average meals per creature
   rises, more than one species appears. Tune constants until true.
 - Drive in a real browser: every tool, tab and speed; no console errors.
+
+## Outcome
+- 263 tests, typecheck and build pass. Checked in headless Firefox (not Chrome).
+- 8 seeds x 30000 ticks with random events: all survived; 19-158 carnivores; 7-13 species of 5+ members;
+  save round-trip continued identically.
+
+## Follow-ups
+- Sexual lineages rarely establish (0-21 creatures at 30000 ticks in the runs above).
+- Balance relies on two nudges that can be removed: two-parent children get 1.7x the energy given
+  (`HYBRID_VIGOUR`), and some ancestors start omnivorous or sexual.
+- Turbo is limited to roughly 150-400 ticks/s; moving the sim into a Web Worker would keep the UI smoother.
+- Replay from seed and command log exists in code and tests but has no button.
