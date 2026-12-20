@@ -5,10 +5,11 @@ import { DEFAULT_SETTINGS } from '../core/types';
 import type { Call, Creature, Food, Settings, World } from '../core/types';
 import { act, type Tick } from './actions';
 import { think } from './brain';
-import { maybeRandomEvent, updateVisitors } from './disasters';
+import { applyInstincts } from './forms';
+import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
 import { seedPlants, updateFood } from './food';
 import {
-  addAncestor, addCreature, applySafetyNet, maxAge, pruneLineage, recordDeath, sampleStats,
+  addAncestor, addCreature, addStartingForms, applySafetyNet, maxAge, pruneLineage, recordDeath, sampleStats,
   updatePopulationMilestones, updateRecords,
 } from './lifecycle';
 import { decayScent } from './scent';
@@ -21,6 +22,7 @@ const SEED_PLANTS = 1400;
 const HASH_CELL = 80;
 const CALL_LIFE = 20; // ticks
 const SPECIES_INTERVAL = 30;
+const MIN_FOR_FORMS = 50;
 
 export function createWorld(seed: string, settings: Partial<Settings> = {}): World {
   const merged = { ...DEFAULT_SETTINGS, ...settings };
@@ -37,6 +39,8 @@ export function createWorld(seed: string, settings: Partial<Settings> = {}): Wor
   seedPlants(world, SEED_PLANTS);
   const count = Math.min(merged.initialCreatures, merged.maxCreatures);
   for (let i = 0; i < count; i++) addAncestor(world);
+  // Only in worlds big enough to take a hunter without it eating the whole starting population.
+  if (count >= MIN_FOR_FORMS) addStartingForms(world);
   updateRecords(world);
   return world;
 }
@@ -72,7 +76,10 @@ export function stepWorld(world: World): void {
   updateFood(world);
   decayScent(world);
   updateSignals(world);
-  if (world.settings.randomEvents) maybeRandomEvent(world);
+  if (world.settings.randomEvents) {
+    maybeRandomEvent(world);
+    maybeArrival(world);
+  }
   updateVisitors(world);
 
   const foodHash = new SpatialHash<Food>(HASH_CELL);
@@ -98,6 +105,7 @@ export function stepWorld(world: World): void {
     const thought = think(c.brain, c.inputs, c.hidden);
     c.hidden = thought.hidden;
     c.outputs = thought.outputs;
+    applyInstincts(c, nearCreatures, nearFood);
     act(tick, c, nearFood, nearCreatures);
   }
 

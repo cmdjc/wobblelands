@@ -72,7 +72,7 @@ const genome = (over: Partial<Genome> = {}): Genome => ({
 });
 
 const creature = (id: number, over: Partial<Creature> = {}): Creature => ({
-  id, name: `C${id}`, speciesId: 1, x: 100, y: 100, heading: 0, speed: 1, energy: 50, health: 1,
+  id, name: `C${id}`, speciesId: 1, form: 'blob', x: 100, y: 100, heading: 0, speed: 1, energy: 50, health: 1,
   age: 1000, born: 0, generation: 0, parents: [], children: 0, kills: 0, meals: 0,
   genome: genome(), brain: [], hidden: [], inputs: [], outputs: [],
   breedCooldown: 0, attackCooldown: 0, mood: 'idle', protected: false, ...over,

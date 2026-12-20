@@ -1,6 +1,6 @@
 import { WORLD_H, WORLD_W } from '../core/config';
 import { chance, clamp, rand, randInt, randRange } from '../core/rng';
-import type { Food, TerrainKind, World } from '../core/types';
+import type { Food, Giant, TerrainKind, World } from '../core/types';
 import { terrainAt } from './terrain';
 
 export const PLANT_ENERGY = 20;
@@ -19,6 +19,30 @@ export const PLANT_LIFE = 1000;
 export const MEAT_ROT_RATE = 0.001;
 export const MEAT_ROT_FLAT = 0.01;
 export const MEAT_MIN = 1;
+
+/** Giant food. Radius is how far from its centre a mouth can still reach it. */
+export const GIANT_RADIUS = 26;
+export const MAX_GIANTS = 12;
+export const SLAB_ENERGY = 900;
+/** Energy a slab loses per tick whether or not anyone eats it: gone after about two days (600 ticks). */
+export const SLAB_ROT = SLAB_ENERGY / 600;
+export const CABBAGE_ENERGY = 500;
+/** Energy a nibbled cabbage regrows per tick, up to CABBAGE_ENERGY. */
+export const CABBAGE_REGROW = 0.35;
+/** Energy a herbivore takes from a cabbage per tick, per unit of size. */
+export const CABBAGE_BITE = 5;
+
+export const GIANT_ENERGY: Record<Giant, number> = { slab: SLAB_ENERGY, cabbage: CABBAGE_ENERGY };
+
+export const countGiants = (world: World) => world.food.reduce((n, f) => n + (f.giant ? 1 : 0), 0);
+
+/** A giant slab or cabbage. Returns false (and does nothing) if the world already has MAX_GIANTS. */
+export function addGiant(world: World, giant: Giant, x: number, y: number): boolean {
+  if (countGiants(world) >= MAX_GIANTS) return false;
+  addFood(world, giant === 'slab' ? 'meat' : 'plant', x, y, GIANT_ENERGY[giant], 0);
+  world.food[world.food.length - 1].giant = giant;
+  return true;
+}
 
 export function addFood(world: World, kind: Food['kind'], x: number, y: number, energy: number, toxicity: number): void {
   world.food.push({
@@ -66,9 +90,16 @@ export function updateFood(world: World): void {
   let plants = 0;
   for (const f of food) {
     f.age++;
-    if (f.kind === 'meat') {
+    if (f.giant === 'slab') {
+      f.energy -= SLAB_ROT;
+      if (f.energy < MEAT_MIN) continue;
+    } else if (f.kind === 'meat') {
       f.energy -= f.energy * MEAT_ROT_RATE + MEAT_ROT_FLAT;
       if (f.energy < MEAT_MIN) continue;
+    } else if (f.giant === 'cabbage') {
+      // A cabbage does not wither; it regrows until somebody eats the last of it.
+      if (f.energy <= 0 || terrainAt(world.terrain, f.x, f.y) === 'rock') continue;
+      f.energy = Math.min(CABBAGE_ENERGY, f.energy + CABBAGE_REGROW);
     } else {
       if (f.energy <= 0 || terrainAt(world.terrain, f.x, f.y) === 'rock') continue;
       if (f.age > PLANT_LIFE * (0.5 + (f.id % 100) / 100)) continue;

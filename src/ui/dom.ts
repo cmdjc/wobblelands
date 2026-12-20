@@ -1,5 +1,5 @@
 /** Small DOM builders. All text goes through textContent / text nodes, never markup. */
-import type { Genome } from '../core/types';
+import type { Form, Genome } from '../core/types';
 import { drawPortrait } from '../render/portrait';
 import { userIsAdjusting } from './helpers';
 
@@ -74,10 +74,10 @@ export function prepareCanvas(canvas: HTMLCanvasElement, width: number, height: 
   return ctx;
 }
 
-export function portrait(genome: Genome, size: number): HTMLCanvasElement {
+export function portrait(genome: Genome, size: number, form: Form = 'blob'): HTMLCanvasElement {
   const canvas = h('canvas', { class: 'portrait' });
   const ctx = prepareCanvas(canvas, size, size);
-  if (ctx) drawPortrait(ctx, genome, size / 2, size / 2, size);
+  if (ctx) drawPortrait(ctx, genome, size / 2, size / 2, size, form);
   return canvas;
 }
 

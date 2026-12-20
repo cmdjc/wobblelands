@@ -4,6 +4,10 @@ export type Tool =
   | { type: 'inspect' }
   | { type: 'food'; meat: boolean; toxic: boolean }
   | { type: 'spawn' }
+  | { type: 'slab' }
+  | { type: 'cabbage' }
+  | { type: 'brute' }
+  | { type: 'darts' }
   | { type: 'smite' }
   | { type: 'meteor' }
   | { type: 'paint'; terrain: TerrainKind };

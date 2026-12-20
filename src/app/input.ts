@@ -36,6 +36,9 @@ export function createPointerTools(c: Controller, view: PointerView, now: () => 
     const tool = c.tool();
     const { x, y } = p;
     if (tool.type === 'spawn') c.send({ type: 'spawn', x, y });
+    else if (tool.type === 'slab' || tool.type === 'cabbage') c.send({ type: 'giant', x, y, giant: tool.type });
+    else if (tool.type === 'brute') c.send({ type: 'spawn', x, y, form: 'brute' });
+    else if (tool.type === 'darts') c.send({ type: 'spawn', x, y, form: 'dart' });
     else if (tool.type === 'meteor') c.send({ type: 'meteor', x, y, radius: c.brushRadius() });
     else if (tool.type === 'food') c.send({ type: 'food', x, y, meat: tool.meat, toxic: tool.toxic });
     else if (tool.type === 'paint') c.send({ type: 'paint', x, y, radius: c.brushRadius(), terrain: tool.terrain });

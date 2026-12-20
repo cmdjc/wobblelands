@@ -2,12 +2,13 @@
 import { HIDDEN, MAX_STATS, TICKS_PER_SECOND, WORLD_H, WORLD_W } from '../core/config';
 import { clamp, rand, randInt, randRange } from '../core/rng';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS } from '../core/types';
-import type { Ancestor, Creature, DeathCause, Genome, StatSample, World } from '../core/types';
+import type { Ancestor, Creature, DeathCause, Form, Genome, StatSample, World } from '../core/types';
 import { creatureName } from '../flavor/names';
 import { mutateBrain, randomBrain } from './brain';
 import { emit } from './events';
 import { addFood } from './food';
 import { mutateGenome, randomGenome } from './genome';
+import { bruteGenome, dartGenome, pinGenome } from './forms';
 import { assignSpecies } from './species';
 import { terrainAt } from './terrain';
 
@@ -49,6 +50,8 @@ export interface NewCreature {
   /** Join this species instead of letting the genome decide. */
   speciesId?: number;
   energy?: number;
+  /** Defaults to the first parent's form, else blob. */
+  form?: Form;
 }
 
 function joinSpecies(world: World, speciesId: number): void {
@@ -63,18 +66,20 @@ function joinSpecies(world: World, speciesId: number): void {
 /** Adds a creature with its name, species and family tree entry. Does not check maxCreatures. */
 export function addCreature(world: World, init: NewCreature): Creature {
   const parents = init.parents ?? [];
+  const form = init.form ?? parents[0]?.form ?? 'blob';
+  const genome = pinGenome(form, init.genome);
   let speciesId = init.speciesId;
-  if (speciesId === undefined) speciesId = assignSpecies(world, init.genome, parents[0]?.speciesId ?? null);
+  if (speciesId === undefined) speciesId = assignSpecies(world, genome, parents[0]?.speciesId ?? null, form);
   else joinSpecies(world, speciesId);
   const id = world.nextId++;
   const c: Creature = {
-    id, name: creatureName(world.seed, id), speciesId,
+    id, name: creatureName(world.seed, id), speciesId, form,
     x: init.x, y: init.y, heading: rand(world) * Math.PI * 2, speed: 0,
-    energy: Math.min(init.energy ?? maxEnergy(init.genome) * START_ENERGY, maxEnergy(init.genome)),
+    energy: Math.min(init.energy ?? maxEnergy(genome) * START_ENERGY, maxEnergy(genome)),
     health: 1, age: 0, born: world.tick,
     generation: parents.length ? Math.max(...parents.map((p) => p.generation)) + 1 : 0,
     parents: parents.map((p) => p.id), children: 0, kills: 0, meals: 0,
-    genome: init.genome, brain: init.brain,
+    genome, brain: init.brain,
     hidden: new Array(HIDDEN).fill(0),
     inputs: new Array(BRAIN_INPUTS.length).fill(0),
     outputs: new Array(BRAIN_OUTPUTS.length).fill(0),
@@ -96,7 +101,7 @@ export function addCreature(world: World, init: NewCreature): Creature {
 }
 
 /** A dry, open spot anywhere in the world. */
-function openSpot(world: World): { x: number; y: number } {
+export function openSpot(world: World): { x: number; y: number } {
   let x = 0, y = 0;
   for (let i = 0; i < 20; i++) {
     x = randRange(world, 0, WORLD_W - 1);
@@ -146,10 +151,46 @@ export function addAncestor(world: World): Creature {
   return addCreature(world, { ...openSpot(world), genome, brain, speciesId: founding?.id });
 }
 
+/** Starting numbers of the boxy hunter and its counter, in a fresh world. */
+export const START_BRUTES = 1;
+export const START_DART_PACKS = 2;
+export const PACK_SPREAD = 14;
+
+const founderGenome = (world: World): Genome =>
+  world.species[0]?.founder ?? randomGenome(world);
+
+/** A brute: big, square, and not to be argued with. */
+export function addBrute(world: World, x: number, y: number): Creature {
+  return addCreature(world, { x, y, form: 'brute', genome: bruteGenome(founderGenome(world)), brain: ancestorBrain(world) });
+}
+
+/** Three darts, close together, which is the whole point of them. */
+export function addDartPack(world: World, x: number, y: number): Creature[] {
+  const pack: Creature[] = [];
+  for (let i = 0; i < 3; i++) {
+    const angle = (i / 3) * Math.PI * 2;
+    pack.push(addCreature(world, {
+      x: x + Math.cos(angle) * PACK_SPREAD, y: y + Math.sin(angle) * PACK_SPREAD,
+      form: 'dart', genome: dartGenome(founderGenome(world)), brain: ancestorBrain(world),
+    }));
+  }
+  return pack;
+}
+
+/** The hunter and its counter that every new world starts with. */
+export function addStartingForms(world: World): void {
+  for (let i = 0; i < START_BRUTES; i++) addBrute(world, ...spot(world));
+  for (let i = 0; i < START_DART_PACKS; i++) addDartPack(world, ...spot(world));
+}
+const spot = (world: World): [number, number] => {
+  const { x, y } = openSpot(world);
+  return [x, y];
+};
+
 export function applySafetyNet(world: World): void {
   const wanted = world.initialSettings.initialCreatures;
   if (world.tick >= SAFETY_TICKS || world.tick % SAFETY_INTERVAL !== 0 || wanted <= 0) return;
-  if (world.creatures.length >= Math.min(SAFETY_MIN, wanted)) return;
+  if (world.creatures.filter((c) => c.form === 'blob').length >= Math.min(SAFETY_MIN, wanted)) return;
   for (let i = 0; i < SAFETY_BATCH && world.creatures.length < world.settings.maxCreatures; i++) {
     addAncestor(world);
   }

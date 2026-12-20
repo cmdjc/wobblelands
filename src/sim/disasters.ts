@@ -3,8 +3,8 @@ import { STAT_INTERVAL, WORLD_H, WORLD_W } from '../core/config';
 import { chance, clamp, rand, randNormal, randRange } from '../core/rng';
 import type { Creature, Effect, World } from '../core/types';
 import { emit } from './events';
-import { addFood, GROWTH_WEIGHT, MAX_PLANTS, PLANT_ENERGY } from './food';
-import { killCreature, radiusOf } from './lifecycle';
+import { addFood, addGiant, GROWTH_WEIGHT, MAX_PLANTS, PLANT_ENERGY } from './food';
+import { addBrute, addDartPack, killCreature, radiusOf } from './lifecycle';
 import { terrainAt } from './terrain';
 
 /** Minimum ticks between narrator events for the same dragged god tool. */
@@ -15,7 +15,7 @@ export const SOUP_BOOST = 5;
 /** Nothing absurd happens before the world has had a moment to settle. */
 const QUIET_TICKS = 900;
 /** Chance per tick of each event. */
-const ODDS = { meteor: 1 / 12000, goose: 1 / 9000, soup: 1 / 8000, rain: 1 / 4000 };
+const ODDS = { meteor: 1 / 12000, goose: 1 / 9000, soup: 1 / 8000, rain: 1 / 4000, slab: 1 / 7000 };
 
 const METEOR_LIFE = 60;
 const METEOR_RADIUS = [60, 140] as const;
@@ -62,6 +62,12 @@ export function startGoose(world: World, x: number, y: number): void {
   show(world, 'goose', x, y, GOOSE_RADIUS, GOOSE_LIFE);
 }
 
+/** A giant ham slab drops from the sky somewhere dry. */
+export function startSlab(world: World, x: number, y: number): void {
+  if (terrainAt(world.terrain, x, y) === 'rock' || !addGiant(world, 'slab', x, y)) return;
+  emit(world, { kind: 'arrival', detail: 'slab' });
+}
+
 export const startSoup = (world: World, x: number, y: number) => show(world, 'soup', x, y, SOUP_RADIUS, SOUP_LIFE);
 export const startRain = (world: World, x: number, y: number) => show(world, 'rain', x, y, RAIN_RADIUS, RAIN_LIFE);
 
@@ -69,7 +75,7 @@ export const startRain = (world: World, x: number, y: number) => show(world, 'ra
 export function maybeRandomEvent(world: World): void {
   if (world.tick < QUIET_TICKS) return;
   let roll = rand(world);
-  const starts = { meteor: startMeteor, goose: startGoose, soup: startSoup, rain: startRain };
+  const starts = { meteor: startMeteor, goose: startGoose, soup: startSoup, rain: startRain, slab: startSlab };
   for (const kind of Object.keys(ODDS) as (keyof typeof ODDS)[]) {
     if (roll < ODDS[kind]) {
       starts[kind](world, randRange(world, 0, WORLD_W - 1), randRange(world, 0, WORLD_H - 1));
@@ -77,6 +83,31 @@ export function maybeRandomEvent(world: World): void {
     }
     roll -= ODDS[kind];
   }
+}
+
+/** How often, and how likely, a lost lineage is replaced by newcomers wandering in. */
+const ARRIVAL_INTERVAL = 300;
+const ARRIVAL_CHANCE = 0.1;
+const MIN_PACK = 3;
+
+/** If the brute or the darts have died out, they eventually turn up again. */
+export function maybeArrival(world: World): void {
+  if (world.tick < QUIET_TICKS || world.tick % ARRIVAL_INTERVAL !== 0) return;
+  let brutes = 0, darts = 0;
+  for (const c of world.creatures) {
+    if (c.form === 'brute') brutes++;
+    else if (c.form === 'dart') darts++;
+  }
+  const missing = brutes === 0 ? 'brute' : darts < MIN_PACK ? 'darts' : null;
+  if (!missing || !chance(world, ARRIVAL_CHANCE)) return;
+  // Newcomers walk in from a random edge of the world.
+  const edge = rand(world) < 0.5;
+  const x = edge ? (rand(world) < 0.5 ? 20 : WORLD_W - 20) : randRange(world, 20, WORLD_W - 20);
+  const y = edge ? randRange(world, 20, WORLD_H - 20) : (rand(world) < 0.5 ? 20 : WORLD_H - 20);
+  if (terrainAt(world.terrain, x, y) === 'rock' || world.creatures.length + MIN_PACK > world.settings.maxCreatures) return;
+  if (missing === 'brute') addBrute(world, x, y);
+  else addDartPack(world, x, y);
+  emit(world, { kind: 'arrival', detail: missing });
 }
 
 function walkGoose(world: World, effect: Effect): void {

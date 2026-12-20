@@ -6,6 +6,10 @@ import { chance, clamp, rand } from '../core/rng';
 import { mutationBoost } from './disasters';
 import { crossoverBrain } from './brain';
 import { emit } from './events';
+import { CABBAGE_BITE, GIANT_RADIUS } from './food';
+import {
+  BRUTE_ARMOUR, BRUTE_BITE, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, dartsAround, isPrey,
+} from './forms';
 import { crossover, genomeDistance } from './genome';
 import { inherit, maxEnergy, once, radiusOf, type NewCreature } from './lifecycle';
 import { depositScent } from './scent';
@@ -139,15 +143,17 @@ function eat(tick: Tick, c: Creature, nearFood: Food[]): void {
   if (c.outputs[OUT.eat] <= EAT_ABOVE || c.energy >= max) return;
   const reach = radiusOf(c.genome) + REACH;
   let food: Food | undefined;
-  let closest = reach;
+  let closest = Infinity;
   for (const f of nearFood) {
     if (f.energy <= 0) continue;
-    const d = distance(c, f);
-    if (d <= closest) [food, closest] = [f, d];
+    // A giant is big: its edge, not its centre, has to be in reach.
+    const d = distance(c, f) - (f.giant ? GIANT_RADIUS : 0);
+    if (d <= reach && d <= closest) [food, closest] = [f, d];
   }
   if (!food) return;
   const diet = c.genome.diet;
-  const bite = food.kind === 'meat' ? Math.min(food.energy, MEAT_BITE * c.genome.size) : food.energy;
+  const bite = food.kind === 'meat' ? Math.min(food.energy, MEAT_BITE * c.genome.size)
+    : food.giant ? Math.min(food.energy, CABBAGE_BITE * c.genome.size) : food.energy;
   const efficiency = food.kind === 'meat' ? 0.15 + 1.25 * diet : 1 - 0.9 * diet * Math.sqrt(diet);
   food.energy -= bite;
   c.energy = Math.min(max, c.energy + bite * efficiency);
@@ -164,23 +170,43 @@ function neighbours(c: Creature, nearCreatures: Creature[]): Creature[] {
     .sort((a, b) => distance(c, a) - distance(c, b) || a.id - b.id);
 }
 
-function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
-  if (c.outputs[OUT.attack] <= ATTACK_ABOVE || c.attackCooldown > 0) return;
+/** Whom c may bite: brutes only eat smaller creatures, and darts and brutes spare their own kind. */
+function bitable(c: Creature, adjacent: Creature[]): Creature | undefined {
+  const wants = c.outputs[OUT.attack] > ATTACK_ABOVE;
+  if (c.form === 'brute') return wants ? adjacent.find((o) => isPrey(c, o)) : undefined;
+  if (c.form === 'dart') return wants ? adjacent.find((o) => o.form === 'brute') : undefined;
+  // A hungry ordinary creature snaps at any dart in reach, whatever its brain says.
+  const snack = c.energy < maxEnergy(c.genome) * SNACK_HUNGER ? adjacent.find((o) => o.form === 'dart') : undefined;
+  if (!wants && !snack) return undefined;
   // Strangers first; a creature only turns on its own species when there is nobody else.
-  const target = adjacent.find((o) => o.speciesId !== c.speciesId) ?? adjacent[0];
+  return snack ?? adjacent.find((o) => o.speciesId !== c.speciesId) ?? adjacent[0];
+}
+
+function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
+  if (c.attackCooldown > 0) return;
+  const target = bitable(c, adjacent);
   if (!target) return;
   const gang = tick.creatures.query(target.x, target.y, radiusOf(target.genome) + 30)
     .filter((o) => o !== c && o !== target && o.health > 0 && o.speciesId === c.speciesId && inReach(o, target))
     .length;
-  const damage = ATTACK_DAMAGE * clamp(c.genome.size / target.genome.size, 0.3, 2)
+  let damage = ATTACK_DAMAGE * clamp(c.genome.size / target.genome.size, 0.3, 2)
     * (0.25 + c.genome.diet) * (1 + GANG_BONUS * Math.min(gang, GANG_MAX));
+  if (target.form === 'brute') {
+    // Only a pack of darts, biting together, can hurt a brute.
+    const pack = c.form === 'dart' ? dartsAround(tick.creatures.query(target.x, target.y, radiusOf(target.genome) + 30), target, inReach) : 0;
+    damage = pack >= PACK_SIZE ? PACK_BITE : damage * BRUTE_ARMOUR;
+  } else if (target.form === 'dart') {
+    damage = c.form === 'brute' ? BRUTE_BITE : c.form === 'blob' ? damage * DART_FRAGILE : damage;
+  }
   c.attackCooldown = ATTACK_COOLDOWN;
   c.energy -= ATTACK_COST;
   c.mood = 'attacking';
   const wound = Math.min(damage, target.health);
   hurt(tick, target, damage, 'eaten');
   // A transfer, not new energy: what the biter gains the bitten loses.
-  const torn = clamp(BITE_FEED * wound * maxEnergy(target.genome) * c.genome.diet, 0,
+  // Brutes and darts are proper meals for whoever manages to catch them, whatever the biter's usual diet.
+  const appetite = target.form === 'blob' ? c.genome.diet : Math.max(c.genome.diet, 0.5);
+  const torn = clamp(BITE_FEED * wound * maxEnergy(target.genome) * appetite, 0,
     Math.max(0, Math.min(target.energy, maxEnergy(c.genome) - c.energy)));
   target.energy -= torn;
   c.energy += torn;
@@ -190,7 +216,8 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
     const event = {
       actor: c.name, actorId: c.id, target: target.name, targetId: target.id, speciesId: c.speciesId,
     };
-    emit(tick.world, { kind: 'kill', ...event });
+    const detail = target.form === 'brute' ? 'felled' : c.form === 'brute' ? 'crushed' : undefined;
+    emit(tick.world, { kind: 'kill', ...event, ...(detail && { detail }) });
     once(tick.world, 'first-kill', { kind: 'first-kill', ...event });
   }
 }
@@ -241,6 +268,11 @@ function findMate(c: Creature, nearCreatures: Creature[]): Creature | undefined 
 function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
   const { world, births } = tick;
   if (!ready(c, BREED_ENERGY) || world.creatures.length + births.length >= world.settings.maxCreatures) return;
+  if (c.form !== 'blob') {
+    const alive = world.creatures.filter((o) => o.form === c.form).length
+      + births.filter((b) => b.form === c.form).length;
+    if (alive >= FORM_CAP[c.form]) return;
+  }
   let parents = [c];
   if (c.genome.sexuality > 0.5) {
     const mate = findMate(c, nearCreatures);
@@ -260,7 +292,7 @@ function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
     const gift = Math.min(p.energy * p.genome.brood / parents.length, maxEnergy(child.genome) / parents.length);
     energy += gift;
     p.energy -= gift + BIRTH_COST / parents.length;
-    p.breedCooldown = mate ? MATED_COOLDOWN : BREED_COOLDOWN;
+    p.breedCooldown = (mate ? MATED_COOLDOWN : BREED_COOLDOWN) * (p.form === 'brute' ? BRUTE_BREED_WAIT : 1);
     p.mood = 'love';
   }
   if (mate) energy = Math.min(maxEnergy(child.genome), energy * HYBRID_VIGOUR);
@@ -268,7 +300,7 @@ function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
   const gap = radiusOf(c.genome) * 2 + 4;
   let x = c.x + Math.cos(angle) * gap, y = c.y + Math.sin(angle) * gap;
   if (isBlocked(world.terrain, x, y)) [x, y] = [c.x, c.y];
-  births.push({ x, y, ...child, parents, energy });
+  births.push({ x, y, ...child, parents, energy, form: c.form });
   if (mate) {
     once(world, 'first-sex', {
       kind: 'first-sex', actor: c.name, actorId: c.id, target: mate.name, targetId: mate.id, speciesId: c.speciesId,

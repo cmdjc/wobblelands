@@ -1,14 +1,14 @@
 /** God powers. Commands are cleaned first, so the log only ever holds values that can be replayed. */
 import { WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
-import { TERRAIN } from '../core/types';
+import { FORMS, GIANTS, TERRAIN } from '../core/types';
 import type { Command, Creature, GeneName, Settings, World } from '../core/types';
 import { crossover, GENE_RANGES, mutateGenome } from './genome';
 import { crossoverBrain, mutateBrain } from './brain';
 import { GOD_EVENT_GAP, impact, mutationBoost } from './disasters';
 import { emit } from './events';
-import { addFood, MAX_PLANTS, PLANT_ENERGY } from './food';
-import { addAncestor, addCreature, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
+import { addFood, addGiant, MAX_PLANTS, PLANT_ENERGY } from './food';
+import { addAncestor, addBrute, addCreature, addDartPack, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
 import { isBlocked, paintTerrain, terrainAt } from './terrain';
 
 type NumericSetting = Exclude<keyof Settings, 'randomEvents'>;
@@ -45,10 +45,16 @@ export function cleanCommand(input: unknown): Command | null {
     case 'food':
       if (!finite(c.x, c.y) || typeof c.meat !== 'boolean' || typeof c.toxic !== 'boolean') return null;
       return { type: c.type, x: inX(c.x), y: inY(c.y), meat: c.meat, toxic: c.toxic };
+    case 'giant':
+      if (!finite(c.x, c.y) || !GIANTS.includes(c.giant)) return null;
+      return { type: c.type, x: inX(c.x), y: inY(c.y), giant: c.giant };
     case 'spawn': {
       if (!finite(c.x, c.y) || (c.fromId !== undefined && !isId(c.fromId))) return null;
+      if (c.form !== undefined && !FORMS.includes(c.form)) return null;
       const spawn: Command = { type: c.type, x: inX(c.x), y: inY(c.y) };
-      return c.fromId === undefined ? spawn : { ...spawn, fromId: c.fromId };
+      if (c.fromId !== undefined) Object.assign(spawn, { fromId: c.fromId });
+      if (c.form !== undefined && c.form !== 'blob') Object.assign(spawn, { form: c.form });
+      return spawn;
     }
     case 'meteor':
       if (!finite(c.x, c.y, c.radius)) return null;
@@ -85,7 +91,7 @@ export function cleanCommand(input: unknown): Command | null {
   }
 }
 
-function announce(world: World, detail: Command['type'], target?: Creature): void {
+function announce(world: World, detail: string, target?: Creature): void {
   // Dragged tools send a command per mouse step: one line is plenty.
   const dragged = detail === 'food' || detail === 'paint';
   if (dragged && world.events.some(
@@ -127,6 +133,13 @@ function perform(world: World, command: Command): boolean {
       dropFood(world, command.x, command.y, command.meat, command.toxic);
       announce(world, command.type);
       return true;
+    case 'giant': {
+      if (terrainAt(world.terrain, command.x, command.y) === 'rock' || !addGiant(world, command.giant, command.x, command.y)) {
+        return false;
+      }
+      announce(world, command.giant);
+      return true;
+    }
     case 'paint':
       paintTerrain(world.terrain, command.x, command.y, command.radius, command.terrain);
       announce(world, command.type);
@@ -142,6 +155,14 @@ function perform(world: World, command: Command): boolean {
     case 'spawn': {
       const source = command.fromId === undefined ? undefined : living(world, command.fromId);
       if (full(world) || (command.fromId !== undefined && !source)) return false;
+      if (command.form === 'brute' || command.form === 'dart') {
+        const pack = command.form === 'dart';
+        if (world.creatures.length + (pack ? 3 : 1) > world.settings.maxCreatures) return false;
+        if (pack) addDartPack(world, command.x, command.y);
+        else addBrute(world, command.x, command.y);
+        announce(world, pack ? 'darts' : 'brute');
+        return true;
+      }
       if (source) copy(world, source, command.x, command.y, []);
       else Object.assign(addAncestor(world), { x: command.x, y: command.y });
       announce(world, command.type, world.creatures[world.creatures.length - 1]);

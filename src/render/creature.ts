@@ -3,7 +3,7 @@
  * Everything is drawn in units of the body radius around the current origin.
  */
 import { clamp } from '../core/rng';
-import type { Genome, Mood } from '../core/types';
+import type { Form, Genome, Mood } from '../core/types';
 import type { SpriteCache } from './sprites';
 
 export const TAU = Math.PI * 2;
@@ -17,6 +17,7 @@ export interface Pose {
   lod: 0 | 1 | 2;     // dot, simple, everything
   youth: number;      // 1 newborn .. 0 adult
   health: number;     // 0..1
+  form?: Form;        // body plan; blob when absent
 }
 export interface Hats { crown?: boolean; patch?: boolean; party?: boolean; halo?: boolean }
 
@@ -35,7 +36,7 @@ export function stampCreature(ctx: CanvasRenderingContext2D, sprites: SpriteCach
   const youth = p.youth > 0.5 ? 1 : 0;
   const patch = !!hats.patch && p.lod === 1;
   const edge = Math.ceil(SPRITE_R * SPRITE_REACH * 2);
-  const sprite = sprites(`c${p.lod}|${hue}|${diet}|${sense}|${youth}|${patch}`, edge, (s) => {
+  const sprite = sprites(`c${p.lod}|${p.form ?? 'blob'}|${hue}|${diet}|${sense}|${youth}|${patch}`, edge, (s) => {
     drawCreature(s, { ...g, hue, diet, sense }, { ...p, r: SPRITE_R, heading: 0, phase: 1, youth, health: 1 }, { patch }, false);
   });
   const half = (edge / 2) * (p.r / SPRITE_R);
@@ -270,7 +271,76 @@ function mouth(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, line: string):
   }
 }
 
+/** Two angry square eyes and a frown: this one eats smaller things. */
+function brute(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
+  const c = colours(g, p.health);
+  ctx.fillStyle = c.body;
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.18;
+  const half = 1.02, round = 0.18;
+  ctx.beginPath();
+  ctx.roundRect(-half, -half, half * 2, half * 2, round);
+  ctx.fill();
+  ctx.stroke();
+  // plating: a lighter inner square and four rivets
+  ctx.strokeStyle = c.dark;
+  ctx.lineWidth = 0.1;
+  ctx.beginPath();
+  ctx.roundRect(-0.72, -0.72, 1.44, 1.44, 0.1);
+  ctx.stroke();
+  ctx.fillStyle = c.pale;
+  for (const [x, y] of [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]]) disc(ctx, x, y, 0.07);
+  if (p.lod < 2) return;
+  const eat = p.mood === 'eating' || p.mood === 'attacking';
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = c.line;
+    ctx.lineWidth = 0.09;
+    ctx.beginPath();
+    ctx.rect(0.28, side * 0.46 - 0.18, 0.36, 0.36);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#14141a';
+    ctx.fillRect(0.46, side * 0.46 - 0.1, 0.16, 0.2);
+    ctx.strokeStyle = c.line;
+    ctx.lineWidth = 0.14;
+    ctx.beginPath();
+    ctx.moveTo(0.18, side * 0.46 - side * 0.34);
+    ctx.lineTo(0.72, side * 0.46 - side * 0.12);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.12;
+  ctx.beginPath();
+  if (eat) ctx.rect(0.28, -0.18, 0.5, 0.36);
+  else {
+    ctx.moveTo(0.3, 0.05);
+    ctx.lineTo(0.72, 0.05);
+  }
+  ctx.stroke();
+}
+
+/** A pointy little triangle, nose to the right, with one wide eye. */
+function dart(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
+  const c = colours(g, p.health);
+  ctx.fillStyle = c.body;
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.2;
+  poly(ctx, [1.45, 0, -0.95, 1.05, -0.95, -1.05]);
+  ctx.fillStyle = c.pale;
+  poly(ctx, [0.55, 0, -0.3, 0.38, -0.3, -0.38]);
+  if (p.lod < 2) return;
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.1;
+  ring(ctx, 0.3, 0, 0.32);
+  ctx.fillStyle = '#14141a';
+  disc(ctx, 0.4 + 0.06 * Math.sin(p.phase), 0, 0.16);
+}
+
 function body(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, patch: boolean): void {
+  if (p.form === 'brute') return brute(ctx, g, p);
+  if (p.form === 'dart') return dart(ctx, g, p);
   const c = colours(g, p.health);
   const full = p.lod === 2;
   if (full) {
@@ -455,9 +525,20 @@ export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, 
     ctx.fillStyle = c.body;
     ctx.strokeStyle = c.line;
     ctx.lineWidth = 0.24;
-    ring(ctx, 0, 0, 1.08);
-    ctx.fillStyle = '#fff';
-    disc(ctx, Math.cos(p.heading) * 0.55, Math.sin(p.heading) * 0.55, 0.36);
+    if (p.form === 'brute') {
+      ctx.beginPath();
+      ctx.rect(-1, -1, 2, 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (p.form === 'dart') {
+      poly(ctx, [Math.cos(p.heading) * 1.45, Math.sin(p.heading) * 1.45,
+        Math.cos(p.heading + 2.4) * 1.3, Math.sin(p.heading + 2.4) * 1.3,
+        Math.cos(p.heading - 2.4) * 1.3, Math.sin(p.heading - 2.4) * 1.3]);
+    } else {
+      ring(ctx, 0, 0, 1.08);
+      ctx.fillStyle = '#fff';
+      disc(ctx, Math.cos(p.heading) * 0.55, Math.sin(p.heading) * 0.55, 0.36);
+    }
     marker(ctx, hats);
   } else {
     if (shadow) {

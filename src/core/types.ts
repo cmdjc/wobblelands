@@ -46,12 +46,17 @@ export const BRAIN_OUTPUTS = [
 export type DeathCause =
   | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose';
 
+/** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter. */
+export const FORMS = ['blob', 'brute', 'dart'] as const;
+export type Form = (typeof FORMS)[number];
+
 export type Mood = 'idle' | 'eating' | 'attacking' | 'hurt' | 'love' | 'calling' | 'sharing';
 
 export interface Creature {
   id: number;
   name: string;
   speciesId: number;
+  form: Form;
   x: number;
   y: number;
   heading: number;       // radians
@@ -76,9 +81,15 @@ export interface Creature {
   protected: boolean;    // god-protected: cannot die
 }
 
+/** Giant food: a ham slab (meat) or a cabbage (a plant that regrows). */
+export const GIANTS = ['slab', 'cabbage'] as const;
+export type Giant = (typeof GIANTS)[number];
+
 export interface Food {
   id: number;
   kind: 'plant' | 'meat';
+  /** Absent for ordinary food. */
+  giant?: Giant;
   x: number;
   y: number;
   energy: number;
@@ -93,6 +104,8 @@ export interface Species {
   name: string;
   latin: string;
   parentId: number | null;
+  /** Absent for ordinary blobs. */
+  form?: Form;
   bornTick: number;
   extinctTick: number | null;
   founder: Genome;
@@ -115,7 +128,7 @@ export interface Ancestor {
 export type EventKind =
   | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
   | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
-  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god';
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival';
 
 export interface SimEvent {
   id: number;
@@ -166,7 +179,8 @@ export interface StatSample {
 
 export type Command =
   | { type: 'food'; x: number; y: number; meat: boolean; toxic: boolean }
-  | { type: 'spawn'; x: number; y: number; fromId?: number }
+  | { type: 'giant'; x: number; y: number; giant: Giant }
+  | { type: 'spawn'; x: number; y: number; fromId?: number; form?: Form }
   | { type: 'smite'; creatureId: number }
   | { type: 'meteor'; x: number; y: number; radius: number }
   | { type: 'paint'; x: number; y: number; radius: number; terrain: TerrainKind }
