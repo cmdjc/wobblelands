@@ -1,0 +1,143 @@
+/**
+ * The boxy brute and the tiny triangle darts that are its only counter.
+ * Their rules are fixed instincts layered over the brain: the brain still grazes and wanders,
+ * but who hunts whom, who flees and when a pack charges is decided here.
+ */
+import { BRAIN_OUTPUTS } from '../core/types';
+import type { Creature, Food, Form, Genome } from '../core/types';
+import { clamp } from '../core/rng';
+import { relativeAngle, visionRange } from './senses';
+
+const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
+const MAX_TURN = 0.25;
+
+/** A brute only eats creatures at most this share of its own size. */
+export const PREY_SIZE = 0.85;
+/** Darts needed around a brute for their bites to hurt it. */
+export const PACK_SIZE = 3;
+/** Share of damage a brute takes from anything that is not a pack of darts. */
+export const BRUTE_ARMOUR = 0.04;
+/** Health a pack dart removes from a brute per bite. */
+export const PACK_BITE = 0.3;
+/** Health a brute's bite takes from a dart: three bites to kill, so a pack gets to bite back. */
+export const BRUTE_BITE = 0.4;
+/** Damage multiplier for ordinary creatures biting a dart. */
+export const DART_FRAGILE = 3;
+/** Ordinary creatures below this energy share snap at any dart in reach. */
+export const SNACK_HUNGER = 0.45;
+
+/** World-wide limits, so a lineage cannot take over the map. */
+export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45 };
+
+/** A brute that has eaten above this share of its energy leaves everyone alone. */
+export const BRUTE_SATED = 0.75;
+/** Brutes wait three times as long as others between splitting. */
+export const BRUTE_BREED_WAIT = 3;
+
+const PACK_RANGE = 160;   // darts this close to each other count as a pack
+const SAFE_DISTANCE = 110; // a lone dart keeps this far from a brute
+const REGROUP = 45;       // darts closer than this to kin stop closing in
+const DART_FLEES_DIET = 0.5;
+const DART_FLEE_RANGE = 45;
+
+/** Genome limits that keep a form recognisable however much it mutates. */
+export function pinGenome(form: Form, g: Genome): Genome {
+  if (form === 'brute') return { ...g, size: Math.max(g.size, 2), diet: Math.max(g.diet, 0.8) };
+  if (form === 'dart') return { ...g, size: Math.min(g.size, 0.6), diet: Math.min(g.diet, 0.4) };
+  return g;
+}
+
+export function bruteGenome(base: Genome): Genome {
+  return pinGenome('brute', {
+    ...base, size: 2.3, speed: 1.1, sense: 1.4, fov: 0.6, diet: 1, toxinResist: 0.4, thermal: 0,
+    lifespan: 1.8, brood: 0.4, sexuality: 0, hue: 24, pattern: 0.5,
+  });
+}
+
+export function dartGenome(base: Genome): Genome {
+  return pinGenome('dart', {
+    ...base, size: 0.5, speed: 1.9, sense: 1.8, fov: 0.7, diet: 0.15, toxinResist: 0.6, thermal: 0,
+    lifespan: 1.2, brood: 0.5, sexuality: 0, hue: 205, pattern: 0.2,
+  });
+}
+
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function nearest<T extends { x: number; y: number }>(c: Creature, items: T[]): T | undefined {
+  let best: T | undefined;
+  let bestD = Infinity;
+  for (const o of items) {
+    const d = dist(c, o);
+    if (d < bestD) [best, bestD] = [o, d];
+  }
+  return best;
+}
+
+/** Steers towards (or, with away, directly away from) a point at full speed. */
+function steer(c: Creature, x: number, y: number, away = false): void {
+  const angle = relativeAngle(c, x, y) + (away ? Math.PI : 0);
+  const wrapped = Math.atan2(Math.sin(angle), Math.cos(angle));
+  c.outputs[OUT.turn] = clamp(wrapped / MAX_TURN, -1, 1);
+  c.outputs[OUT.thrust] = 1;
+}
+
+/** Whether `c` is a brute and `o` is small enough to be its meal. */
+export const isPrey = (c: Creature, o: Creature) =>
+  c.form === 'brute' && o.health > 0 && o.form !== 'brute' && o.genome.size <= c.genome.size * PREY_SIZE;
+
+/** Darts alive and within touching distance of the target, c included. */
+export function dartsAround(pool: Creature[], target: Creature, reach: (a: Creature, b: Creature) => boolean): number {
+  let n = 0;
+  for (const o of pool) if (o.form === 'dart' && o.health > 0 && reach(o, target)) n++;
+  return n;
+}
+
+/** Overrides this tick's outputs for brutes and darts. Blobs are left to their brains. */
+export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood: Food[]): void {
+  if (c.form === 'blob') return;
+  const others = nearCreatures.filter((o) => o !== c && o.health > 0);
+  const sight = visionRange(c);
+  if (c.form === 'brute') {
+    c.outputs[OUT.eat] = 1;
+    const peckish = c.energy < BRUTE_SATED * 100 * c.genome.size;
+    // A full brute lets the healthy go by, but finishes anything it has already bitten.
+    const prey = nearest(c, others.filter((o) => isPrey(c, o) && dist(c, o) <= sight && (peckish || o.health < 1)));
+    if (prey) {
+      steer(c, prey.x, prey.y);
+      c.outputs[OUT.attack] = 1;
+      return;
+    }
+    c.outputs[OUT.attack] = -1;
+    const meat = nearest(c, nearFood.filter((f) => f.kind === 'meat' && f.energy > 0));
+    if (meat) steer(c, meat.x, meat.y);
+    return;
+  }
+
+  // Dart.
+  c.outputs[OUT.attack] = -1;
+  const kin = others.filter((o) => o.form === 'dart');
+  const brute = nearest(c, others.filter((o) => o.form === 'brute'));
+  const packed = kin.filter((o) => dist(o, c) <= PACK_RANGE).length + 1 >= PACK_SIZE;
+  if (brute) {
+    if (packed) {
+      steer(c, brute.x, brute.y);
+      c.outputs[OUT.attack] = 1;
+    } else if (dist(c, brute) < SAFE_DISTANCE) {
+      steer(c, brute.x, brute.y, true);
+    } else {
+      const friend = nearest(c, kin);
+      if (friend && dist(c, friend) > REGROUP) steer(c, friend.x, friend.y);
+      else c.outputs[OUT.thrust] = -1;
+    }
+    return;
+  }
+  // Wary of carnivores, and of anyone hungry enough to snap at a passing dart.
+  const hunter = nearest(c, others.filter((o) => o.form === 'blob'
+    && (o.genome.diet >= DART_FLEES_DIET || o.energy < SNACK_HUNGER * 100 * o.genome.size)));
+  if (hunter && dist(c, hunter) < DART_FLEE_RANGE) {
+    steer(c, hunter.x, hunter.y, true);
+    return;
+  }
+  const friend = nearest(c, kin);
+  if (friend && dist(c, friend) > PACK_RANGE * 0.5) steer(c, friend.x, friend.y);
+}

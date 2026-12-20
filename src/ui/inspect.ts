@@ -117,10 +117,10 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
       id, alive: true, el: root,
       update(world, me) {
         if (!me) return;
-        const key = JSON.stringify(me.genome);
+        const key = me.form + JSON.stringify(me.genome);
         if (key !== faceKey) {
           faceKey = key;
-          face.replaceChildren(portrait(me.genome, 76));
+          face.replaceChildren(portrait(me.genome, 76, me.form));
         }
         setText(mood, MOODS[me.mood] ?? me.mood);
         setText(age, `${formatDuration(me.age)} old · generation ${me.generation}`);

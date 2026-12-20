@@ -66,16 +66,18 @@ describe('createWorld', () => {
   it('builds a populated world of one ancestral species', () => {
     const w = createWorld('hello');
     expect(w.tick).toBe(0);
-    expect(w.creatures).toHaveLength(150);
-    expect(w.species).toHaveLength(1);
+    // 150 ancestors, plus the boxy brute and the two dart packs that every full-size world starts with.
+    expect(w.creatures).toHaveLength(157);
+    expect(w.species).toHaveLength(3);
     expect(w.species[0]).toMatchObject({ count: 150, totalBorn: 150, peakCount: 150, parentId: null });
-    expect(w.creatures.every((c) => c.speciesId === w.species[0].id && c.parents.length === 0)).toBe(true);
-    expect(Object.keys(w.lineage)).toHaveLength(150);
+    const blobs = w.creatures.filter((c) => c.form === 'blob');
+    expect(blobs.every((c) => c.speciesId === w.species[0].id && c.parents.length === 0)).toBe(true);
+    expect(Object.keys(w.lineage)).toHaveLength(157);
     expect(w.scent).toHaveLength(COLS * ROWS);
     expect(w.scent.every((v) => v === 0)).toBe(true);
     expect(w.food.length).toBeGreaterThan(1000);
     expect(w.events).toEqual([]);
-    expect(new Set(w.creatures.map((c) => c.id)).size).toBe(150);
+    expect(new Set(w.creatures.map((c) => c.id)).size).toBe(157);
   });
 
   it('merges settings and never starts above the cap', () => {

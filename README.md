@@ -35,6 +35,22 @@ npm run build      # typecheck + production build into dist/
 The left bar holds the god powers, landscaping brushes and laws of nature. The right panel
 inspects a creature and shows species, the tree of life and graphs.
 
+## Brutes, darts and giant food
+
+Besides the evolving blobs, every full-size world starts with one boxy **brute** and two packs of three
+triangular **darts**. They follow fixed instincts layered over the usual brain:
+
+- A brute eats anything smaller than itself, and until it has eaten its fill. It takes almost no damage from
+  ordinary creatures. Only **three or more darts** biting it together hurt it. One or two cannot.
+- Darts run from a brute until three of them are together, then charge as a pack. They also keep away from
+  carnivores and hungry creatures. A hungry ordinary creature will snap at any dart in reach.
+- Brutes and darts breed (at most 3 brutes and 45 darts at once). If either dies out, newcomers eventually
+  wander in. The Brute and Darts tools drop more.
+
+The **Ham** tool drops a giant slab of meat (flag included): everyone can feed on it at once, and it rots away in
+about two days. A slab also falls from the sky now and then. The **Cabbage** tool plants a giant cabbage that
+herbivores nibble a bite at a time and that grows back. At most 12 giants exist at once.
+
 ## Saving
 
 The world autosaves in the browser about every 20 seconds and when you leave the page, and is

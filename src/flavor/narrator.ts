@@ -204,6 +204,40 @@ const RECORD_OTHER = pool(`
   {actor} has done something nobody alive has done as much.
   A new record holder: {actor}. There is no prize money.`);
 
+const FELLED = pool(`
+  {actor} has brought down {target}. It took three triangles and a plan.
+  {target}, the unbeatable box, has been beaten by geometry. Credit goes to {actor} and friends.
+  The brute {target} is no more. {actor} and two other triangles are being insufferable about it.
+  Three small triangles agreed on something. {target} did not survive the meeting.
+  {target} feared nothing, which was the mistake. {actor} and company pointed out the oversight.
+  Strength in numbers: {actor}'s pack has toppled {target}.`);
+
+const CRUSHED = pool(`
+  {actor} has flattened {target}. The box did not even slow down.
+  {target} was smaller than {actor}, and so became lunch.
+  {actor}, a cube with ambitions, has eaten {target}.
+  {actor} ate {target}. Corners were involved.
+  Somewhere a box has had a snack: {target}.`);
+
+const ARRIVAL: Record<'brute' | 'darts' | 'slab', string[]> = {
+  slab: pool(`
+    A giant slab of ham has fallen from the sky. Nobody is going to ask why.
+    There is suddenly an enormous ham. It has a flag in it. The locals are thrilled.
+    Something vast and delicious has landed, and it came with a tiny flag.
+    A ham the size of a shed arrives. It will not last the week.
+    The sky has delivered a gigantic slab of meat. Do not question it.`),
+  brute: pool(`
+    A large square creature has wandered in. It looks like it eats things.
+    A brute has arrived. It has corners and an appetite.
+    Something boxy has joined the ecosystem. The ecosystem did not vote on it.
+    A cube on legs enters the valley. Everyone smaller is advised to look busy.`),
+  darts: pool(`
+    Three small triangles have turned up, which is the sort of thing the boxes should worry about.
+    A pack of darts arrives. They are tiny, pointy, and plainly up to something.
+    Triangles, in a group of three, have wandered in. Geometry takes sides.
+    Three darts appear at the edge of the map and immediately start planning.`),
+};
+
 const DISASTER = pool(`
   A meteor. Those underneath are advised to have been elsewhere.
   Something large and on fire has arrived from above.
@@ -240,7 +274,7 @@ const RAIN = pool(`
   Water falls from the sky, and the buffet restocks.
   A shower passes over. No creature owns an umbrella.`);
 
-const GOD: Record<Command['type'] | 'unknown', string[]> = {
+const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab' | 'cabbage' | 'unknown', string[]> = {
   food: pool(`
     Food has appeared from nowhere. The creatures do not ask questions.
     A snack falls from the heavens. Somebody is feeling generous.
@@ -248,6 +282,26 @@ const GOD: Record<Command['type'] | 'unknown', string[]> = {
     Fresh provisions materialise, undermining the entire concept of effort.
     A mysterious benefactor has set the table.
     Manna, or something like it, is delivered to the valley.`),
+  slab: pool(`
+    You have placed a giant slab of ham in the valley. It has a small flag in it, for reasons of ceremony.
+    A colossal ham descends. Nobody asked for it, and nobody is leaving.
+    Behold, a slab of meat the size of a small hill. The carnivores have begun to pray.
+    You have delivered a ham of great scale. Dinner is, for once, an event.`),
+  cabbage: pool(`
+    You have planted a giant cabbage. It is calm, round and clearly in it for the long run.
+    A cabbage of unreasonable size has been set down. The herbivores are tearing up.
+    A great leafy cabbage takes root. It will be nibbled, and it will bounce back.
+    You have grown a colossal cabbage. Salad has never been so large or so patient.`),
+  brute: pool(`
+    You have lowered a large box into the valley. It is already looking around for food.
+    A brute descends. The locals reconsider their afternoon plans.
+    You place a boxy hunter on the map. This is not a fair fight and was never meant to be.
+    A square monster appears, courtesy of you. Everyone smaller has questions.`),
+  darts: pool(`
+    You have released three small triangles. They are exactly as threatening as they look, together.
+    A pack of darts is set down. Individually, they are snacks. In threes, they are a plan.
+    Three little triangles appear, huddled for courage.
+    You make a pack of darts. The boxes will find out why.`),
   spawn: pool(`
     A new creature appears, fully formed and with no explanation to offer.
     You have made a creature. It looks at you, or possibly at a shrub.
@@ -372,7 +426,8 @@ function templates(event: SimEvent): [string[], number] {
       const cause = has(DEATHS, event.cause) ? event.cause : 'unknown';
       return [DEATHS[cause], DEATH_KEEP[cause] ?? 1];
     }
-    case 'kill': return [KILL, 0.25];
+    case 'kill':
+      return event.detail === 'felled' ? [FELLED, 1] : event.detail === 'crushed' ? [CRUSHED, 0.5] : [KILL, 0.25];
     case 'share': return [SHARE, 0.25];
     case 'first-meal': return [FIRST_MEAL, 1];
     case 'first-kill': return [FIRST_KILL, 1];
@@ -388,6 +443,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'goose': return [GOOSE, 1];
     case 'soup': return [SOUP, 1];
     case 'rain': return [RAIN, 1];
+    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' ? event.detail : 'darts'], 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
   }
 }
@@ -506,6 +562,14 @@ export function speciesBlurb(s: Species, world: World): string {
     fate = `Now extinct, after ${duration(s.extinctTick - s.bornTick)} and ${count(s.totalBorn, 'individual', 'individuals')} in total.`;
   } else {
     fate = `Currently ${count(s.count, 'living member', 'living members')}, from a peak of ${s.peakCount}.`;
+  }
+  if (s.form === 'brute') {
+    return `The ${s.name} is a boxy brute that eats anything smaller than itself, and very little can hurt it. `
+      + `Only three small darts biting together will do the job. ${fate}`;
+  }
+  if (s.form === 'dart') {
+    return `The ${s.name} is a tiny triangle, alone a snack, in a group of three the one thing a brute fears. `
+      + `It runs, regroups, then charges together. ${fate}`;
   }
   return `The ${s.name} is a ${stature(g)} ${diet(g)}. ${choose(h, habits)} ${home}${swamp} ${breeding}${origin} ${fate}`;
 }

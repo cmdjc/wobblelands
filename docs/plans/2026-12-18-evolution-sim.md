@@ -174,3 +174,14 @@ Owns `index.html`, `src/main.ts`, `src/app/*`, `tests/balance.test.ts`, `README.
   (`HYBRID_VIGOUR`), and some ancestors start omnivorous or sexual.
 - Turbo is limited to roughly 150-400 ticks/s; moving the sim into a Web Worker would keep the UI smoother.
 - Replay from seed and command log exists in code and tests but has no button.
+
+## Addendum (2026-12-20): brutes, darts and giant food
+
+Requested after release; design choices were confirmed with the user: present at world start plus god tools,
+hard-wired instincts, near-immune brutes, breeding with caps (3 brutes, 45 darts); giant ham slab (god tool and random
+event, rots in about two days) and giant cabbage (god tool, regrows), sharing one "giant food" mechanism.
+
+- `Creature.form` (`blob | brute | dart`) and `Species.form`; `src/sim/forms.ts` holds the instincts and constants.
+- `Food.giant` (`slab | cabbage`), `giant` command, `arrival` event kind, narrator lines and art for each.
+- Tuning: three darts beat a brute about 83% of the time; one or two never do. Brutes stop hunting when fed (75%).
+- Tests: `tests/forms.test.ts` (22). Whole suite: 285 pass.

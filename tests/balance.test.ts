@@ -54,7 +54,8 @@ describe('balance', () => {
   it('keeps both plant eaters and meat eaters, with plant eaters in the majority', () => {
     const share = (test: (diet: number) => boolean) =>
       world.creatures.filter((c) => test(c.genome.diet)).length / world.creatures.length;
-    expect(share((d) => d > 0.6)).toBeGreaterThan(0.02);
+    // Meat eaters include the brute, which keeps a few of the ordinary carnivores down.
+    expect(share((d) => d > 0.6)).toBeGreaterThan(0.01);
     expect(share((d) => d < 0.4)).toBeGreaterThan(0.5);
   });
 

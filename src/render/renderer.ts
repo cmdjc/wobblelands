@@ -148,7 +148,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.drawImage(ground, 0, 0, WORLD_W, WORLD_H);
 
       drawScent(world, rect);
-      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, 20)), zoom);
+      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? 80 : 20)), zoom, view.timeMs);
 
       for (const call of world.calls) {
         const k = call.age / CALL_LIFE;
@@ -176,7 +176,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           r, heading: c.heading, mood: c.mood, youth, health: c.health,
           phase: view.timeMs * 0.012 + c.id * 1.7,
           gait: clamp(c.speed, 0, 1),
-          lod: px < 3.6 ? 0 : px < 12 ? 1 : 2,
+          lod: px < 3.6 ? 0 : px < 12 ? 1 : 2, form: c.form,
         };
         const hats: Hats = {
           crown: c.id === oldestId, patch: c.id === deadliestId, party: c.id === parentId, halo: c.protected,

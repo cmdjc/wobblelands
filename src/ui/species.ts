@@ -27,7 +27,7 @@ export function speciesPanel(c: Controller, showInspect: () => void) {
       showInspect();
     }, 'btn small');
     const root = h('article', { class: 'card' },
-      h('div', { class: 'card-head' }, portrait(s.founder, 56), h('div', {}, name, h('i', {}, s.latin), badge)),
+      h('div', { class: 'card-head' }, portrait(s.founder, 56, s.form), h('div', {}, name, h('i', {}, s.latin), badge)),
       counts, blurb, find);
     root.style.setProperty('--species', hueColor(s.founder.hue));
     return {
