@@ -672,11 +672,12 @@ export function speciesBlurb(s: Species, world: World): string {
   }
   if (s.form === 'titan') {
     return `The ${s.name} is a titan: a vast, slow and peaceful grazer that favours giant cabbages. `
-      + `Nothing smaller can hurt it, and it will stomp any brute that comes near. ${fate}`;
+      + `Only a big mob biting together can hurt it, and it will stomp any brute that comes near. `
+      + `With a builders' fort on its back it grows cannons, and if it falls the fort falls with it. ${fate}`;
   }
   if (s.form === 'builder') {
     return `The ${s.name} is a tiny round builder in a yellow hard hat. It carries wood and stone to a fort, one block at a time, and holds unscheduled tea breaks. `
-      + `Inside a fort's shelter it hardly feels a bite. ${fate}`;
+      + `Inside a fort's shelter it hardly feels a bite, and it is lost without a titan to carry the fort about. ${fate}`;
   }
   if (s.form === 'dart') {
     return `The ${s.name} is a tiny triangle, alone a snack, in a group of three the one thing a brute fears. `
