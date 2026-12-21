@@ -9,7 +9,9 @@ import {
   FORT_GROUND_CAP, FORT_SPACING, MAX_FORTS, QUARRY_TICKS, READY_BLOCKS, addBlocks, fortBlocks, scarcest,
 } from './forts';
 import { nearest, steer } from './forms';
+import { cabbageRadius } from './food';
 import { maxEnergy, once } from './lifecycle';
+import { MOTHER_FORT_NEAR, MOTHER_FORT_SEEK, nearestMother } from './mother';
 import { visionRange } from './senses';
 import { terrainAt } from './terrain';
 
@@ -58,17 +60,40 @@ function atSource(world: World, c: Creature, s: Source): boolean {
   return Math.max(Math.abs(c.x - s.x), Math.abs(c.y - s.y)) <= CELL / 2 + QUARRY_EDGE;
 }
 
-/** A dry spot near c, away from every other fort; null if there is none. */
+/** Whether a fort could stand here: inside the world, not on rock or water, clear of every other fort. */
+function siteOk(world: World, x: number, y: number): boolean {
+  if (x < 30 || y < 30 || x > WORLD_W - 30 || y > WORLD_H - 30) return false;
+  const ground = terrainAt(world.terrain, x, y);
+  if (ground === 'rock' || ground === 'water') return false;
+  return !world.forts.some((f) => dist(f, { x, y }) < FORT_SPACING);
+}
+
+/** A spot just outside a mother cabbage's rim (within MOTHER_FORT_NEAR), on the side facing c. */
+function motherSite(world: World, c: Creature): { x: number; y: number } | null {
+  const mother = nearestMother(world, c.x, c.y, MOTHER_FORT_SEEK);
+  if (!mother) return null;
+  const toward = Math.atan2(c.y - mother.y, c.x - mother.x);
+  const rim = cabbageRadius(mother);
+  for (const gap of [0.2, 0.4, 0.6, 0.8, 0.97].map((s) => s * MOTHER_FORT_NEAR)) {
+    for (let k = 0; k < 12; k++) {
+      // Alternate either side of the direction facing the builder: 0, +30, -30, +60, ...
+      const a = toward + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (Math.PI / 6);
+      const x = mother.x + Math.cos(a) * (rim + gap), y = mother.y + Math.sin(a) * (rim + gap);
+      if (siteOk(world, x, y)) return { x, y };
+    }
+  }
+  return null;
+}
+
+/** A dry spot near c, away from every other fort; null if there is none. A mother cabbage in range draws forts to her. */
 function fortSite(world: World, c: Creature): { x: number; y: number } | null {
+  const near = motherSite(world, c);
+  if (near) return near;
   for (const radius of [0, 40, 80, 120, 160, 200, 240]) {
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * Math.PI * 2;
       const x = c.x + Math.cos(a) * radius, y = c.y + Math.sin(a) * radius;
-      if (x < 30 || y < 30 || x > WORLD_W - 30 || y > WORLD_H - 30) continue;
-      const ground = terrainAt(world.terrain, x, y);
-      if (ground === 'rock' || ground === 'water') continue;
-      if (world.forts.some((f) => dist(f, { x, y }) < FORT_SPACING)) continue;
-      return { x, y };
+      if (siteOk(world, x, y)) return { x, y };
     }
   }
   return null;

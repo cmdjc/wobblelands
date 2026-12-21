@@ -8,7 +8,8 @@ import type { Creature, Food, Form, Genome, World } from '../core/types';
 import { clamp } from '../core/rng';
 import { atFort, loadTarget, TITAN_HUNGRY } from './crew';
 import { inShelter } from './forts';
-import { cabbageExtra } from './food';
+import { cabbageExtra, cabbageRadius } from './food';
+import { MOTHER_LEAN_RANGE, nearestMother } from './mother';
 import { maxEnergy, radiusOf } from './lifecycle';
 import { relativeAngle, visionRange } from './senses';
 import type { SpatialHash } from './spatial';
@@ -209,6 +210,7 @@ export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood:
       else steer(c, fort.x, fort.y);
       return;
     }
+    let steered = false;
     if (c.energy < 0.95 * 100 * c.genome.size) {
       const greens = nearFood.filter((f) => f.kind === 'plant' && f.energy > 0);
       const edge = (f: Food) => dist(c, f) - (f.giant === 'cabbage' ? cabbageExtra(f) : 0);
@@ -218,7 +220,16 @@ export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood:
         const cabbages = world.food.filter((f) => f.giant === 'cabbage' && f.energy > 0 && edge(f) <= 600);
         meal = nearest(c, cabbages, edge) ?? meal;
       }
-      if (meal) steer(c, meal.x, meal.y);
+      if (meal) { steer(c, meal.x, meal.y); steered = true; }
+    }
+    // A mother cabbage is a landmark: with nothing else to go for, a titan leans (lightly) towards the nearest one.
+    if (world && !hungry && !steered) {
+      const mother = nearestMother(world, c.x, c.y, MOTHER_LEAN_RANGE);
+      if (mother && dist(c, mother) - cabbageRadius(mother) > radiusOf(c.genome) + 20) {
+        const angle = relativeAngle(c, mother.x, mother.y);
+        const want = clamp(Math.atan2(Math.sin(angle), Math.cos(angle)) / MAX_TURN, -1, 1);
+        c.outputs[OUT.turn] = clamp(0.5 * c.outputs[OUT.turn] + 0.5 * want, -1, 1);
+      }
     }
     return;
   }

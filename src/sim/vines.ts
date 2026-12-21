@@ -7,6 +7,9 @@ import { WORLD_H, WORLD_W } from '../core/config';
 import { rand, randRange } from '../core/rng';
 import type { Food, Vine, World } from '../core/types';
 import { MAX_CABBAGES, addGiant, cabbageCap, cabbageRadius, cabbageSize, GROW_TICKS } from './food';
+import {
+  MOTHER_VINE_GAP, MOTHER_VINE_MAX, MOTHER_VINE_MAX_LENGTH, MOTHER_VINE_MIN_LENGTH,
+} from './mother';
 import { once } from './lifecycle';
 import { terrainAt } from './terrain';
 
@@ -26,6 +29,11 @@ export const VINE_CLEAR = 60;
 /** A new vine keeps at least this angle (radians) from its cabbage's other vines. */
 export const VINE_SPREAD = 1;
 const TRIES = 5;
+/** A mother's vines may sit closer together (six fit round her). */
+const MOTHER_VINE_SPREAD = 0.6;
+/** A mother has her own, more generous limits. */
+const MOTHER_VINE_ENERGY = 0.3;
+export const vineMax = (f: Food) => (f.mother ? MOTHER_VINE_MAX : VINE_MAX);
 
 /** Where the vine's tip is (or will be): the cabbage's rim plus the vine's length, along its angle. */
 export function vineTip(f: Food, v: Vine, reach = v.length): { x: number; y: number } {
@@ -53,11 +61,11 @@ const gap = (a: number, b: number) => {
 /** Starts one vine on f if it has room for another and a good direction turns up. */
 export function startVine(world: World, f: Food): boolean {
   const vines = f.vines ?? [];
-  if (vines.length >= VINE_MAX) return false;
-  const length = randRange(world, VINE_MIN_LENGTH, VINE_MAX_LENGTH);
+  if (vines.length >= vineMax(f)) return false;
+  const length = f.mother ? randRange(world, MOTHER_VINE_MIN_LENGTH, MOTHER_VINE_MAX_LENGTH) : randRange(world, VINE_MIN_LENGTH, VINE_MAX_LENGTH);
   for (let i = 0; i < TRIES; i++) {
     const angle = rand(world) * Math.PI * 2;
-    if (vines.some((v) => gap(v.angle, angle) < VINE_SPREAD)) continue;
+    if (vines.some((v) => gap(v.angle, angle) < (f.mother ? MOTHER_VINE_SPREAD : VINE_SPREAD))) continue;
     const vine: Vine = { angle, length, grown: 0, sprouted: false };
     const tip = vineTip(f, vine);
     if (!roomAt(world, f, tip.x, tip.y)) continue;
@@ -67,15 +75,15 @@ export function startVine(world: World, f: Food): boolean {
   return false;
 }
 
-/** Starts up to n vines, keeping the 3 vine limit. */
+/** Starts up to n vines, keeping the cabbage's vine limit (3, or 6 for a mother). */
 export function startVines(world: World, f: Food, n: number): void {
   for (let i = 0; i < n; i++) startVine(world, f);
 }
 
 /** Whether f is grown and fed enough to send out vines. */
 const canVine = (f: Food) => {
-  const size = cabbageSize(f.age);
-  return f.age >= VINE_AGE * GROW_TICKS && f.energy >= VINE_ENERGY * cabbageCap(size);
+  const size = cabbageSize(f.age, f.mother);
+  return f.age >= VINE_AGE * GROW_TICKS && f.energy >= (f.mother ? MOTHER_VINE_ENERGY : VINE_ENERGY) * cabbageCap(size, f.mother);
 };
 
 /** One tick: vines creep, tips sprout babies, and mature cabbages whose turn has come start another vine. */
@@ -103,7 +111,7 @@ export function growVines(world: World): void {
         once(world, 'vine:first', { kind: 'vine', detail: 'sprouted' });
       }
     }
-    if ((world.tick + f.id) % VINE_GAP === 0 && cabbages < MAX_CABBAGES && (vines?.length ?? 0) < VINE_MAX && canVine(f)) {
+    if ((world.tick + f.id) % (f.mother ? MOTHER_VINE_GAP : VINE_GAP) === 0 && cabbages < MAX_CABBAGES && (vines?.length ?? 0) < vineMax(f) && canVine(f)) {
       startVine(world, f);
     }
   }

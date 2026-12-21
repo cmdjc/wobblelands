@@ -1,6 +1,7 @@
 import { TICKS_PER_SECOND, WORLD_H, WORLD_W } from '../core/config';
 import { chance, clamp, rand, randInt, randRange } from '../core/rng';
 import type { Food, Giant, TerrainKind, World } from '../core/types';
+import { emit } from './events';
 import { terrainAt } from './terrain';
 
 export const PLANT_ENERGY = 20;
@@ -42,17 +43,44 @@ export const GROW_TICKS = 6 * 10 * TICKS_PER_SECOND;
 /** A fully grown cabbage is this many times as wide as a new one. */
 export const CABBAGE_MAX_SCALE = 3;
 
+/** A mother cabbage swells from CABBAGE_MAX_SCALE to MOTHER_MAX_SCALE over this many ticks after she is fully grown (12 days). */
+export const MOTHER_GROW_TICKS = 12 * 10 * TICKS_PER_SECOND;
+/** A fully grown mother is this many times as wide as a new cabbage (radius 52 * 12 = 624). */
+export const MOTHER_MAX_SCALE = 12;
+/** A mother holds this share of what a plain cabbage of her size would (size 12: 1000 * 144 * 0.5 = 72000). */
+export const MOTHER_FOOD_MULT = 0.5;
+/** The most a single eater takes from a mother cabbage in one tick, so a herd cannot strip her in moments. */
+export const MOTHER_BITE_CAP = 12;
+
 /** How big a cabbage of this age is, as a multiple of its starting size: 1 when new, CABBAGE_MAX_SCALE when grown. */
-export function cabbageSize(age?: number): number {
-  const t = Math.min(Math.max(age ?? 0, 0) / GROW_TICKS, 1);
+export function cabbageSize(age?: number, mother = false): number {
+  const a = Math.max(age ?? 0, 0);
+  if (mother) return motherSize(a);
+  const t = Math.min(a / GROW_TICKS, 1);
   return 1 + (CABBAGE_MAX_SCALE - 1) * t;
 }
 
-/** The most energy a cabbage of this size holds: it grows with its area. */
-export const cabbageCap = (size: number) => CABBAGE_ENERGY * size * size;
+/** A mother's size: 3 when fully grown (age GROW_TICKS), 12 a further MOTHER_GROW_TICKS later. */
+export function motherSize(age: number): number {
+  const t = Math.min(Math.max((age - GROW_TICKS) / MOTHER_GROW_TICKS, 0), 1);
+  return CABBAGE_MAX_SCALE + (MOTHER_MAX_SCALE - CABBAGE_MAX_SCALE) * t;
+}
+
+/** The size of this cabbage (mother or not). */
+export const sizeOf = (f: Food) => cabbageSize(f.age, f.mother);
+
+/**
+ * The most energy a cabbage of this size holds: it grows with its area. A mother holds MOTHER_FOOD_MULT of that, but never
+ * less than a plain full-size cabbage, so promotion does not shrink the food she already has.
+ */
+export const cabbageCap = (size: number, mother = false) =>
+  mother ? Math.max(CABBAGE_ENERGY * CABBAGE_MAX_SCALE ** 2, CABBAGE_ENERGY * size * size * MOTHER_FOOD_MULT) : CABBAGE_ENERGY * size * size;
 
 /** How far from its centre a mouth can still reach a giant: grown for cabbages, fixed for slabs. */
-export const cabbageRadius = (f: Food) => (f.giant === 'cabbage' ? GIANT_RADIUS * cabbageSize(f.age) : GIANT_RADIUS);
+export const cabbageRadius = (f: Food) => (f.giant === 'cabbage' ? GIANT_RADIUS * cabbageSize(f.age, f.mother) : GIANT_RADIUS);
+
+/** The widest any cabbage gets: a mother's radius. */
+export const MAX_CABBAGE_RADIUS = GIANT_RADIUS * MOTHER_MAX_SCALE;
 
 /** How much wider a cabbage has grown than its starting radius: 0 for a new one. Vision and queries reach this much further. */
 export const cabbageExtra = (f: Food) => cabbageRadius(f) - GIANT_RADIUS;
@@ -126,9 +154,17 @@ export function updateFood(world: World): void {
       if (f.energy < MEAT_MIN) continue;
     } else if (f.giant === 'cabbage') {
       // A cabbage does not wither; it regrows until somebody eats the last of it.
-      if (f.energy <= 0 || terrainAt(world.terrain, f.x, f.y) === 'rock') continue;
-      const size = cabbageSize(f.age);
-      const cap = cabbageCap(size);
+      if (f.energy <= 0 || terrainAt(world.terrain, f.x, f.y) === 'rock') {
+        if (f.mother) emit(world, { kind: 'mother', detail: 'destroyed', actor: f.name });
+        continue;
+      }
+      const size = cabbageSize(f.age, f.mother);
+      const cap = cabbageCap(size, f.mother);
+      if (f.mother) {
+        // She swells with food: the energy she holds keeps its share of her growing cap.
+        const before = cabbageCap(cabbageSize(f.age - 1, true), true);
+        if (cap > before && before > 0) f.energy += (cap - before) * Math.min(1, f.energy / before);
+      }
       if (f.energy < cap) f.energy = Math.min(cap, f.energy + CABBAGE_REGROW / size);
     } else {
       if (f.energy <= 0 || terrainAt(world.terrain, f.x, f.y) === 'rock') continue;

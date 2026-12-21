@@ -7,7 +7,7 @@ import { CELL, COLS, ROWS } from '../core/config';
 import { chance } from '../core/rng';
 import { TERRAIN } from '../core/types';
 import type { Food, World } from '../core/types';
-import { cabbageRadius, cabbageSize } from './food';
+import { GIANT_RADIUS, CABBAGE_MAX_SCALE, cabbageRadius, cabbageSize } from './food';
 import { once } from './lifecycle';
 
 /** Ticks in a day (10 seconds at 30 ticks a second); every cell is visited once in this many ticks. */
@@ -24,6 +24,13 @@ export const PATCH_SPREAD_CHANCE = 0.25;
 export const PATCH_REVERT = 0.15;
 /** Temperature stress on patch is multiplied by this (40% less). */
 export const PATCH_STRESS = 0.6;
+/** A mother's patch reaches 8 cells and keeps patch alive out to 400 units, from the rim of a plain full-size cabbage
+ * (the radius of her whole body, 624, would cover most of the world). */
+export const MOTHER_NEAR = 8 * CELL;
+export const MOTHER_FAR = 400;
+/** One mother counts as this many big cabbages. */
+const MOTHER_COUNTS = 3;
+const MOTHER_BASE = GIANT_RADIUS * CABBAGE_MAX_SCALE;
 
 const GRASS = TERRAIN.indexOf('grass');
 const PATCH = TERRAIN.indexOf('patch');
@@ -41,8 +48,10 @@ export function updatePatch(world: World): void {
     if (kind === GRASS) {
       let big = 0;
       for (const f of cabbages) {
-        if (cabbageSize(f.age) < PATCH_BIG) continue;
-        if (Math.hypot(f.x - x, f.y - y) - cabbageRadius(f) <= PATCH_NEAR && ++big >= PATCH_NEED) break;
+        if (cabbageSize(f.age, f.mother) < PATCH_BIG) continue;
+        // A mother counts as three big cabbages and her reach is 8 cells, measured from the rim of a full-size cabbage.
+        const gap = Math.hypot(f.x - x, f.y - y) - (f.mother ? MOTHER_BASE : cabbageRadius(f));
+        if (gap <= (f.mother ? MOTHER_NEAR : PATCH_NEAR) && (big += f.mother ? MOTHER_COUNTS : 1) >= PATCH_NEED) break;
       }
       if (big >= PATCH_NEED && chance(world, PATCH_SPREAD_CHANCE)) {
         cells[i] = PATCH;
@@ -51,7 +60,7 @@ export function updatePatch(world: World): void {
     } else {
       let near = false;
       for (const f of cabbages) {
-        if (Math.hypot(f.x - x, f.y - y) - cabbageRadius(f) <= PATCH_FAR) { near = true; break; }
+        if (Math.hypot(f.x - x, f.y - y) - (f.mother ? MOTHER_BASE : cabbageRadius(f)) <= (f.mother ? MOTHER_FAR : PATCH_FAR)) { near = true; break; }
       }
       if (!near && chance(world, PATCH_REVERT)) cells[i] = GRASS;
     }

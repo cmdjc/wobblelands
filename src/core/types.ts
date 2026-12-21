@@ -138,10 +138,14 @@ export interface Food {
   energy: number;
   toxicity: number;      // 0..1
   age: number;
-  /** Cabbages only: up to 3 vines. Absent when none. */
+  /** Cabbages only: up to 3 vines (6 for a mother). Absent when none. */
   vines?: Vine[];
   /** A baby cabbage: id of the cabbage whose vine it grew from. */
   parent?: number;
+  /** Cabbages only: the mother of a patch, far bigger than the rest. */
+  mother?: boolean;
+  /** Mother cabbages only: her name. */
+  name?: string;
 }
 
 export interface Call { x: number; y: number; from: number; age: number }
@@ -175,7 +179,7 @@ export interface Ancestor {
 export type EventKind =
   | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
   | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
-  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard' | 'vine' | 'patch';
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard' | 'vine' | 'patch' | 'mother';
 
 export interface SimEvent {
   id: number;

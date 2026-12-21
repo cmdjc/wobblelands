@@ -34,6 +34,7 @@ const int = (min = -HUGE, max = HUGE): Check => (v, p) => {
   num(min, max)(v, p);
 };
 const str: Check = (v, p) => { if (typeof v !== 'string') fail(p, 'text'); };
+const name40: Check = (v, p) => { if (typeof v !== 'string' || v.length > 40) fail(p, 'text of at most 40 characters'); };
 const bool: Check = (v, p) => { if (typeof v !== 'boolean') fail(p, 'true or false'); };
 const oneOf = (options: readonly unknown[]): Check => (v, p) => {
   if (!options.includes(v)) fail(p, `one of ${options.join(', ')}`);
@@ -46,6 +47,7 @@ const list = (item: Check, length?: number, max?: number): Check => (v, p) => {
   if (max !== undefined && v.length > max) fail(p, `a list of at most ${max}`);
   v.forEach((x, i) => item(x, `${p}[${i}]`));
 };
+const withCheck = (check: Check, extra: Check): Check => (v, p) => { check(v, p); extra(v, p); };
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const record = (item: Check): Check => (v, p) => {
@@ -66,7 +68,7 @@ const MOODS = Object.keys({
 } satisfies Record<Mood, 0>);
 const EVENT_KINDS = Object.keys({
   birth: 0, death: 0, kill: 0, 'first-meal': 0, 'first-kill': 0, 'first-sex': 0, speciation: 0, extinction: 0,
-  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0, vine: 0, patch: 0,
+  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0, vine: 0, patch: 0, mother: 0,
 } satisfies Record<EventKind, 0>);
 
 const id = int(0);
@@ -109,11 +111,15 @@ function worldCheck(brainLength: number): Check {
       carrying: optional(nullable(oneOf(BLOCKS))), work: optional(num()), rideOn: optional(nullable(id)),
       nest: optional(shape<{ x: number; y: number }>({ x, y })), stoleAt: optional(tick), home: optional(id),
     })),
-    food: list(shape<World['food'][number]>({
+    food: list(withCheck(shape<World['food'][number]>({
       id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: optional(tick),
       vines: optional(list(shape<Vine>({
         angle: num(-100, 100), length: num(1, 2000), grown: num(0, 2000), sprouted: bool,
-      }), undefined, 3)), parent: optional(id),
+      }), undefined, 6)), parent: optional(id), mother: optional(bool), name: optional(name40),
+    }), (f, path) => {
+      // Only a mother may have more than 3 vines.
+      const vines = (f as { vines?: unknown[]; mother?: boolean }).vines;
+      if (vines && vines.length > 3 && !(f as { mother?: boolean }).mother) fail(`${path}.vines`, 'a list of at most 3');
     })),
     blocks: optional(list(shape<World['blocks'][number]>({ id, x, y, kind: oneOf(BLOCKS), count: int(0) }))),
     forts: optional(list(shape<World['forts'][number]>({

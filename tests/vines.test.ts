@@ -194,9 +194,11 @@ describe('sprouting', () => {
 
   it('fertiliser starts vines at once, never past 3', () => {
     const w = lab();
+    // The world already has its mothers, so fertilising a full-size cabbage twice does not promote it.
+    for (let i = 0; i < 3; i++) { addGiant(w, 'cabbage', 100 + i * 100, 100); w.food[i].mother = true; }
     addGiant(w, 'cabbage', 1000, 800);
     applyCommand(w, { type: 'fertilise', x: 1000, y: 800 });
-    const f = w.food[0];
+    const f = w.food[3];
     expect(f.vines).toHaveLength(2);
     applyCommand(w, { type: 'fertilise', x: 1000, y: 800 });
     expect(f.vines!.length).toBeLessThanOrEqual(3);

@@ -3,7 +3,8 @@ import { clamp } from '../core/rng';
 import type { Food, Terrain } from '../core/types';
 import { TAU } from './creature';
 import { VINE_MAX_LENGTH } from '../sim/vines';
-import { CABBAGE_MAX_SCALE, GIANT_RADIUS, SLAB_ENERGY, cabbageCap, cabbageRadius, cabbageSize } from '../sim/food';
+import { MOTHER_VINE_MAX_LENGTH } from '../sim/mother';
+import { CABBAGE_MAX_SCALE, GIANT_RADIUS, MAX_CABBAGE_RADIUS, SLAB_ENERGY, cabbageCap, cabbageRadius, cabbageSize } from '../sim/food';
 import { terrainAt } from '../sim/terrain';
 import type { SpriteCache } from './sprites';
 
@@ -310,10 +311,10 @@ const LAYERS: readonly (readonly [number, number, string, number, number])[] = [
 ];
 
 /** A giant cabbage: frilly overlapping leaves with veins around a pale heart, dewy, and with the odd visitor. It gains layers, dew and visitors as it grows. */
-function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: boolean): void {
-  const size = cabbageSize(f.age);
-  const grown = (size - 1) / 2; // 0 when new, 1 when fully grown
-  const left = clamp(f.energy / cabbageCap(size), 0, 1);
+function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: boolean, zoom = 1): void {
+  const size = cabbageSize(f.age, f.mother);
+  const grown = Math.min(1, (size - 1) / 2); // 0 when new, 1 when fully grown (a mother stays at 1)
+  const left = clamp(f.energy / cabbageCap(size, f.mother), 0, 1);
   const r = cabbageRadius(f) * (0.55 + 0.45 * left);
   const eaten = 1 - left;
   const deep = 0.28 * grown;
@@ -339,6 +340,7 @@ function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: b
   const veins = 3 + Math.round(3 * grown);
   LAYERS.forEach(([scale, count, fill, offset, from], layer) => {
     if (grown < from) return;
+    if (f.mother && !fine && layer % 2 === 1) return; // far away a mother skips half her layers
     const leaves = layer === 0 ? count + Math.round(4 * grown) : count;
     for (let i = 0; i < leaves; i++) {
       ctx.save();
@@ -387,8 +389,68 @@ function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: b
   ctx.restore();
   if (fine && size > THORNS_FROM) thorns(ctx, f, r, size, eaten);
   if (fine && left > 0.45) visitors(ctx, f, r, timeMs, 1 + Math.round(2 * grown));
+  if (f.mother) crown(ctx, f, r, timeMs, zoom);
   ctx.restore();
 }
+
+/** A mother's crown of gold points round her heart, a pennant on a pole, and (zoomed in) her name above her. */
+function crown(ctx: CanvasRenderingContext2D, f: Food, r: number, timeMs: number, zoom: number): void {
+  const c = r * 0.16;
+  ctx.lineWidth = Math.max(1.5, r * 0.012);
+  ctx.strokeStyle = '#8a6a12';
+  ctx.fillStyle = '#f4cf4a';
+  ctx.beginPath();
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU, d = i % 2 ? c * 0.78 : c * 1.22;
+    if (i === 0) ctx.moveTo(Math.cos(a) * d, Math.sin(a) * d);
+    else ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#e04a4a';
+  ctx.beginPath();
+  ctx.arc(0, 0, c * 0.3, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  // pennant: a pole from the heart and a red flag that waves
+  const top = -r * 0.34;
+  ctx.strokeStyle = '#5b3a17';
+  ctx.lineWidth = Math.max(2, r * 0.012);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, top);
+  ctx.stroke();
+  const wave = Math.sin(timeMs / 300 + f.id) * r * 0.012;
+  ctx.fillStyle = '#e04a4a';
+  ctx.strokeStyle = '#7a1c1c';
+  ctx.lineWidth = Math.max(1.5, r * 0.008);
+  ctx.beginPath();
+  ctx.moveTo(0, top);
+  ctx.quadraticCurveTo(r * 0.1, top - r * 0.03 + wave, r * 0.2, top + r * 0.025);
+  ctx.quadraticCurveTo(r * 0.1, top + r * 0.04 - wave, 0, top + r * 0.1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  if (zoom >= NAME_ZOOM && f.name) {
+    // the name, in screen-sized letters above her rim
+    const fs = 17 / zoom;
+    const y = -r - fs * 1.1;
+    const w = f.name.length * fs * 0.56 + fs;
+    ctx.fillStyle = 'rgba(30,38,24,0.78)';
+    ctx.beginPath();
+    ctx.rect(-w / 2, y - fs * 0.95, w, fs * 1.4);
+    ctx.fill();
+    ctx.fillStyle = '#f4e9b0';
+    ctx.font = `bold ${fs}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(f.name, 0, y);
+  }
+}
+
+/** The mother's name is shown from this zoom in. */
+export const NAME_ZOOM = 0.3;
 
 /** Cabbages bigger than this grow thorns on their outer leaves. */
 const THORNS_FROM = 1.6;
@@ -476,7 +538,7 @@ export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, fo
       continue;
     }
     if (f.giant === 'cabbage') {
-      cabbage(ctx, f, timeMs, zoom >= 0.35);
+      cabbage(ctx, f, timeMs, zoom >= 0.35, zoom);
       continue;
     }
     if (f.kind === 'meat') {
@@ -496,6 +558,8 @@ export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, fo
 export const VINE_MIN_ZOOM = 0.15;
 /** How far from a cabbage's centre its vines can reach, for culling. */
 export const VINE_REACH = GIANT_RADIUS * CABBAGE_MAX_SCALE + VINE_MAX_LENGTH + 60;
+/** The same for a mother: her whole body plus her longest vine. */
+export const MOTHER_VINE_REACH = MAX_CABBAGE_RADIUS + MOTHER_VINE_MAX_LENGTH + 60;
 
 const VINE_POINTS = 10;
 

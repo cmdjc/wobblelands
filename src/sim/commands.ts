@@ -9,8 +9,9 @@ import { crossover, GENE_RANGES, mutateGenome } from './genome';
 import { crossoverBrain, mutateBrain } from './brain';
 import { GOD_EVENT_GAP, launchMeteor, mutationBoost } from './disasters';
 import { emit } from './events';
-import { startVines, VINE_MAX } from './vines';
-import { addFood, addGiant, cabbageCap, cabbageRadius, CABBAGE_MAX_SCALE, GROW_TICKS, MAX_PLANTS, PLANT_ENERGY } from './food';
+import { startVines, vineMax } from './vines';
+import { MAX_MOTHERS, mothersOf, promote } from './mother';
+import { addFood, addGiant, sizeOf, cabbageCap, cabbageRadius, CABBAGE_MAX_SCALE, GROW_TICKS, MAX_PLANTS, PLANT_ENERGY } from './food';
 import { addAncestor, addBrute, addBuilderCrew, addCreature, addGuards, addMagpies, MAGPIE_FLOCK, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
 import { isBlocked, paintTerrain, terrainAt } from './terrain';
 
@@ -167,9 +168,11 @@ function perform(world: World, command: Command): boolean {
         if (gap <= FERTILISE_SLOP && gap < best) [target, best] = [f, gap];
       }
       if (!target) return false;
-      target.age = GROW_TICKS;
-      target.energy = cabbageCap(CABBAGE_MAX_SCALE);
-      startVines(world, target, Math.min(2, VINE_MAX - (target.vines?.length ?? 0)));
+      // A cabbage that is already full size, fertilised again, becomes a mother if the world has room for one.
+      if (target.age >= GROW_TICKS && !target.mother && mothersOf(world).length < MAX_MOTHERS) promote(world, target);
+      target.age = Math.max(target.age, GROW_TICKS);
+      target.energy = cabbageCap(target.mother ? sizeOf(target) : CABBAGE_MAX_SCALE, target.mother);
+      startVines(world, target, Math.min(2, vineMax(target) - (target.vines?.length ?? 0)));
       announce(world, command.type);
       return true;
     }

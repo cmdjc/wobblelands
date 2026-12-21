@@ -3,14 +3,14 @@ import { clamp } from '../core/rng';
 import { fortBlocks, shelterRadius } from '../sim/forts';
 import { FOOTPRINT_FULL, carriedScale } from '../sim/titanbody';
 import { maxEnergy } from '../sim/lifecycle';
-import { CABBAGE_MAX_SCALE, GIANT_RADIUS } from '../sim/food';
+import { CABBAGE_MAX_SCALE, GIANT_RADIUS, MAX_CABBAGE_RADIUS } from '../sim/food';
 import type { Creature, World } from '../core/types';
 import {
   clampCamera, panBy, screenToWorld, visibleRect, worldToScreen, zoomAtPoint, type Camera, type View,
 } from './camera';
 import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
 import { drawEffect } from './effects';
-import { VINE_REACH, drawFood, drawVines } from './food';
+import { MOTHER_VINE_REACH, VINE_REACH, drawFood, drawVines } from './food';
 import { drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
 import { PUFF_LIFE, createStepFx } from './steps';
 import { cannonCount } from '../sim/cannons';
@@ -167,8 +167,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.drawImage(ground, 0, 0, WORLD_W, WORLD_H);
 
       drawScent(world, rect);
-      drawVines(ctx, world.food.filter((f) => f.vines !== undefined && f.vines.length > 0 && seen(f.x, f.y, VINE_REACH)), zoom, view.timeMs);
-      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? GIANT_RADIUS * (CABBAGE_MAX_SCALE + 0.5) : 20)), zoom, view.timeMs, world.terrain);
+      drawVines(ctx, world.food.filter((f) => f.vines !== undefined && f.vines.length > 0 && seen(f.x, f.y, f.mother ? MOTHER_VINE_REACH : VINE_REACH)), zoom, view.timeMs);
+      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? (f.mother ? MAX_CABBAGE_RADIUS * 1.15 + 40 : GIANT_RADIUS * (CABBAGE_MAX_SCALE + 0.5)) : 20)), zoom, view.timeMs, world.terrain);
 
       for (const call of world.calls) {
         const k = call.age / CALL_LIFE;
