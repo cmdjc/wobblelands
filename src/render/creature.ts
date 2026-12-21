@@ -467,7 +467,7 @@ function titanMoss(ctx: CanvasRenderingContext2D, p: Pose, seed: number): void {
   // a couple of tiny trees
   for (let i = 0; i < 2; i++) {
     const [x, y] = onBack(seed, 100 + i, -0.75 + i * 0.5, -0.3 + i * 0.5);
-    titanTree(ctx, x, y * 0.8, 0.8 + noise(seed, 120 + i) * 0.5, sway);
+    titanTree(ctx, x, y * 0.8, 0.5 + noise(seed, 120 + i) * 0.25, sway);
   }
 }
 
@@ -518,7 +518,7 @@ function titanFace(ctx: CanvasRenderingContext2D, p: Pose, c: ReturnType<typeof 
   const blink = (p.phase * 0.2) % TAU < 0.22;
   const droop = clamp((hunger - 0.4) / 0.6, 0, 1);
   for (const side of [-1, 1]) {
-    const x = 0.62, y = side * 0.36, r = 0.3;
+    const x = 0.6, y = side * 0.4, r = 0.26;
     ctx.fillStyle = '#fff';
     ctx.strokeStyle = c.line;
     ctx.lineWidth = 0.09;
