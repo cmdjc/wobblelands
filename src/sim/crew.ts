@@ -4,9 +4,10 @@
  * Deterministic: no random numbers.
  */
 import { WORLD_H, WORLD_W } from '../core/config';
-import type { Block, Creature, Fort, World } from '../core/types';
+import { BLOCKS } from '../core/types';
+import type { Creature, Fort, World } from '../core/types';
 import { emit } from './events';
-import { MAX_PILES, QUARRY_TICKS, READY_BLOCKS, fortBlocks } from './forts';
+import { MAX_PILES, QUARRY_TICKS, READY_BLOCKS, addBlocks, blockCount, fortBlocks, scarcest } from './forts';
 import { maxEnergy, once, radiusOf } from './lifecycle';
 import { isBlocked, terrainAt } from './terrain';
 import { TITAN_HALF_LEN, TITAN_HALF_WID } from './titanbody';
@@ -77,13 +78,14 @@ export function loadTarget(world: World, t: Creature): Fort | null {
 export const atFort = (f: Fort, t: Creature, slack = 0) => dist(f, t) <= radiusOf(t.genome) + LOAD_REACH + slack;
 
 /** Which blocks the ground around a titan offers: its centre and a ring at its body edge. */
-export function quarryAround(world: World, t: Creature): { wood: boolean; stone: boolean } {
+export function quarryAround(world: World, t: Creature): { wood: boolean; stone: boolean; leaf: boolean } {
   const r = radiusOf(t.genome);
-  const found = { wood: false, stone: false };
+  const found = { wood: false, stone: false, leaf: false };
   const sample = (x: number, y: number) => {
     const kind = terrainAt(world.terrain, x, y);
     if (kind === 'forest') found.wood = true;
     else if (kind === 'rock') found.stone = true;
+    else if (kind === 'patch') found.leaf = true;
   };
   sample(t.x, t.y);
   for (let k = 0; k < 8; k++) sample(t.x + Math.cos((k / 8) * TAU) * r, t.y + Math.sin((k / 8) * TAU) * r);
@@ -132,8 +134,8 @@ function dryPlace(world: World, x: number, y: number, ox: number, oy: number): {
 /** Drops loose blocks near (x, y): new piles up to the cap, then onto the nearest pile of the same kind. */
 function scatterBlocks(world: World, f: Fort): void {
   let k = 0;
-  for (const kind of ['wood', 'stone'] as Block[]) {
-    for (let left = f[kind]; left > 0; left -= TOPPLE_PILE, k++) {
+  for (const kind of BLOCKS) {
+    for (let left = blockCount(f, kind); left > 0; left -= TOPPLE_PILE, k++) {
       const count = Math.min(TOPPLE_PILE, left);
       const angle = k * 2.399963 + f.id;
       const radius = 40 + ((k * 37) % 81);
@@ -260,13 +262,15 @@ export function updateCrew(world: World): void {
     const crew = riders.get(t.id);
     if (!crew) continue;
     const capacity = fortCapacity(t.genome.size);
-    let ground: { wood: boolean; stone: boolean } | null = null;
+    let ground: ReturnType<typeof quarryAround> | null = null;
     for (const b of crew) {
       if ((world.tick + b.id) % MARKET_TICKS !== 0 || fortBlocks(f) >= capacity || b.energy < 1) continue;
       ground ??= quarryAround(world, t);
-      const kind = ground.stone && (!ground.wood || f.stone * 2 < f.wood) ? 'stone' : ground.wood ? 'wood' : null;
+      // The old rule (stone while stone is under half the wood), else the kind the fort has the fewest of.
+      const offered = BLOCKS.filter((k) => ground![k]);
+      const kind = ground.stone && (!ground.wood || f.stone * 2 < f.wood) ? 'stone' : scarcest(f, offered);
       if (!kind) break;
-      f[kind]++;
+      addBlocks(f, kind);
       b.work = -MARKET_WORK;
       world.effects.push({ kind: 'dust', x: f.x + (b.x - t.x) * 0.3, y: f.y, radius: 14, age: 0, duration: 14 });
     }

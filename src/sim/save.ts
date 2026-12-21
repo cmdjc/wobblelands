@@ -117,7 +117,7 @@ function worldCheck(brainLength: number): Check {
     })),
     blocks: optional(list(shape<World['blocks'][number]>({ id, x, y, kind: oneOf(BLOCKS), count: int(0) }))),
     forts: optional(list(shape<World['forts'][number]>({
-      id, x, y, wood: int(0), stone: int(0), carrierId: nullable(id),
+      id, x, y, wood: int(0), stone: int(0), leaf: optional(int(0)), carrierId: nullable(id),
       loaderId: optional(nullable(id)), loadStart: optional(nullable(tick)),
       shots: optional(list(num(-CANNON_COOLDOWN))),
     }))),

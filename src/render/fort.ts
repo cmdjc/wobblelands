@@ -1,6 +1,6 @@
 /** Block piles and forts, drawn in the same chunky cartoon style as the giant food. */
 import { clamp } from '../core/rng';
-import type { BlockPile, Fort } from '../core/types';
+import type { Block, BlockPile, Fort } from '../core/types';
 import { CANNON_COOLDOWN, MUZZLE_REACH, cannonLayout } from '../sim/cannons';
 import { fortCapacity } from '../sim/crew';
 import {
@@ -12,6 +12,39 @@ import { TAU } from './creature';
 const INK = '#3a2a1c';
 const STONE = ['#a9a5b0', '#c3c0c9', '#8b8794'];
 const WOOD = ['#c98f52', '#e0ab6d', '#a8733b'];
+const LEAF = ['#7cc05a', '#a3d977', '#4f8f3a'];
+
+/** The kind of the k-th wall piece: pieces are spread over the kinds in proportion to the fort's counts, by a fixed sequence. */
+export function pieceKind(f: Fort, k: number): Block {
+  const total = Math.max(1, fortBlocks(f));
+  const u = ((k + 1) * 0.6180339887) % 1;
+  if (u < f.wood / total) return 'wood';
+  if (u < (f.wood + f.stone) / total) return 'stone';
+  return (f.leaf ?? 0) > 0 ? 'leaf' : f.stone > 0 ? 'stone' : 'wood';
+}
+const PALETTE: Record<Block, string[]> = { wood: WOOD, stone: STONE, leaf: LEAF };
+
+/** A green leafy slab: two overlapping leaves with a vein, in the box (x, y, w, h). */
+function leafSlab(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, variant: number): void {
+  ctx.fillStyle = LEAF[2];
+  ctx.beginPath();
+  ctx.ellipse(x + w * 0.5, y + h * 0.58, w * 0.5, h * 0.46, 0, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = LEAF[variant % 2];
+  ctx.beginPath();
+  ctx.ellipse(x + w * 0.46, y + h * 0.44, w * 0.46, h * 0.4, variant % 2 ? 0.12 : -0.12, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = LEAF[2];
+  ctx.lineWidth = Math.max(0.6, w * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.1, y + h * 0.5);
+  ctx.lineTo(x + w * 0.85, y + h * 0.38);
+  ctx.moveTo(x + w * 0.45, y + h * 0.44);
+  ctx.lineTo(x + w * 0.6, y + h * 0.12);
+  ctx.stroke();
+}
 
 function box(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string): void {
   ctx.fillStyle = fill;
@@ -29,11 +62,14 @@ function shadow(ctx: CanvasRenderingContext2D, rx: number, y = 0): void {
 }
 
 /** One plank (wood) or cube (stone), its bottom-left at (x, y). */
-function block(ctx: CanvasRenderingContext2D, wood: boolean, x: number, y: number, s: number, variant: number): void {
+function block(ctx: CanvasRenderingContext2D, kind: Block, x: number, y: number, s: number, variant: number): void {
+  const wood = kind === 'wood';
   const palette = wood ? WOOD : STONE;
   ctx.lineWidth = Math.max(0.8, s * 0.1);
   ctx.strokeStyle = INK;
-  if (wood) {
+  if (kind === 'leaf') {
+    leafSlab(ctx, x, y - s * 0.7, s * 1.3, s * 0.7, variant);
+  } else if (wood) {
     box(ctx, x, y - s * 0.55, s * 1.5, s * 0.55, palette[variant % 3]);
     ctx.strokeStyle = palette[2];
     ctx.beginPath();
@@ -58,7 +94,7 @@ export function drawBlockPile(ctx: CanvasRenderingContext2D, pile: BlockPile): v
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   shadow(ctx, s * 1.7, 2);
-  const wood = pile.kind === 'wood';
+  const wood = pile.kind !== 'stone';
   const rowLen = wood ? 3 : 4;
   let k = 0;
   for (let row = 0; k < n; row++) {
@@ -67,7 +103,7 @@ export function drawBlockPile(ctx: CanvasRenderingContext2D, pile: BlockPile): v
     const width = inRow * s * (wood ? 1.55 : 1.05);
     for (let i = 0; i < inRow; i++, k++) {
       const x = -width / 2 + i * s * (wood ? 1.55 : 1.05);
-      block(ctx, wood, x, -row * s * (wood ? 0.58 : 1.0), s, k);
+      block(ctx, pile.kind, x, -row * s * (wood ? 0.58 : 1.0), s, k);
     }
   }
   ctx.restore();
@@ -105,13 +141,18 @@ function foundation(ctx: CanvasRenderingContext2D): void {
 /** A few planks and cubes laid on the ground in a small square, seen from above. */
 function laidBlocks(ctx: CanvasRenderingContext2D, f: Fort, h: number): void {
   const n = fortBlocks(f);
-  const stoneFirst = f.stone >= f.wood;
   const cell = h; // 2x2 cells of side h
   ctx.lineWidth = 1.1;
   ctx.strokeStyle = INK;
   for (let k = 0; k < Math.min(n, 4); k++) {
-    const stone = stoneFirst ? k < f.stone : k >= f.wood;
+    const kind = pieceKind(f, k);
+    const stone = kind === 'stone';
     const x = (k % 2 ? 0 : -cell) + 1, y = (k < 2 ? -cell : 0) + 1;
+    if (kind === 'leaf') {
+      leafSlab(ctx, x, y, cell - 2, cell - 2, k);
+      ctx.strokeStyle = INK;
+      continue;
+    }
     rectPath(ctx, x, y, cell - 2, cell - 2);
     paint(ctx, stone ? STONE[k % 2] : WOOD[k % 3]);
     ctx.strokeStyle = stone ? STONE[2] : WOOD[2];
@@ -128,7 +169,7 @@ function laidBlocks(ctx: CanvasRenderingContext2D, f: Fort, h: number): void {
 }
 
 /** The wall ring as separate stone blocks, n to a side, between half-sides h and h - t. */
-function wallRing(ctx: CanvasRenderingContext2D, h: number, n: number, gate: number): void {
+function wallRing(ctx: CanvasRenderingContext2D, f: Fort, h: number, n: number, gate: number): void {
   const t = (2 * h) / n;
   ctx.lineWidth = 1.2;
   ctx.strokeStyle = INK;
@@ -140,8 +181,11 @@ function wallRing(ctx: CanvasRenderingContext2D, h: number, n: number, gate: num
       const x = -h + col * t, y = -h + row * t;
       if (gate > 0 && row === n - 1 && Math.abs(x + t / 2) < gate) continue;
       rectPath(ctx, x, y, t, t);
-      paint(ctx, STONE[(row + col + k++) % 2]);
-      ctx.fillStyle = STONE[1];
+      const kind = pieceKind(f, k);
+      if (kind === 'leaf') { leafSlab(ctx, x, y, t, t, row + col + k++); continue; }
+      const pal = PALETTE[kind];
+      paint(ctx, pal[(row + col + k++) % 2]);
+      ctx.fillStyle = pal[1];
       ctx.fillRect(x + t * 0.12, y + t * 0.12, t * 0.5, t * 0.16);
     }
   }
@@ -369,7 +413,7 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
       ctx.lineTo(h - t, y);
     }
     ctx.stroke();
-    wallRing(ctx, h, n, gate);
+    wallRing(ctx, f, h, n, gate);
     if (ready) {
       drawbridge(ctx, h, t, gate);
       crenellations(ctx, h, n, gate);

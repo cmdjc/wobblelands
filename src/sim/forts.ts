@@ -1,5 +1,6 @@
 /** Forts and their shelter zone. Pure helpers, so that actions and forms can use them without import loops. */
-import type { Creature, Fort, World } from '../core/types';
+import { BLOCKS } from '../core/types';
+import type { Block, Creature, Fort, World } from '../core/types';
 
 /** A fort with this many blocks is ready to be loaded onto a titan. */
 export const READY_BLOCKS = 12;
@@ -24,7 +25,17 @@ export const BODY_PER_SIZE = 9;
 /** Half the side of a fort's square footprint, in its own units, for this many blocks and this capacity. */
 export const fortHalf = (blocks: number, cap: number) =>
   8 + (FORT_WIDTH / 2 - 8) * Math.sqrt(Math.min(Math.max(blocks, 0), cap) / cap);
-export const fortBlocks = (f: Fort) => f.wood + f.stone;
+export const fortBlocks = (f: Fort) => f.wood + f.stone + (f.leaf ?? 0);
+/** How many blocks of one kind a fort holds. */
+export const blockCount = (f: Fort, kind: Block) => f[kind] ?? 0;
+/** Adds (or with a negative n, removes) blocks of one kind. */
+export const addBlocks = (f: Fort, kind: Block, n = 1): void => { f[kind] = (f[kind] ?? 0) + n; };
+/** The kind of block among `kinds` that the fort has the fewest of (ties: wood, stone, leaf), or null if none offered. */
+export function scarcest(f: Fort, kinds: readonly Block[]): Block | null {
+  let best: Block | null = null;
+  for (const k of BLOCKS) if (kinds.includes(k) && (best === null || blockCount(f, k) < blockCount(f, best))) best = k;
+  return best;
+}
 
 /** Builders within this of a fort are sheltered. */
 export const shelterRadius = (f: Fort) => SHELTER_BASE + 4 * Math.sqrt(fortBlocks(f));
