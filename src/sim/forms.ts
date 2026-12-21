@@ -8,6 +8,7 @@ import type { Creature, Food, Form, Genome, World } from '../core/types';
 import { clamp } from '../core/rng';
 import { atFort, loadTarget, TITAN_HUNGRY } from './crew';
 import { inShelter } from './forts';
+import { cabbageExtra } from './food';
 import { maxEnergy, radiusOf } from './lifecycle';
 import { relativeAngle, visionRange } from './senses';
 import type { SpatialHash } from './spatial';
@@ -202,11 +203,12 @@ export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood:
     }
     if (c.energy < 0.95 * 100 * c.genome.size) {
       const greens = nearFood.filter((f) => f.kind === 'plant' && f.energy > 0);
-      let meal = nearest(c, greens.filter((f) => f.giant)) ?? nearest(c, greens);
+      const edge = (f: Food) => dist(c, f) - (f.giant === 'cabbage' ? cabbageExtra(f) : 0);
+      let meal = nearest(c, greens.filter((f) => f.giant), edge) ?? nearest(c, greens);
       // With a fort aboard, lean towards any cabbage within a good walk.
       if (crew > 0 && world && !hungry) {
-        const cabbages = world.food.filter((f) => f.giant === 'cabbage' && f.energy > 0 && dist(c, f) <= 600);
-        meal = nearest(c, cabbages) ?? meal;
+        const cabbages = world.food.filter((f) => f.giant === 'cabbage' && f.energy > 0 && edge(f) <= 600);
+        meal = nearest(c, cabbages, edge) ?? meal;
       }
       if (meal) steer(c, meal.x, meal.y);
     }

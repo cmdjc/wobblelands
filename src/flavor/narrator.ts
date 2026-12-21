@@ -411,10 +411,17 @@ const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab'
     A colossal ham descends. Nobody asked for it, and nobody is leaving.
     Behold, a slab of meat the size of a small hill. The carnivores have begun to pray.
     You have delivered a ham of great scale. Dinner is, for once, an event.`),
+  fertilise: pool(`
+    You have applied fertiliser. The cabbage has grown six days in a second and would like a word about it.
+    A miracle of agriculture occurs. The cabbage is now enormous and has not been told why.
+    You have given a cabbage fertiliser. It has been given ideas, and a lot of extra leaf.
+    Fertiliser was applied. The cabbage swelled, rustled, and is now a landmark.
+    A cabbage has been rushed to full size. Nature has filed a polite complaint.
+    One dose of fertiliser, and a cabbage has skipped the awkward years entirely.`),
   cabbage: pool(`
     You have planted a giant cabbage. It is calm, round and clearly in it for the long run.
     A cabbage of unreasonable size has been set down. The herbivores are tearing up.
-    A great leafy cabbage takes root. It will be nibbled, and it will bounce back.
+    A great leafy cabbage takes root. It will be nibbled, it will bounce back, and it will keep growing.
     You have grown a colossal cabbage. Salad has never been so large or so patient.`),
   brute: pool(`
     You have lowered a large box into the valley. It is already looking around for food.

@@ -7,7 +7,7 @@ import { CREWLESS_DECAY, RIDER_FEED, STRAY_DRAIN, crewFeed, crewHeal, crewSpeed 
 import { mutationBoost } from './disasters';
 import { crossoverBrain } from './brain';
 import { emit } from './events';
-import { CABBAGE_BITE, GIANT_RADIUS } from './food';
+import { CABBAGE_BITE, cabbageRadius, cabbageSize } from './food';
 import {
   BRUTE_ARMOUR, BRUTE_BITE, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
 } from './forms';
@@ -174,13 +174,13 @@ function eat(tick: Tick, c: Creature, nearFood: Food[]): void {
   for (const f of nearFood) {
     if (f.energy <= 0) continue;
     // A giant is big: its edge, not its centre, has to be in reach.
-    const d = distance(c, f) - (f.giant ? GIANT_RADIUS : 0);
+    const d = distance(c, f) - (f.giant ? cabbageRadius(f) : 0);
     if (d <= reach && d <= closest) [food, closest] = [f, d];
   }
   if (!food) return;
   const diet = c.genome.diet;
   const bite = food.kind === 'meat' ? Math.min(food.energy, MEAT_BITE * c.genome.size)
-    : food.giant ? Math.min(food.energy, CABBAGE_BITE * c.genome.size) : food.energy;
+    : food.giant ? Math.min(food.energy, CABBAGE_BITE * c.genome.size * (food.giant === 'cabbage' ? cabbageSize(food.age) : 1)) : food.energy;
   const efficiency = food.kind === 'meat' ? 0.15 + 1.25 * diet : 1 - 0.9 * diet * Math.sqrt(diet);
   food.energy -= bite;
   c.energy = Math.min(max, c.energy + bite * efficiency);

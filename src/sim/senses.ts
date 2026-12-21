@@ -2,6 +2,7 @@
 import { CELL } from '../core/config';
 import { clamp } from '../core/rng';
 import type { Call, Creature, Food, World } from '../core/types';
+import { cabbageExtra } from './food';
 import { maxAge, maxEnergy, radiusOf } from './lifecycle';
 import { sampleScent } from './scent';
 import type { SpatialHash } from './spatial';
@@ -28,14 +29,18 @@ export function relativeAngle(c: Creature, x: number, y: number): number {
 interface Seen<T> { item: T; distance: number; angle: number }
 
 /** The closest item within the field of view. */
-function nearest<T extends { x: number; y: number }>(c: Creature, items: T[], ok: (item: T) => boolean): Seen<T> | null {
+function nearest<T extends { x: number; y: number }>(
+  c: Creature, items: T[], ok: (item: T) => boolean, reach?: (item: T) => number,
+): Seen<T> | null {
   const half = c.genome.fov * Math.PI;
   let best: Seen<T> | null = null;
   let bestSquared = Infinity;
   for (const item of items) {
     if (!ok(item)) continue;
     const dx = item.x - c.x, dy = item.y - c.y;
-    const squared = dx * dx + dy * dy;
+    let squared = dx * dx + dy * dy;
+    const extra = reach ? reach(item) : 0;
+    if (extra > 0) squared = Math.max(0, Math.sqrt(squared) - extra) ** 2;
     if (squared >= bestSquared) continue;
     const angle = relativeAngle(c, item.x, item.y);
     if (Math.abs(angle) > half) continue;
@@ -65,7 +70,7 @@ export function sense(
   const range = visionRange(c);
   const near = (s: Seen<unknown> | null) => (s ? clamp(1 - s.distance / range, 0, 1) : 0);
   const angle = (s: Seen<unknown> | null) => (s ? s.angle / Math.PI : 0);
-  const plant = nearest(c, nearFood, (f) => f.kind === 'plant' && f.energy > 0);
+  const plant = nearest(c, nearFood, (f) => f.kind === 'plant' && f.energy > 0, (f) => (f.giant === 'cabbage' ? cabbageExtra(f) : 0));
   const meat = nearest(c, nearFood, (f) => f.kind === 'meat' && f.energy > 0);
   const other = nearest(c, nearCreatures, (o) => o !== c && o.health > 0);
   const o = other?.item;

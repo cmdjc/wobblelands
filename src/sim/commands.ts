@@ -9,7 +9,7 @@ import { crossover, GENE_RANGES, mutateGenome } from './genome';
 import { crossoverBrain, mutateBrain } from './brain';
 import { GOD_EVENT_GAP, launchMeteor, mutationBoost } from './disasters';
 import { emit } from './events';
-import { addFood, addGiant, MAX_PLANTS, PLANT_ENERGY } from './food';
+import { addFood, addGiant, cabbageCap, cabbageRadius, CABBAGE_MAX_SCALE, GROW_TICKS, MAX_PLANTS, PLANT_ENERGY } from './food';
 import { addAncestor, addBrute, addBuilderCrew, addCreature, addMagpies, MAGPIE_FLOCK, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
 import { isBlocked, paintTerrain, terrainAt } from './terrain';
 
@@ -30,6 +30,8 @@ const MEAT_ENERGY = 40;
 const MAX_MEAT = 1500;
 /** Mutation rate used by the 'mutate' power, whatever the world's own rate is. */
 const SCRAMBLE_RATE = 4;
+/** How far outside a cabbage's edge a click still counts as on it. */
+const FERTILISE_SLOP = 20;
 const LIGHTNING = { radius: 30, duration: 20 };
 
 const has = <T extends object>(table: T, key: unknown): key is keyof T =>
@@ -50,6 +52,9 @@ export function cleanCommand(input: unknown): Command | null {
     case 'giant':
       if (!finite(c.x, c.y) || !GIANTS.includes(c.giant)) return null;
       return { type: c.type, x: inX(c.x), y: inY(c.y), giant: c.giant };
+    case 'fertilise':
+      if (!finite(c.x, c.y)) return null;
+      return { type: c.type, x: inX(c.x), y: inY(c.y) };
     case 'spawn': {
       if (!finite(c.x, c.y) || (c.fromId !== undefined && !isId(c.fromId))) return null;
       if (c.form !== undefined && !FORMS.includes(c.form)) return null;
@@ -146,6 +151,21 @@ function perform(world: World, command: Command): boolean {
         return false;
       }
       announce(world, command.giant);
+      return true;
+    }
+    case 'fertilise': {
+      // The nearest cabbage whose grown circle holds the click, or that the click just misses.
+      let target: World['food'][number] | null = null;
+      let best = Infinity;
+      for (const f of world.food) {
+        if (f.giant !== 'cabbage') continue;
+        const gap = Math.hypot(f.x - command.x, f.y - command.y) - cabbageRadius(f);
+        if (gap <= FERTILISE_SLOP && gap < best) [target, best] = [f, gap];
+      }
+      if (!target) return false;
+      target.age = GROW_TICKS;
+      target.energy = cabbageCap(CABBAGE_MAX_SCALE);
+      announce(world, command.type);
       return true;
     }
     case 'paint':

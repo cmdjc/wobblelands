@@ -7,7 +7,7 @@ import { applyCommand, cleanCommand } from '../src/sim/commands';
 import { maybeArrival, startSlab } from '../src/sim/disasters';
 import { PACK_SIZE } from '../src/sim/forms';
 import {
-  CABBAGE_ENERGY, GIANT_RADIUS, MAX_GIANTS, SLAB_ENERGY, addFood, addGiant, updateFood,
+  CABBAGE_ENERGY, GIANT_RADIUS, cabbageCap, cabbageSize, MAX_GIANTS, SLAB_ENERGY, addFood, addGiant, updateFood,
 } from '../src/sim/food';
 import { addBrute, addCreature, addDartPack, addTitan, maxEnergy } from '../src/sim/lifecycle';
 import { deserialize, serialize } from '../src/sim/save';
@@ -225,10 +225,12 @@ describe('giant food', () => {
     cabbage.energy = 100;
     for (let i = 0; i < 400; i++) updateFood(w);
     expect(w.food[0].energy).toBeGreaterThan(100);
-    expect(w.food[0].energy).toBeLessThanOrEqual(CABBAGE_ENERGY);
+    expect(w.food[0].energy).toBeLessThanOrEqual(cabbageCap(cabbageSize(w.food[0].age)));
     for (let i = 0; i < 5000; i++) updateFood(w);
     expect(w.food).toHaveLength(1);
-    expect(w.food[0].energy).toBe(CABBAGE_ENERGY);
+    // it keeps growing, so its cap (and its table) is larger than the starting 1000
+    expect(w.food[0].energy).toBeGreaterThan(CABBAGE_ENERGY);
+    expect(w.food[0].energy).toBeLessThanOrEqual(cabbageCap(cabbageSize(w.food[0].age)));
   });
 
   it('a cabbage is eaten a bite at a time', () => {

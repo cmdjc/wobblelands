@@ -6,6 +6,7 @@ export type Tool =
   | { type: 'spawn' }
   | { type: 'slab' }
   | { type: 'cabbage' }
+  | { type: 'fertiliser' }
   | { type: 'titan' }
   | { type: 'brute' }
   | { type: 'darts' }

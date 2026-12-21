@@ -109,7 +109,7 @@ function worldCheck(brainLength: number): Check {
       nest: optional(shape<{ x: number; y: number }>({ x, y })), stoleAt: optional(tick),
     })),
     food: list(shape<World['food'][number]>({
-      id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: tick,
+      id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: optional(tick),
     })),
     blocks: optional(list(shape<World['blocks'][number]>({ id, x, y, kind: oneOf(BLOCKS), count: int(0) }))),
     forts: optional(list(shape<World['forts'][number]>({
@@ -189,6 +189,8 @@ export function deserialize(json: string): World {
   world.blocks ??= [];
   world.forts ??= [];
   world.strikes ??= [];
+  // Food without an age (a cabbage in a very old save) starts at age 0: a new cabbage's size.
+  for (const f of world.food) f.age ??= 0;
   // A carrier, loader or rider that points at a titan that is not there is let go.
   const titans = new Set(world.creatures.filter((c) => c.form === 'titan').map((c) => c.id));
   const carried = new Set<number>();

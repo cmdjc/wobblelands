@@ -51,6 +51,11 @@ The **Ham** tool drops a giant slab of meat (flag included): everyone can feed o
 about two days. A slab also falls from the sky now and then. The **Cabbage** tool plants a giant cabbage that
 herbivores nibble a bite at a time and that grows back. Giants are big (about 100 units across) and rich in food, and at most 12 exist at once.
 
+A cabbage never stops growing. It starts at that size and swells over about six days to three times as wide, gaining
+extra leaf layers, dew and visitors on the way. A bigger cabbage holds more food (about nine times as much when fully
+grown), gives bigger bites and regrows more slowly. The **Fertiliser** tool jumps a cabbage straight to full size.
+In a crowded world the herds will often eat a cabbage down long before it gets there.
+
 The **Titan** is a giant, gentle blob with too many eyes, a mossy back and warts. It grazes (giant cabbages first),
 and stomps any brute that comes near, so brutes keep their distance. Ordinary bites do nothing to it: only a **mob**
 of about ten hungry carnivores, brutes and other desperate creatures biting at once will wear it down. Titans do not
