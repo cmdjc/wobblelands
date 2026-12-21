@@ -4,7 +4,7 @@ import { button, h, setText, slider } from './dom';
 import { toolInfo } from './helpers';
 
 const SWATCH: Record<TerrainKind, string> = {
-  grass: '#8fce5a', forest: '#3f8f4f', desert: '#eccb76', tundra: '#dcebf2', swamp: '#7d8a4a', water: '#4fa8e0', rock: '#8b8791',
+  grass: '#8fce5a', forest: '#3f8f4f', desert: '#eccb76', tundra: '#dcebf2', swamp: '#7d8a4a', water: '#4fa8e0', rock: '#8b8791', patch: '#2f8a5c',
 };
 
 const TOOLS: Tool[] = [
@@ -28,9 +28,9 @@ export function toolbar(c: Controller) {
   });
   const paints = TERRAIN.map((terrain) => {
     const tool: Tool = { type: 'paint', terrain };
-    const el = button('', () => c.setTool(tool), 'swatch', `Paint ${terrain}`);
+    const el = button('', () => c.setTool(tool), 'swatch', toolInfo(tool).label);
     el.style.background = SWATCH[terrain];
-    el.setAttribute('aria-label', `Paint ${terrain}`);
+    el.setAttribute('aria-label', toolInfo(tool).label);
     return { tool, el };
   });
   const brush = slider({

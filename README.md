@@ -68,6 +68,13 @@ whoever eats from it, a little more the bigger it gets. A badly hurt blob stops 
 neither, titans are friends and get neither bites nor pricks, and builders and magpies are left alone. A guard dies if its cabbage is eaten away.
 The **Guards** tool drops two of them by the nearest cabbage. Even so a hungry herd can still eat a cabbage down, given a few days.
 
+Where three or more big cabbages (size 1.5 or more) stand close together, the grass around them slowly turns into
+**cabbage patch**: a lush, bluish dark green. About once a day each grass cell within three cells of such a group has a
+one in four chance of changing; patch with no cabbage within five cells reverts to grass at a one in seven chance a day.
+On patch plants grow and regrow 1.6 times as fast (some show as baby cabbages), the air is a little milder and
+temperature stress costs 40% less. The **Cabbage patch** paint tool lays it down by hand, but it still reverts when no
+cabbage is near.
+
 The **Titan** is a giant, gentle blob with too many eyes, a mossy back and warts. It grazes (giant cabbages first),
 and stomps any brute that comes near, so brutes keep their distance. Ordinary bites do nothing to it: only a **mob**
 of about ten hungry carnivores, brutes and other desperate creatures biting at once will wear it down. Titans do not

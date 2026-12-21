@@ -11,8 +11,9 @@ export const GROUND: Record<TerrainKind, { fill: string; edge: string }> = {
   swamp: { fill: '#6f7d4b', edge: '#4c5836' },
   water: { fill: '#4ba6d8', edge: '#f0dfa4' },
   rock: { fill: '#8d8691', edge: '#4e4854' },
+  patch: { fill: '#43a06c', edge: '#2b7a4d' },
 };
-const LAYERS: TerrainKind[] = ['desert', 'tundra', 'swamp', 'forest', 'water', 'rock'];
+const LAYERS: TerrainKind[] = ['desert', 'tundra', 'swamp', 'forest', 'patch', 'water', 'rock'];
 
 /** Stable pseudo-random 0..1 per (cell, slot) so scenery never shimmers between rebuilds. */
 export function noise(i: number, k: number): number {
@@ -158,6 +159,21 @@ function decorate(ctx: CanvasRenderingContext2D, kind: TerrainKind, i: number, x
       ctx.moveTo(px, py);
       ctx.arc(px, py, 8 * s, 0.4, TAU - 0.2);
       ctx.fill();
+    }
+  } else if (kind === 'patch') {
+    // a faint darker cabbage-leaf ring: two nested arcs and a vein
+    if (roll < 0.55) {
+      ctx.strokeStyle = 'rgba(14,56,44,0.5)';
+      ctx.lineWidth = 1.8;
+      const r = 8 * s;
+      ctx.beginPath();
+      ctx.arc(px, py, r, Math.PI * 0.15, Math.PI * 1.15);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py, r * 0.55, Math.PI * 1.1, Math.PI * 2.1);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(160,230,190,0.35)';
+      line(ctx, px - r * 0.4, py + r * 0.2, px + r * 0.5, py - r * 0.1);
     }
   } else if (kind === 'rock') {
     ctx.fillStyle = '#a49da9';

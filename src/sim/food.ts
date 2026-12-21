@@ -9,6 +9,8 @@ export const MAX_PLANTS = 2200;
 export const GROWTH_ATTEMPTS = 4.5;
 export const GROWTH_WEIGHT: Record<TerrainKind, number> = {
   forest: 1, grass: 0.6, swamp: 0.6, desert: 0.12, tundra: 0.12, water: 0, rock: 0,
+  /** Lush: grass x1.6. */
+  patch: 0.96,
 };
 /** Chance that a new plant sprouts next to an existing one, and how close. */
 export const PATCH_CHANCE = 0.25;

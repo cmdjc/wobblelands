@@ -176,7 +176,10 @@ export function toolInfo(tool: Tool): ToolInfo {
     case 'blocks': return { label: 'Blocks', icon: '🧱', hint: 'Click to drop a pile of wood and stone. Builders will carry it off to a fort.' };
     case 'smite': return { label: 'Smite', icon: '⚡', hint: 'Click a creature. It will not be around to complain.' };
     case 'meteor': return { label: 'Meteor', icon: '☄️', hint: 'Click to drop a space rock the size of your brush.' };
-    case 'paint': return { label: `Paint ${tool.terrain}`, icon: '🖌️', hint: 'Click and drag to reshape the land under your brush.' };
+    case 'paint':
+      return tool.terrain === 'patch'
+        ? { label: 'Cabbage patch', icon: '🥬', hint: 'Click and drag to lay down cabbage patch: lush ground where plants grow faster and the weather is milder. It still reverts to grass over days if no cabbage is near, so plant some.' }
+        : { label: `Paint ${tool.terrain}`, icon: '🖌️', hint: 'Click and drag to reshape the land under your brush.' };
   }
 }
 
