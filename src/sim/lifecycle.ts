@@ -3,7 +3,7 @@ import { HIDDEN, MAX_STATS, TICKS_PER_SECOND, WORLD_H, WORLD_W } from '../core/c
 import { clamp, rand, randInt, randRange } from '../core/rng';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS } from '../core/types';
 import type { Ancestor, Creature, DeathCause, Form, Genome, StatSample, World } from '../core/types';
-import { creatureName } from '../flavor/names';
+import { creatureName, titanName } from '../flavor/names';
 import { mutateBrain, randomBrain } from './brain';
 import { emit } from './events';
 import { addFood } from './food';
@@ -40,6 +40,10 @@ const CHILD_STEP = 5;
 export const radiusOf = (g: Genome) => RADIUS_PER_SIZE * g.size;
 export const maxEnergy = (g: Genome) => ENERGY_PER_SIZE * g.size;
 export const maxAge = (g: Genome) => LIFESPAN_TICKS * g.lifespan;
+/** Titans live this many times as long as their lifespan gene says. */
+export const TITAN_LIFE_MULT = 2;
+/** Ticks a creature lives at most: what ageing and death go by. */
+export const lifespanTicks = (c: Pick<Creature, 'form' | 'genome'>) => maxAge(c.genome) * (c.form === 'titan' ? TITAN_LIFE_MULT : 1);
 
 export interface NewCreature {
   x: number;
@@ -50,6 +54,8 @@ export interface NewCreature {
   /** Join this species instead of letting the genome decide. */
   speciesId?: number;
   energy?: number;
+  /** Overrides the generated name. */
+  name?: string;
   /** Defaults to the first parent's form, else blob. */
   form?: Form;
 }
@@ -73,7 +79,7 @@ export function addCreature(world: World, init: NewCreature): Creature {
   else joinSpecies(world, speciesId);
   const id = world.nextId++;
   const c: Creature = {
-    id, name: creatureName(world.seed, id), speciesId, form,
+    id, name: init.name ?? (form === 'titan' ? titanName(world.seed, id) : creatureName(world.seed, id)), speciesId, form,
     x: init.x, y: init.y, heading: rand(world) * Math.PI * 2, speed: 0,
     energy: Math.min(init.energy ?? maxEnergy(genome) * START_ENERGY, maxEnergy(genome)),
     health: 1, age: 0, born: world.tick,
@@ -95,7 +101,7 @@ export function addCreature(world: World, init: NewCreature): Creature {
   if (parent) {
     emit(world, {
       kind: 'birth', actor: parent.name, actorId: parent.id, target: c.name, targetId: id,
-      speciesId, value: parent.children,
+      speciesId, value: parent.children, ...(form === 'titan' ? { detail: 'titan' } : {}),
     });
   }
   return c;

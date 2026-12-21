@@ -3,7 +3,7 @@ import { CELL } from '../core/config';
 import { clamp } from '../core/rng';
 import type { Call, Creature, Food, World } from '../core/types';
 import { cabbageExtra } from './food';
-import { maxAge, maxEnergy, radiusOf } from './lifecycle';
+import { lifespanTicks, maxEnergy, radiusOf } from './lifecycle';
 import { sampleScent } from './scent';
 import type { SpatialHash } from './spatial';
 import { localTemperature } from './season';
@@ -89,7 +89,7 @@ export function sense(
     1,
     clamp(c.energy / maxEnergy(c.genome), 0, 1),
     c.health,
-    clamp(c.age / maxAge(c.genome), 0, 1),
+    clamp(c.age / lifespanTicks(c), 0, 1),
     clamp(localTemperature(world, c.x, c.y) - c.genome.thermal, -1, 1),
     near(plant), angle(plant), plant?.item.toxicity ?? 0,
     near(meat), angle(meat),

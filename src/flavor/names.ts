@@ -87,3 +87,16 @@ export function speciesName(seed: string, id: number): { name: string; latin: st
   const h = stream(`species:${seed}:${id}`);
   return { name: `${pick(h, ADJECTIVE)} ${pick(h, NOUN)}`, latin: `${pick(h, GENUS)} ${pick(h, EPITHETON)}` };
 }
+
+/** Forty deadpan names for the giants. */
+export const TITAN_NAMES = words(`
+Old Mossback, Gregory the Large, Brenda, Lord Wobbleton, Sir Stomps-a-Lot, Dorothy, The Honourable Hill, Big Keith,
+Duchess Plod, Mountain Dave, Margaret the Immovable, Colin (Enormous), Lady Lumbering, Reginald Underfoot, Gentle Gerald, Hilda the Hill,
+Baron von Boulder, Maureen of the Meadows, Brian the Tectonic, Sir Reginald Slow, Doris the Vast, Admiral Amble, Gordon the Grand, Bernard Boulderback,
+Pamela Pondercrush, Professor Plod, Nigel the Considerable, Lady Moss-a-Lot, Terence the Tall-ish, Baroness Bulk, Mr Thump, Edna Earthshaker,
+Captain Clump, Sheila the Substantial, Humphrey Heavyfoot, Granny Granite, Cuthbert the Colossal, Deirdre the Dependable, Percival Plodsworth, Wilfred the Wide`);
+
+/** Deterministic: same (seed, id) gives the same titan name. */
+export function titanName(seed: string, id: number): string {
+  return pick(stream(`titan:${seed}:${id}`), TITAN_NAMES);
+}

@@ -18,6 +18,14 @@ const BIRTH = pool(`
   {actor} is a parent once more, with all the qualifications that implies: none.
   Another small one for {actor}. It has the family's vacant expression.`);
 
+const TITAN_BIRTH = pool(`
+  {actor} has had a baby titan, {target}. It is already larger than most of the valley and has no idea.
+  {target} has arrived, small for a titan and enormous for everyone else. {actor} is exhausted, slowly.
+  After a pregnancy no one could measure, {actor} has produced {target}. The ground has noted it.
+  {actor} and the new {target} are both fine. The nearby shrubs are less certain.
+  A titan is born: {target}. {actor} gives it a long, heavy look of approval.
+  Somewhere under {actor}, something very large and very small has begun: {target}, who is, at present, a titan.`);
+
 const DEATHS: Record<DeathCause | 'unknown', string[]> = {
   starved: pool(`
     {actor} has starved after {age}. There was food nearby, in the other direction.
@@ -636,7 +644,7 @@ function values(event: SimEvent, world: World): Record<string, string> {
 /** The templates that suit an event, and the share of such events worth a line. */
 function templates(event: SimEvent): [string[], number] {
   switch (event.kind) {
-    case 'birth': return [BIRTH, 0.08];
+    case 'birth': return event.detail === 'titan' ? [TITAN_BIRTH, 1] : [BIRTH, 0.08];
     case 'death': {
       const cause = has(DEATHS, event.cause) ? event.cause : 'unknown';
       return [DEATHS[cause], DEATH_KEEP[cause] ?? 1];

@@ -17,11 +17,12 @@ import { emit } from './events';
 import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
 import { crewCounts, updateCrew } from './crew';
+import { updateTitanLife } from './titanlife';
 import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
 import { cabbageExtra, seedPlants, updateFood } from './food';
 import {
-  addAncestor, addCreature, addStartingForms, applySafetyNet, maxAge, pruneLineage, recordDeath, sampleStats,
+  addAncestor, addCreature, addStartingForms, applySafetyNet, lifespanTicks, pruneLineage, recordDeath, sampleStats,
   updatePopulationMilestones, updateRecords,
 } from './lifecycle';
 import { decayScent } from './scent';
@@ -76,7 +77,7 @@ function resolveDeaths(tick: Tick): void {
       survivors.push(c);
     } else if (c.health <= 0) dead.push([c, causes.get(c.id) ?? 'exposure']);
     else if (c.energy <= 0) dead.push([c, 'starved']);
-    else if (c.age >= maxAge(c.genome)) dead.push([c, 'old age']);
+    else if (c.age >= lifespanTicks(c)) dead.push([c, 'old age']);
     else survivors.push(c);
   }
   world.creatures = survivors;
@@ -144,6 +145,7 @@ export function stepWorld(world: World): void {
   processStrikes(tick);
   resolveDeaths(tick);
   for (const birth of tick.births) addCreature(world, birth);
+  updateTitanLife(world);
   applySafetyNet(world);
   updateCrew(world);
 
