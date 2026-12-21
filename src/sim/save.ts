@@ -4,6 +4,7 @@ import { BRAIN_INPUTS, BRAIN_OUTPUTS, FORMS, GIANTS, TERRAIN } from '../core/typ
 import type { DeathCause, EventKind, LoggedCommand, Mood, Settings, World } from '../core/types';
 import { randomBrain } from './brain';
 import { applyCommand, cleanCommand, SETTING_RANGES } from './commands';
+import { TITAN_SIZE } from './forms';
 import { GENE_RANGES } from './genome';
 import { createWorld, stepWorld } from './sim';
 
@@ -73,7 +74,8 @@ const y = num(0, WORLD_H);
 const share = num(0, 1);
 
 const genome = shape<World['species'][number]['founder']>(
-  Object.fromEntries(Object.entries(GENE_RANGES).map(([gene, range]) => [gene, num(...range)])) as never,
+  // Titans are bigger than the size gene's usual range.
+  Object.fromEntries(Object.entries(GENE_RANGES).map(([gene, range]) => [gene, gene === 'size' ? num(range[0], TITAN_SIZE) : num(...range)])) as never,
 );
 
 const setting = (key: keyof typeof SETTING_RANGES) => {

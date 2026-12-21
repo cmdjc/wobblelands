@@ -8,7 +8,7 @@ import { crossoverBrain } from './brain';
 import { emit } from './events';
 import { CABBAGE_BITE, GIANT_RADIUS } from './food';
 import {
-  BRUTE_ARMOUR, BRUTE_BITE, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, dartsAround, isPrey,
+  BRUTE_ARMOUR, BRUTE_BITE, TITAN_STOMP, TITAN_UPKEEP, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, dartsAround, isPrey,
 } from './forms';
 import { crossover, genomeDistance } from './genome';
 import { inherit, maxEnergy, once, radiusOf, type NewCreature } from './lifecycle';
@@ -132,10 +132,12 @@ function live(tick: Tick, c: Creature): void {
     + COST_SENSE * g.sense * (0.5 + g.fov) + COST_RESIST * g.toxinResist
     + COST_LIFESPAN * g.lifespan + COST_BRAIN * brainUse;
   const move = COST_MOVE * g.size * c.speed * c.speed;
-  c.energy -= (basal + move + stress * STRESS_ENERGY + (wet ? WATER_COST : 0)) * world.settings.metabolism;
+  const upkeep = c.form === 'titan' ? TITAN_UPKEEP : 1;
+  c.energy -= (basal + move + stress * STRESS_ENERGY + (wet ? WATER_COST : 0)) * world.settings.metabolism * upkeep;
 
-  if (stress > STRESS_HARMS_ABOVE) hurt(tick, c, (stress - STRESS_HARMS_ABOVE) * STRESS_HARM, 'exposure');
-  else if (stress === 0 && c.health > 0 && c.energy > maxEnergy(g) * 0.3) c.health = Math.min(1, c.health + REGEN);
+  // A titan is too big to freeze or overheat.
+  if (stress > STRESS_HARMS_ABOVE && c.form !== 'titan') hurt(tick, c, (stress - STRESS_HARMS_ABOVE) * STRESS_HARM, 'exposure');
+  else if ((stress === 0 || c.form === 'titan') && c.health > 0 && c.energy > maxEnergy(g) * 0.3) c.health = Math.min(1, c.health + REGEN);
 }
 
 function eat(tick: Tick, c: Creature, nearFood: Food[]): void {
@@ -174,7 +176,7 @@ function neighbours(c: Creature, nearCreatures: Creature[]): Creature[] {
 function bitable(c: Creature, adjacent: Creature[]): Creature | undefined {
   const wants = c.outputs[OUT.attack] > ATTACK_ABOVE;
   if (c.form === 'brute') return wants ? adjacent.find((o) => isPrey(c, o)) : undefined;
-  if (c.form === 'dart') return wants ? adjacent.find((o) => o.form === 'brute') : undefined;
+  if (c.form === 'dart' || c.form === 'titan') return wants ? adjacent.find((o) => o.form === 'brute') : undefined;
   // A hungry ordinary creature snaps at any dart in reach, whatever its brain says.
   const snack = c.energy < maxEnergy(c.genome) * SNACK_HUNGER ? adjacent.find((o) => o.form === 'dart') : undefined;
   if (!wants && !snack) return undefined;
@@ -194,7 +196,9 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   if (target.form === 'brute') {
     // Only a pack of darts, biting together, can hurt a brute.
     const pack = c.form === 'dart' ? dartsAround(tick.creatures.query(target.x, target.y, radiusOf(target.genome) + 30), target, inReach) : 0;
-    damage = pack >= PACK_SIZE ? PACK_BITE : damage * BRUTE_ARMOUR;
+    damage = c.form === 'titan' ? TITAN_STOMP : pack >= PACK_SIZE ? PACK_BITE : damage * BRUTE_ARMOUR;
+  } else if (target.form === 'titan') {
+    damage = 0; // nothing smaller can hurt a titan
   } else if (target.form === 'dart') {
     damage = c.form === 'brute' ? BRUTE_BITE : c.form === 'blob' ? damage * DART_FRAGILE : damage;
   }
@@ -205,18 +209,18 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   hurt(tick, target, damage, 'eaten');
   // A transfer, not new energy: what the biter gains the bitten loses.
   // Brutes and darts are proper meals for whoever manages to catch them, whatever the biter's usual diet.
-  const appetite = target.form === 'blob' ? c.genome.diet : Math.max(c.genome.diet, 0.5);
+  const appetite = c.form === 'titan' ? 0 : target.form === 'blob' ? c.genome.diet : Math.max(c.genome.diet, 0.5);
   const torn = clamp(BITE_FEED * wound * maxEnergy(target.genome) * appetite, 0,
     Math.max(0, Math.min(target.energy, maxEnergy(c.genome) - c.energy)));
   target.energy -= torn;
   c.energy += torn;
-  hurt(tick, c, BITE_BACK * clamp(target.genome.size / c.genome.size, 0.3, 2), 'eaten');
+  if (c.form !== 'titan') hurt(tick, c, BITE_BACK * clamp(target.genome.size / c.genome.size, 0.3, 2), 'eaten');
   if (target.health <= 0) {
     c.kills++;
     const event = {
       actor: c.name, actorId: c.id, target: target.name, targetId: target.id, speciesId: c.speciesId,
     };
-    const detail = target.form === 'brute' ? 'felled' : c.form === 'brute' ? 'crushed' : undefined;
+    const detail = target.form === 'brute' ? (c.form === 'titan' ? 'stomped' : 'felled') : c.form === 'brute' ? 'crushed' : undefined;
     emit(tick.world, { kind: 'kill', ...event, ...(detail && { detail }) });
     once(tick.world, 'first-kill', { kind: 'first-kill', ...event });
   }
@@ -267,6 +271,7 @@ function findMate(c: Creature, nearCreatures: Creature[]): Creature | undefined 
 /** Queues a child; it joins the world once everyone has had their turn. */
 function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
   const { world, births } = tick;
+  if (c.form === 'titan') return; // titans are placed or wander in; they do not breed
   if (!ready(c, BREED_ENERGY) || world.creatures.length + births.length >= world.settings.maxCreatures) return;
   if (c.form !== 'blob') {
     const alive = world.creatures.filter((o) => o.form === c.form).length

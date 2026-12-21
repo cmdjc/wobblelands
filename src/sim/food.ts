@@ -21,14 +21,14 @@ export const MEAT_ROT_FLAT = 0.01;
 export const MEAT_MIN = 1;
 
 /** Giant food. Radius is how far from its centre a mouth can still reach it. */
-export const GIANT_RADIUS = 26;
+export const GIANT_RADIUS = 52;
 export const MAX_GIANTS = 12;
-export const SLAB_ENERGY = 900;
+export const SLAB_ENERGY = 1800;
 /** Energy a slab loses per tick whether or not anyone eats it: gone after about two days (600 ticks). */
 export const SLAB_ROT = SLAB_ENERGY / 600;
-export const CABBAGE_ENERGY = 500;
+export const CABBAGE_ENERGY = 1000;
 /** Energy a nibbled cabbage regrows per tick, up to CABBAGE_ENERGY. */
-export const CABBAGE_REGROW = 0.35;
+export const CABBAGE_REGROW = 0.7;
 /** Energy a herbivore takes from a cabbage per tick, per unit of size. */
 export const CABBAGE_BITE = 5;
 

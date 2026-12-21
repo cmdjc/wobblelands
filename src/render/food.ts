@@ -2,6 +2,7 @@
 import { clamp } from '../core/rng';
 import type { Food } from '../core/types';
 import { TAU } from './creature';
+import { CABBAGE_ENERGY, GIANT_RADIUS, SLAB_ENERGY } from '../sim/food';
 import type { SpriteCache } from './sprites';
 
 export const TOXIC = 0.25;
@@ -76,123 +77,341 @@ function drumstick(ctx: CanvasRenderingContext2D, f: Food, detail: boolean): voi
   ctx.restore();
 }
 
-const GIANT_MAX = 26; // world radius of a fresh giant, as GIANT_RADIUS in sim/food.ts
+/** Angle difference, wrapped to -PI..PI. */
+const turn = (a: number) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 
-/** A big ham on the bone with a tiny flag stuck in it; flies gather as it ages. */
-function slab(ctx: CanvasRenderingContext2D, f: Food, timeMs: number): void {
-  const k = clamp(Math.sqrt(f.energy / 900), 0.25, 1);
-  const r = GIANT_MAX * k;
+/**
+ * Path of an ellipse whose edge has bite-shaped notches: one more for every seventh of it that has gone.
+ * Spread by the golden angle so the bites never line up.
+ */
+function chewed(ctx: CanvasRenderingContext2D, rx: number, ry: number, eaten: number, seed: number): void {
+  const bites = Math.round(clamp(eaten, 0, 1) * 7);
+  const steps = 56;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * TAU;
+    let cut = 0;
+    for (let b = 0; b < bites; b++) {
+      const d = Math.abs(turn(a - (seed * 1.7 + b * 2.399)));
+      if (d < 0.3) cut = Math.max(cut, 0.17 * Math.cos((d / 0.3) * (Math.PI / 2)));
+    }
+    const x = Math.cos(a) * rx * (1 - cut), y = Math.sin(a) * ry * (1 - cut);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function steam(ctx: CanvasRenderingContext2D, r: number, age: number, timeMs: number): void {
+  const fade = 1 - age / 260;
+  ctx.lineWidth = Math.max(1.5, r * 0.06);
+  for (let i = 0; i < 3; i++) {
+    const x0 = r * (-0.35 + i * 0.35);
+    const sway = Math.sin(timeMs * 0.003 + i * 2) * r * 0.1;
+    ctx.strokeStyle = `rgba(255,255,255,${0.5 * fade})`;
+    ctx.beginPath();
+    ctx.moveTo(x0, -r * 0.62);
+    ctx.bezierCurveTo(x0 + sway, -r * 0.85, x0 - sway, -r * 1.0, x0 + sway * 0.5, -r * 1.25);
+    ctx.stroke();
+  }
+}
+
+/**
+ * A huge glazed ham on the bone, scored and studded with cloves, tied with string and flying a flag.
+ * Steam while fresh, flies when old; bites come out of its edge as it is eaten or rots.
+ */
+function slab(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: boolean): void {
+  const left = clamp(f.energy / SLAB_ENERGY, 0, 1);
+  const r = GIANT_RADIUS * (0.55 + 0.45 * left);
+  const eaten = 1 - left;
+  const old = f.age > 330;
   ctx.save();
   ctx.translate(f.x, f.y);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  // bone, sticking out at the left
-  ctx.strokeStyle = '#4a2b1c';
-  ctx.lineWidth = r * 0.34;
+  // soft shadow
+  ctx.fillStyle = 'rgba(30,25,15,0.2)';
   ctx.beginPath();
-  ctx.moveTo(-r * 0.4, 0);
-  ctx.lineTo(-r * 1.25, 0);
+  ctx.ellipse(r * 0.15, r * 0.7, r * 1.1, r * 0.35, 0, 0, TAU);
+  ctx.fill();
+  if (fine && !old && f.age < 260) steam(ctx, r, f.age, timeMs);
+  // bone: shaft and a knobbly end
+  ctx.strokeStyle = '#4a2b1c';
+  ctx.lineWidth = r * 0.3;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.5, 0);
+  ctx.lineTo(-r * 1.3, 0);
   ctx.stroke();
   ctx.strokeStyle = '#fbf3df';
-  ctx.lineWidth = r * 0.2;
+  ctx.lineWidth = r * 0.18;
   ctx.stroke();
   ctx.fillStyle = '#fbf3df';
-  ctx.beginPath();
-  ctx.arc(-r * 1.3, -r * 0.16, r * 0.15, 0, TAU);
-  ctx.arc(-r * 1.3, r * 0.16, r * 0.15, 0, TAU);
-  ctx.fill();
-  // meat
-  const old = f.age > 330;
-  ctx.fillStyle = old ? '#b9916b' : '#e57f86';
-  ctx.strokeStyle = '#6b2a2e';
-  ctx.lineWidth = Math.max(1.2, r * 0.07);
-  ctx.beginPath();
-  ctx.ellipse(r * 0.1, 0, r, r * 0.78, 0, 0, TAU);
-  ctx.fill();
-  ctx.stroke();
-  // fat marbling and shine
-  ctx.strokeStyle = '#fde9e4';
-  ctx.lineWidth = r * 0.07;
-  for (const [a, b] of [[-0.4, -0.2], [0.1, 0.25], [0.45, -0.3]]) {
+  ctx.strokeStyle = '#4a2b1c';
+  ctx.lineWidth = Math.max(1.2, r * 0.045);
+  for (const [x, y, k] of [[-1.42, -0.17, 0.17], [-1.42, 0.17, 0.17], [-1.52, 0, 0.1]]) {
     ctx.beginPath();
-    ctx.moveTo(r * a - r * 0.25, r * b - r * 0.15);
-    ctx.quadraticCurveTo(r * a, r * b + r * 0.25, r * a + r * 0.3, r * b - r * 0.1);
+    ctx.arc(r * x, r * y, r * k, 0, TAU);
+    ctx.fill();
     ctx.stroke();
   }
-  // the flag
-  ctx.strokeStyle = '#4a2b1c';
-  ctx.lineWidth = Math.max(1, r * 0.05);
-  ctx.beginPath();
-  ctx.moveTo(r * 0.2, -r * 0.2);
-  ctx.lineTo(r * 0.2, -r * 1.1);
+  // fat rim, then the meat
+  chewed(ctx, r * 1.05, r * 0.83, eaten, f.id);
+  ctx.fillStyle = '#fbe6dc';
+  ctx.strokeStyle = '#6b2a2e';
+  ctx.lineWidth = Math.max(1.5, r * 0.05);
+  ctx.fill();
   ctx.stroke();
-  const wave = Math.sin(timeMs * 0.006 + f.id) * r * 0.06;
+  chewed(ctx, r * 0.93, r * 0.71, eaten, f.id);
+  ctx.fillStyle = old ? '#b9916b' : '#e5787f';
+  ctx.fill();
+  if (fine) {
+    ctx.save();
+    chewed(ctx, r * 0.93, r * 0.71, eaten, f.id);
+    ctx.clip();
+    // scoring in a diamond pattern, with a clove where the cuts cross
+    ctx.strokeStyle = old ? '#8a6a46' : '#b9484f';
+    ctx.lineWidth = Math.max(1, r * 0.03);
+    const gap = r * 0.3;
+    for (let i = -6; i <= 6; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * gap - r, -r);
+      ctx.lineTo(i * gap + r, r);
+      ctx.moveTo(i * gap + r, -r);
+      ctx.lineTo(i * gap - r, r);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#3b2216';
+    for (let i = -3; i <= 3; i++) {
+      for (let j = -2; j <= 2; j++) {
+        if ((i + j) % 2) continue;
+        ctx.beginPath();
+        ctx.arc(i * gap, j * gap, Math.max(1, r * 0.035), 0, TAU);
+        ctx.fill();
+      }
+    }
+    // glaze: a wide soft highlight and a sharp glint
+    ctx.fillStyle = 'rgba(255,240,215,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.2, -r * 0.35, r * 0.6, r * 0.22, -0.3, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = Math.max(1.5, r * 0.05);
+    ctx.beginPath();
+    ctx.arc(-r * 0.1, -r * 0.05, r * 0.62, Math.PI * 1.15, Math.PI * 1.45);
+    ctx.stroke();
+    ctx.restore();
+    // string tied around it, with a knot on top
+    ctx.strokeStyle = '#d9b97a';
+    ctx.lineWidth = Math.max(1.5, r * 0.045);
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.22, 0, r * 0.1, r * 0.7, 0, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(r * 0.4, 0, r * 0.08, r * 0.58, 0, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = '#d9b97a';
+    ctx.beginPath();
+    ctx.arc(-r * 0.22, -r * 0.7, r * 0.07, 0, TAU);
+    ctx.fill();
+  }
+  // the flag
+  const px = r * 0.3, top = -r * 1.35;
+  ctx.strokeStyle = '#4a2b1c';
+  ctx.lineWidth = Math.max(1.5, r * 0.045);
+  ctx.beginPath();
+  ctx.moveTo(px, -r * 0.2);
+  ctx.lineTo(px, top);
+  ctx.stroke();
+  const wave = (x: number) => Math.sin(timeMs * 0.006 + f.id + x * 5) * r * 0.05 * x;
   ctx.fillStyle = '#ffcf2e';
   ctx.beginPath();
-  ctx.moveTo(r * 0.2, -r * 1.1);
-  ctx.lineTo(r * 0.75, -r * 0.98 + wave);
-  ctx.lineTo(r * 0.2, -r * 0.82);
+  ctx.moveTo(px, top);
+  for (let i = 1; i <= 6; i++) ctx.lineTo(px + (i / 6) * r * 0.85, top + wave(i / 6));
+  for (let i = 6; i >= 0; i--) ctx.lineTo(px + (i / 6) * r * 0.85, top + r * 0.42 + wave(i / 6));
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+  if (fine) {
+    ctx.fillStyle = '#e0301e';
+    ctx.beginPath();
+    ctx.arc(px + r * 0.3, top + r * 0.21 + wave(0.35), r * 0.09, 0, TAU);
+    ctx.fill();
+  }
   if (old) {
     ctx.fillStyle = '#2a2622';
-    for (let i = 0; i < 4; i++) {
-      const a = timeMs * 0.004 + i * 1.6;
+    const flies = fine ? 7 : 4;
+    for (let i = 0; i < flies; i++) {
+      const a = timeMs * 0.004 * (1 + (i % 3) * 0.3) + i * 1.3;
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * r * 0.9, Math.sin(a * 1.3) * r * 0.7 - r * 0.2, Math.max(1, r * 0.05), 0, TAU);
+      ctx.arc(Math.cos(a) * r * 1.0, Math.sin(a * 1.3) * r * 0.75 - r * 0.3, Math.max(1.2, r * 0.045), 0, TAU);
       ctx.fill();
     }
   }
   ctx.restore();
 }
 
-/** A big, round, layered cabbage. It shrinks as it is eaten and swells back as it regrows. */
-function cabbage(ctx: CanvasRenderingContext2D, f: Food): void {
-  const k = clamp(Math.sqrt(f.energy / 500), 0.25, 1);
-  const r = GIANT_MAX * k;
+/** A leaf: a pointed oval along +x from the origin, with a central vein and side veins. */
+function leaf(ctx: CanvasRenderingContext2D, len: number, wid: number, fill: string, line: string, fine: boolean, frill: number): void {
+  ctx.beginPath();
+  const steps = 18;
+  for (let i = 0; i <= steps * 2; i++) {
+    const t = i <= steps ? i / steps : 2 - i / steps;
+    const side = i <= steps ? -1 : 1;
+    const x = t * len;
+    const w = Math.sin(t * Math.PI) ** 0.8 * wid * (1 + frill * Math.sin(t * 22 + side));
+    if (i === 0) ctx.moveTo(x, 0);
+    else ctx.lineTo(x, side * w);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.stroke();
+  if (!fine) return;
+  ctx.strokeStyle = line;
+  ctx.beginPath();
+  ctx.moveTo(len * 0.05, 0);
+  ctx.lineTo(len * 0.95, 0);
+  for (let i = 1; i <= 3; i++) {
+    const x = len * (0.18 + i * 0.2);
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + len * 0.12, -wid * 0.6 * Math.sin((x / len) * Math.PI));
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + len * 0.12, wid * 0.6 * Math.sin((x / len) * Math.PI));
+  }
+  ctx.stroke();
+}
+
+/** A giant cabbage: frilly overlapping leaves with veins around a pale heart, dewy, and with the odd visitor. */
+function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: boolean): void {
+  const left = clamp(f.energy / CABBAGE_ENERGY, 0, 1);
+  const r = GIANT_RADIUS * (0.55 + 0.45 * left);
+  const eaten = 1 - left;
   ctx.save();
   ctx.translate(f.x, f.y);
   ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(1.2, r * 0.08);
+  ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(30,25,15,0.2)';
+  ctx.beginPath();
+  ctx.ellipse(r * 0.1, r * 0.75, r * 1.0, r * 0.3, 0, 0, TAU);
+  ctx.fill();
+  // silhouette with the nibbled edge; everything else is clipped to it
+  chewed(ctx, r, r, eaten, f.id);
+  ctx.fillStyle = '#2f7a2c';
   ctx.strokeStyle = '#1f5a1c';
-  const rings: [number, string][] = [[1, '#4fa83a'], [0.82, '#6cc24a'], [0.62, '#8bd65e'], [0.4, '#b4ea84']];
-  for (const [scale, fill] of rings) {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    for (let i = 0; i <= 10; i++) {
-      const a = (i / 10) * TAU;
-      const wobble = 1 + 0.07 * Math.sin(a * 5 + f.id + scale * 3);
-      const x = Math.cos(a) * r * scale * wobble, y = Math.sin(a) * r * scale * wobble;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  ctx.lineWidth = Math.max(1.5, r * 0.05);
+  ctx.fill();
+  ctx.save();
+  chewed(ctx, r, r, eaten, f.id);
+  ctx.clip();
+  ctx.lineWidth = Math.max(1, r * 0.035);
+  // outer leaves, then ever tighter layers
+  const outer = 8;
+  for (let i = 0; i < outer; i++) {
+    ctx.save();
+    ctx.rotate((i / outer) * TAU + f.id);
+    leaf(ctx, r * 1.05, r * 0.5, i % 2 ? '#4fa83a' : '#43a037', '#2a6d28', fine, 0.07);
+    ctx.restore();
   }
-  // veins
-  ctx.strokeStyle = '#2f7a2c';
-  ctx.lineWidth = Math.max(1, r * 0.05);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * TAU + f.id;
+  for (const [scale, fill, count, offset] of [[0.72, '#6cc24a', 7, 0.5], [0.5, '#8bd65e', 6, 0.2]] as const) {
+    for (let i = 0; i < count; i++) {
+      ctx.save();
+      ctx.rotate((i / count) * TAU + f.id * 0.6 + offset);
+      leaf(ctx, r * scale, r * scale * 0.5, fill, '#3d8a35', fine, 0.04);
+      ctx.restore();
+    }
+  }
+  ctx.fillStyle = '#c9f09a';
+  ctx.strokeStyle = '#6aa83e';
+  ctx.beginPath();
+  for (let i = 0; i <= 16; i++) {
+    const a = (i / 16) * TAU;
+    const w = r * 0.24 * (1 + 0.1 * Math.sin(a * 4 + f.id));
+    if (i === 0) ctx.moveTo(Math.cos(a) * w, Math.sin(a) * w);
+    else ctx.lineTo(Math.cos(a) * w, Math.sin(a) * w);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  if (fine) {
+    // dew
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4 + f.id, d = r * (0.3 + 0.55 * ((i * 37) % 10) / 10);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d, dr = r * (0.035 + 0.02 * (i % 3));
+      ctx.fillStyle = 'rgba(225,246,255,0.8)';
+      ctx.strokeStyle = 'rgba(30,90,110,0.5)';
+      ctx.lineWidth = Math.max(0.8, r * 0.015);
+      ctx.beginPath();
+      ctx.arc(x, y, dr, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(x - dr * 0.3, y - dr * 0.3, dr * 0.3, 0, TAU);
+      ctx.fill();
+    }
+    // shine
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
     ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * r * 0.15, Math.sin(a) * r * 0.15);
-    ctx.quadraticCurveTo(Math.cos(a + 0.4) * r * 0.5, Math.sin(a + 0.4) * r * 0.5, Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85);
-    ctx.stroke();
+    ctx.ellipse(-r * 0.3, -r * 0.4, r * 0.55, r * 0.22, -0.6, 0, TAU);
+    ctx.fill();
   }
   ctx.restore();
+  if (fine && left > 0.45) visitors(ctx, f, r, timeMs);
+  ctx.restore();
+}
+
+/** A ladybird that sits still and a caterpillar that has all the time in the world. */
+function visitors(ctx: CanvasRenderingContext2D, f: Food, r: number, timeMs: number): void {
+  const a = (f.id * 0.9) % TAU, d = r * 0.58;
+  ctx.save();
+  ctx.translate(Math.cos(a) * d, Math.sin(a) * d);
+  ctx.fillStyle = '#d6322a';
+  ctx.strokeStyle = '#1b1b1f';
+  ctx.lineWidth = Math.max(0.8, r * 0.015);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.075, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#1b1b1f';
+  for (const [x, y] of [[-0.03, -0.025], [0.025, 0.02], [-0.02, 0.04]]) {
+    ctx.beginPath();
+    ctx.arc(r * x, r * y, r * 0.014, 0, TAU);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(r * 0.075, 0, r * 0.03, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+  // caterpillar inching around the middle
+  const t = timeMs * 0.0002 + f.id;
+  for (let i = 3; i >= 0; i--) {
+    const ang = t - i * 0.11;
+    const x = Math.cos(ang) * r * 0.42, y = Math.sin(ang) * r * 0.42 + Math.sin(timeMs * 0.01 + i) * r * 0.012;
+    ctx.fillStyle = i === 0 ? '#e9d34a' : '#b8e04a';
+    ctx.strokeStyle = '#4c6b14';
+    ctx.lineWidth = Math.max(0.8, r * 0.015);
+    ctx.beginPath();
+    ctx.arc(x, y, r * (i === 0 ? 0.052 : 0.045), 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    if (i === 0) {
+      ctx.fillStyle = '#1b1b1f';
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(ang + 1.57) * r * 0.02, y + Math.sin(ang + 1.57) * r * 0.02, r * 0.01, 0, TAU);
+      ctx.fill();
+    }
+  }
 }
 
 export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, food: Food[], zoom: number, timeMs = 0): void {
   const detail = zoom >= 0.9;
   for (const f of food) {
     if (f.giant === 'slab') {
-      slab(ctx, f, timeMs);
+      slab(ctx, f, timeMs, zoom >= 0.35);
       continue;
     }
     if (f.giant === 'cabbage') {
-      cabbage(ctx, f);
+      cabbage(ctx, f, timeMs, zoom >= 0.35);
       continue;
     }
     if (f.kind === 'meat') {

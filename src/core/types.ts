@@ -46,8 +46,8 @@ export const BRAIN_OUTPUTS = [
 export type DeathCause =
   | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose';
 
-/** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter. */
-export const FORMS = ['blob', 'brute', 'dart'] as const;
+/** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes. */
+export const FORMS = ['blob', 'brute', 'dart', 'titan'] as const;
 export type Form = (typeof FORMS)[number];
 
 export type Mood = 'idle' | 'eating' | 'attacking' | 'hurt' | 'love' | 'calling' | 'sharing';

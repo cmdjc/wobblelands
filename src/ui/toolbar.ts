@@ -8,7 +8,7 @@ const SWATCH: Record<TerrainKind, string> = {
 };
 
 const TOOLS: Tool[] = [
-  { type: 'inspect' }, { type: 'spawn' }, { type: 'brute' }, { type: 'darts' }, { type: 'slab' }, { type: 'cabbage' },
+  { type: 'inspect' }, { type: 'spawn' }, { type: 'brute' }, { type: 'darts' }, { type: 'titan' }, { type: 'slab' }, { type: 'cabbage' },
   { type: 'food', meat: false, toxic: false }, { type: 'food', meat: false, toxic: true },
   { type: 'food', meat: true, toxic: false }, { type: 'food', meat: true, toxic: true },
   { type: 'smite' }, { type: 'meteor' },

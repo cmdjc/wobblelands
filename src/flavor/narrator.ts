@@ -212,6 +212,14 @@ const FELLED = pool(`
   {target} feared nothing, which was the mistake. {actor} and company pointed out the oversight.
   Strength in numbers: {actor}'s pack has toppled {target}.`);
 
+const STOMPED = pool(`
+  {actor} has stomped {target} flat. The titan did not look down.
+  {target} met {actor}, who is the size of a hill and had not noticed. Corners are not a defence against that.
+  {actor} sat on {target}, apparently by accident. The box is no more.
+  A brute has been trodden on by {actor}. It will be talked about.
+  {actor} took a step. {target} was under it.
+  For once the large square was the small one. {actor} is gentle, except about that.`);
+
 const CRUSHED = pool(`
   {actor} has flattened {target}. The box did not even slow down.
   {target} was smaller than {actor}, and so became lunch.
@@ -219,7 +227,12 @@ const CRUSHED = pool(`
   {actor} ate {target}. Corners were involved.
   Somewhere a box has had a snack: {target}.`);
 
-const ARRIVAL: Record<'brute' | 'darts' | 'slab', string[]> = {
+const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan', string[]> = {
+  titan: pool(`
+    A titan has wandered in. It is enormous, it is polite, and it is looking for cabbage.
+    Something the size of a house is grazing at the edge of the map. It means no harm.
+    A great gentle blob has arrived, with far too many eyes.
+    The ground shakes slightly. A titan is out for a stroll.`),
   slab: pool(`
     A giant slab of ham has fallen from the sky. Nobody is going to ask why.
     There is suddenly an enormous ham. It has a flag in it. The locals are thrilled.
@@ -274,7 +287,7 @@ const RAIN = pool(`
   Water falls from the sky, and the buffet restocks.
   A shower passes over. No creature owns an umbrella.`);
 
-const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab' | 'cabbage' | 'unknown', string[]> = {
+const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab' | 'cabbage' | 'titan' | 'unknown', string[]> = {
   food: pool(`
     Food has appeared from nowhere. The creatures do not ask questions.
     A snack falls from the heavens. Somebody is feeling generous.
@@ -282,6 +295,11 @@ const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab'
     Fresh provisions materialise, undermining the entire concept of effort.
     A mysterious benefactor has set the table.
     Manna, or something like it, is delivered to the valley.`),
+  titan: pool(`
+    You have set down a titan. It is vast, peaceful, and already thinking about cabbage.
+    A giant blob lands softly. The ground does not.
+    A gentle giant arrives. Brutes everywhere have remembered an appointment elsewhere.
+    You make a titan, and no one is the same size as before.`),
   slab: pool(`
     You have placed a giant slab of ham in the valley. It has a small flag in it, for reasons of ceremony.
     A colossal ham descends. Nobody asked for it, and nobody is leaving.
@@ -427,7 +445,8 @@ function templates(event: SimEvent): [string[], number] {
       return [DEATHS[cause], DEATH_KEEP[cause] ?? 1];
     }
     case 'kill':
-      return event.detail === 'felled' ? [FELLED, 1] : event.detail === 'crushed' ? [CRUSHED, 0.5] : [KILL, 0.25];
+      return event.detail === 'felled' ? [FELLED, 1] : event.detail === 'stomped' ? [STOMPED, 1]
+        : event.detail === 'crushed' ? [CRUSHED, 0.5] : [KILL, 0.25];
     case 'share': return [SHARE, 0.25];
     case 'first-meal': return [FIRST_MEAL, 1];
     case 'first-kill': return [FIRST_KILL, 1];
@@ -443,7 +462,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'goose': return [GOOSE, 1];
     case 'soup': return [SOUP, 1];
     case 'rain': return [RAIN, 1];
-    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' ? event.detail : 'darts'], 1];
+    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' ? event.detail : 'darts'], 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
   }
 }
@@ -566,6 +585,10 @@ export function speciesBlurb(s: Species, world: World): string {
   if (s.form === 'brute') {
     return `The ${s.name} is a boxy brute that eats anything smaller than itself, and very little can hurt it. `
       + `Only three small darts biting together will do the job. ${fate}`;
+  }
+  if (s.form === 'titan') {
+    return `The ${s.name} is a titan: a vast, slow and peaceful grazer that favours giant cabbages. `
+      + `Nothing smaller can hurt it, and it will stomp any brute that comes near. ${fate}`;
   }
   if (s.form === 'dart') {
     return `The ${s.name} is a tiny triangle, alone a snack, in a group of three the one thing a brute fears. `

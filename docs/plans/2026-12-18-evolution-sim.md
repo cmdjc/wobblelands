@@ -185,3 +185,9 @@ event, rots in about two days) and giant cabbage (god tool, regrows), sharing on
 - `Food.giant` (`slab | cabbage`), `giant` command, `arrival` event kind, narrator lines and art for each.
 - Tuning: three darts beat a brute about 83% of the time; one or two never do. Brutes stop hunting when fed (75%).
 - Tests: `tests/forms.test.ts` (22). Whole suite: 285 pass.
+
+### Titan and bigger giant food (2026-12-21)
+- Form `titan`: size pinned to 5 (beyond the size gene's range, so the save check allows it), 30% upkeep, immune to
+  exposure and to anything smaller, never breeds, cap 2; stomps brutes, which flee from it. God tool plus random arrival.
+- Giant food doubled in radius (52) and energy (slab 1800, cabbage 1000); detailed art with bite marks, steam, flies,
+  dew and visitors. Tests: 296 pass.

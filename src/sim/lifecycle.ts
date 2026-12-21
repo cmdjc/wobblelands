@@ -8,7 +8,7 @@ import { mutateBrain, randomBrain } from './brain';
 import { emit } from './events';
 import { addFood } from './food';
 import { mutateGenome, randomGenome } from './genome';
-import { bruteGenome, dartGenome, pinGenome } from './forms';
+import { bruteGenome, dartGenome, pinGenome, titanGenome } from './forms';
 import { assignSpecies } from './species';
 import { terrainAt } from './terrain';
 
@@ -162,6 +162,11 @@ const founderGenome = (world: World): Genome =>
 /** A brute: big, square, and not to be argued with. */
 export function addBrute(world: World, x: number, y: number): Creature {
   return addCreature(world, { x, y, form: 'brute', genome: bruteGenome(founderGenome(world)), brain: ancestorBrain(world) });
+}
+
+/** A peaceful giant. */
+export function addTitan(world: World, x: number, y: number): Creature {
+  return addCreature(world, { x, y, form: 'titan', genome: titanGenome(founderGenome(world)), brain: ancestorBrain(world) });
 }
 
 /** Three darts, close together, which is the whole point of them. */
