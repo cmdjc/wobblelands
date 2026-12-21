@@ -1,0 +1,44 @@
+# Forts, builders and bigger titans Implementation Plan
+
+Status: draft, awaiting design approval (2026-12-21)
+
+> Execution: dev-workflow, in stages; each stage is reviewed and merged before the next starts.
+
+**Goal:** Builders that raise forts, titans that carry them, tiny cannons, bigger and more detailed titans.
+**Architecture:** Hard-wired instincts over the brain (as for brutes and darts), plus new plain-JSON world entities.
+**Spec:** docs/specs/2026-12-21-forts-and-titans-design.md
+
+## Progress
+- [ ] Stage 1: Titan size slider and detailed titan art
+- [ ] Stage 2: Builders, blocks and ground forts (shelter zone)
+- [ ] Stage 3: Loading onto a titan, crew effects and dependence
+- [ ] Stage 4: Cannons, killable titan, toppling, narrator and polish
+
+## Global constraints
+- `src/sim` pure and deterministic; plain JSON; old saves load. `npm test`, `npm run typecheck` and the build pass
+  before each merge. No new dependencies.
+
+## Stage 1: Titan size and art
+- `resize` command (titan only, genome size 3..25), inspector slider, save bound = TITAN_MAX.
+- Size scales speed down, upkeep scaled so big titans can live, toughness, stomp and shadow (sim parts).
+- Titan art: moss and plants on the back, wrinkles, scars, warts, animated legs and tail, expressive face.
+- Tests: resize clamps and ignores non-titans; big titan survives 3000 ticks; render does not throw; save round trip.
+
+## Stage 2: Builders, blocks, forts
+- `builder` form (genome, look, instincts); `carrying` field; block piles and `world.forts`; Builders and Blocks god
+  tools; start crew; arrival; cap; breeding.
+- Gather-carry-build loop; shelter zone; save validation; narrator lines.
+- Tests: builder fetches a block and adds it; a fort of 12 appears from a seeded world within N ticks; shelter blocks
+  bites; god tools; save round trip; old saves load.
+
+## Stage 3: Loading and symbiosis
+- Titan walks to a ready fort and stands; crew boards; fort follows the titan; aboard crew untouchable; crew gathers
+  blocks near forest/rock; crew feeds, heals and nudges; obligate rules for both species.
+- Tests: loading happens; aboard creatures take no damage; healing and food; crewless titan weakens; builders off
+  titan cannot breed; balance run of several seeds.
+
+## Stage 4: Cannons, toppling, polish
+- Cannon count from size and blocks; fire at brutes and hungry carnivores; killable by a mob; toppling smashes the
+  fort and scatters builders; narrator; README.
+- Tests: cannon damage; mob kills a titan, a smaller group does not; toppling leaves blocks and hurt builders;
+  full suite and balance runs; browser check.
