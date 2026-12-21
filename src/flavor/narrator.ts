@@ -141,6 +141,20 @@ const VINE_SPROUTED = pool(`
   Somewhere past the leaves, a baby cabbage has sprouted on the end of a vine. It is already planning its own.
   The cabbage has expanded by one cabbage, using a rope of its own leaf. This is how it gets everywhere.`);
 
+const MOTHER_BORN = pool(`
+  One cabbage at the heart of the patch has decided to be a mother cabbage. Her name is {actor}, and she is going to be enormous.
+  {actor} has become the mother cabbage. She is the size of a small hill and expects to be the size of a large one.
+  The patch has chosen its centre: {actor}. All the other cabbages are, in the end, her relatives.
+  A mother cabbage has begun to swell. She answers to {actor}. The vines are already taking notes.
+  {actor} has been recognised as the mother of the patch. Nobody voted. Cabbages do not.`);
+
+const MOTHER_DESTROYED = pool(`
+  {actor}, the mother cabbage, has been eaten down to the stalk and then past it. The patch is quiet.
+  It is over for {actor}. The mother cabbage fed a great many creatures, which is the other thing cabbages are for.
+  {actor} is gone. Her children carry on, in their small way, and some of the eaters look slightly guilty.
+  The mother cabbage {actor} has been finished off. There is a very large empty space where a cabbage used to be.
+  {actor} has fallen, and the ground where she stood has gone strangely flat. Moment of silence, then lunch.`);
+
 const PATCH_FORMED = pool(`
   The first cabbage patch has formed. The grass around the big cabbages has gone a darker, lusher green and is not taking questions.
   Around the largest cabbages the ground has turned thick and bluish. This is now a patch, and it intends to stay one.
@@ -621,6 +635,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'guard': return [GUARD_HATCHED, 1];
     case 'vine': return [VINE_SPROUTED, 1];
     case 'patch': return [PATCH_FORMED, 1];
+    case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
     case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
     case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }

@@ -7,7 +7,7 @@ import { CREWLESS_DECAY, RIDER_FEED, STRAY_DRAIN, crewFeed, crewHeal, crewSpeed 
 import { mutationBoost } from './disasters';
 import { crossoverBrain } from './brain';
 import { emit } from './events';
-import { CABBAGE_BITE, cabbageRadius, cabbageSize } from './food';
+import { CABBAGE_BITE, MOTHER_BITE_CAP, cabbageRadius, cabbageSize } from './food';
 import {
   BRUTE_ARMOUR, BRUTE_BITE, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
 } from './forms';
@@ -181,9 +181,11 @@ function eat(tick: Tick, c: Creature, nearFood: Food[]): void {
   }
   if (!food) return;
   const diet = c.genome.diet;
-  const bite = food.kind === 'meat' ? Math.min(food.energy, MEAT_BITE * c.genome.size)
-    : food.giant ? Math.min(food.energy, CABBAGE_BITE * c.genome.size * (food.giant === 'cabbage' ? cabbageSize(food.age) : 1)) : food.energy;
+  let bite = food.kind === 'meat' ? Math.min(food.energy, MEAT_BITE * c.genome.size)
+    : food.giant ? Math.min(food.energy, CABBAGE_BITE * c.genome.size * (food.giant === 'cabbage' ? cabbageSize(food.age, food.mother) : 1)) : food.energy;
+  // A mother is shared slowly: no eater takes more than MOTHER_BITE_CAP a tick.
   const efficiency = food.kind === 'meat' ? 0.15 + 1.25 * diet : 1 - 0.9 * diet * Math.sqrt(diet);
+  if (food.mother) bite = Math.min(bite, MOTHER_BITE_CAP);
   food.energy -= bite;
   c.energy = Math.min(max, c.energy + bite * efficiency);
   c.meals++;
@@ -191,7 +193,7 @@ function eat(tick: Tick, c: Creature, nearFood: Food[]): void {
   once(tick.world, 'first-meal', { kind: 'first-meal', actor: c.name, actorId: c.id, speciesId: c.speciesId });
   hurt(tick, c, POISON * food.toxicity * (1 - c.genome.toxinResist), 'poisoned');
   // A big cabbage's outer leaves prick whoever eats it, except friends.
-  if (food.giant === 'cabbage' && isThorned(c)) hurt(tick, c, thornDamage(cabbageSize(food.age)), 'pricked');
+  if (food.giant === 'cabbage' && isThorned(c)) hurt(tick, c, thornDamage(cabbageSize(food.age, food.mother), food.mother), 'pricked');
 }
 
 /** Creatures in touching distance, nearest first. */

@@ -94,7 +94,7 @@ export interface Creature {
 }
 
 /** What builders carry. */
-export const BLOCKS = ['wood', 'stone'] as const;
+export const BLOCKS = ['wood', 'stone', 'leaf'] as const;
 export type Block = (typeof BLOCKS)[number];
 
 /** Loose blocks lying on the ground. */
@@ -106,6 +106,8 @@ export interface BlockPile { id: number; x: number; y: number; kind: Block; coun
  */
 export interface Fort {
   id: number; x: number; y: number; wood: number; stone: number; carrierId: number | null;
+  /** Cabbage-leaf blocks; absent in older saves (none). */
+  leaf?: number;
   loaderId?: number | null; loadStart?: number | null;
   /** The tick each cannon last fired, by cannon number. */
   shots?: number[];
@@ -136,10 +138,14 @@ export interface Food {
   energy: number;
   toxicity: number;      // 0..1
   age: number;
-  /** Cabbages only: up to 3 vines. Absent when none. */
+  /** Cabbages only: up to 3 vines (6 for a mother). Absent when none. */
   vines?: Vine[];
   /** A baby cabbage: id of the cabbage whose vine it grew from. */
   parent?: number;
+  /** Cabbages only: the mother of a patch, far bigger than the rest. */
+  mother?: boolean;
+  /** Mother cabbages only: her name. */
+  name?: string;
 }
 
 export interface Call { x: number; y: number; from: number; age: number }
@@ -173,7 +179,7 @@ export interface Ancestor {
 export type EventKind =
   | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
   | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
-  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard' | 'vine' | 'patch';
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard' | 'vine' | 'patch' | 'mother';
 
 export interface SimEvent {
   id: number;

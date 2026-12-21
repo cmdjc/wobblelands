@@ -350,7 +350,19 @@ const CUBE = '#a9a5b0';
 function load(ctx: CanvasRenderingContext2D, kind: Block, x: number, y: number): void {
   ctx.strokeStyle = '#3a2a1c';
   ctx.lineWidth = 0.13;
-  if (kind === 'wood') {
+  if (kind === 'leaf') {
+    ctx.fillStyle = '#7cc05a';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 0.7, 0.45, -0.2, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#4f8f3a';
+    ctx.lineWidth = 0.08;
+    ctx.beginPath();
+    ctx.moveTo(x - 0.5, y + 0.1);
+    ctx.lineTo(x + 0.5, y - 0.12);
+    ctx.stroke();
+  } else if (kind === 'wood') {
     ctx.fillStyle = PLANK;
     ctx.beginPath();
     ctx.rect(x - 0.7, y - 0.28, 1.4, 0.56);

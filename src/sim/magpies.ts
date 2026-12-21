@@ -4,10 +4,10 @@
  * Like builders their rules are fixed instincts laid over the brain. Deterministic: no random numbers.
  */
 import { WORLD_H, WORLD_W } from '../core/config';
-import { BRAIN_OUTPUTS } from '../core/types';
+import { BLOCKS, BRAIN_OUTPUTS } from '../core/types';
 import type { Block, Creature, Food, Fort, World } from '../core/types';
 import { emit } from './events';
-import { MAX_PILES, fortBlocks } from './forts';
+import { MAX_PILES, addBlocks, blockCount, fortBlocks } from './forts';
 import { CARNIVORE_DIET, nearest, steer } from './forms';
 import { maxEnergy, once } from './lifecycle';
 import { visionRange } from './senses';
@@ -71,7 +71,11 @@ function dropBlock(world: World, c: Creature, nest: { x: number; y: number }): v
 }
 
 /** The block a fort has more of: wood on a tie. */
-const richer = (f: Fort): Block => (f.stone > f.wood ? 'stone' : 'wood');
+const richer = (f: Fort): Block => {
+  let best: Block = 'wood';
+  for (const k of BLOCKS) if (blockCount(f, k) > blockCount(f, best)) best = k;
+  return best;
+};
 
 /** Overrides this tick's outputs for a magpie. Magpies never attack. */
 export function magpieInstincts(world: World, c: Creature, nearFood: Food[], nearCreatures: Creature[]): void {
@@ -126,7 +130,7 @@ export function magpieInstincts(world: World, c: Creature, nearFood: Food[], nea
     if (--pile!.count <= 0) world.blocks.splice(world.blocks.indexOf(pile!), 1);
   } else {
     const f = fort!, kind = richer(f);
-    f[kind]--;
+    addBlocks(f, kind, -1);
     c.carrying = kind;
   }
   world.effects.push({ kind: 'dust', x: target.x, y: target.y, radius: 8, age: 0, duration: 10 });

@@ -75,6 +75,15 @@ On patch plants grow and regrow 1.6 times as fast (some show as baby cabbages), 
 temperature stress costs 40% less. The **Cabbage patch** paint tool lays it down by hand, but it still reverts when no
 cabbage is near.
 
+Each patch can crown one **mother cabbage** (three in the world at most). A fully grown cabbage with five or more patch
+cells within five cells of it, 800 units from any other mother, is picked once a day (the oldest, nearest the heart of the
+patch), or you can click a cabbage that is already full size with the **Fertiliser** a second time. She is given a name
+("Big Gerald", "Her Majesty Cabbagina"...) and the narrator announces her. Over the next twelve days she swells to 12 times a new
+cabbage's width (a radius of 624), holding up to 72,000 energy and regrowing very slowly. No eater can take more than 12 a
+tick from her, so she feeds a herd for days. She grows up to six vines of 300 to 700 units, more often, keeps eight guards,
+spreads the patch further (as three big cabbages) and wears a gold crown and a red pennant. Titans lean towards the nearest
+mother and builders start their forts beside her. When she is eaten away the narrator says so.
+
 The **Titan** is a giant, gentle blob with too many eyes, a mossy back and warts. It grazes (giant cabbages first),
 and stomps any brute that comes near, so brutes keep their distance. Ordinary bites do nothing to it: only a **mob**
 of about ten hungry carnivores, brutes and other desperate creatures biting at once will wear it down. Titans do not
@@ -88,6 +97,9 @@ The tiny, hard-hatted **builders** fetch wood from forests and stone from rocky 
 piles, and stack them into a **fort**. A fort grows block by block, and builders inside its shelter ring take
 much less damage and cannot be picked on. Five builders start in a new world (at most 30), and they eat plants and split
 when fed. The **Builders** tool drops a crew of three and the **Blocks** tool drops a pile of wood and stone.
+On cabbage patch they also cut **cabbage leaf**, a third block kind that makes green walls. A builder picks wood, stone or
+leaf, whichever kind the fort has fewest of among those in reach (the old rule that wants stone while the fort has less
+than half as much stone as wood still comes first). Magpies steal leaf like any block.
 
 Once a fort has twelve blocks a free titan walks over, stands still for about five seconds and lets the crew heave it
 aboard. From then on the fort is a **walking castle**: it rides on the titan's back and keeps growing as the crew

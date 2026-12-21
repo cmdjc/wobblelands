@@ -3,11 +3,15 @@
  * Like brutes and darts their rules are fixed instincts laid over the brain. Deterministic: no random numbers.
  */
 import { CELL, WORLD_H, WORLD_W } from '../core/config';
-import { BRAIN_OUTPUTS } from '../core/types';
+import { BLOCKS, BRAIN_OUTPUTS } from '../core/types';
 import type { Block, BlockPile, Creature, Food, Fort, TerrainKind, World } from '../core/types';
-import { FORT_GROUND_CAP, FORT_SPACING, MAX_FORTS, QUARRY_TICKS, READY_BLOCKS, fortBlocks } from './forts';
+import {
+  FORT_GROUND_CAP, FORT_SPACING, MAX_FORTS, QUARRY_TICKS, READY_BLOCKS, addBlocks, fortBlocks, scarcest,
+} from './forts';
 import { nearest, steer } from './forms';
+import { cabbageRadius } from './food';
 import { maxEnergy, once } from './lifecycle';
+import { MOTHER_FORT_NEAR, MOTHER_FORT_SEEK, nearestMother } from './mother';
 import { visionRange } from './senses';
 import { terrainAt } from './terrain';
 
@@ -30,17 +34,17 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.
 
 interface Source { kind: Block; x: number; y: number }
 
-/** The nearest forest (wood) and rock (stone) cells around c, by cell centre. */
+/** The nearest forest (wood), rock (stone) and cabbage-patch (leaf) cells around c, by cell centre. */
 function scanSources(world: World, c: Creature, reach = SCAN_CELLS): Record<Block, Source | null> {
   const t = world.terrain;
   const c0 = Math.floor(c.x / CELL), r0 = Math.floor(c.y / CELL);
-  const found: Record<Block, Source | null> = { wood: null, stone: null };
-  const best: Record<Block, number> = { wood: Infinity, stone: Infinity };
+  const found: Record<Block, Source | null> = { wood: null, stone: null, leaf: null };
+  const best: Record<Block, number> = { wood: Infinity, stone: Infinity, leaf: Infinity };
   for (let r = Math.max(0, r0 - reach); r <= Math.min(t.rows - 1, r0 + reach); r++) {
     for (let col = Math.max(0, c0 - reach); col <= Math.min(t.cols - 1, c0 + reach); col++) {
       const x = (col + 0.5) * CELL, y = (r + 0.5) * CELL;
       const kind: TerrainKind = terrainAt(t, x, y);
-      const block: Block | null = kind === 'forest' ? 'wood' : kind === 'rock' ? 'stone' : null;
+      const block: Block | null = kind === 'forest' ? 'wood' : kind === 'rock' ? 'stone' : kind === 'patch' ? 'leaf' : null;
       if (!block) continue;
       const d = (x - c.x) ** 2 + (y - c.y) ** 2;
       if (d < best[block]) { best[block] = d; found[block] = { kind: block, x, y }; }
@@ -52,20 +56,44 @@ function scanSources(world: World, c: Creature, reach = SCAN_CELLS): Record<Bloc
 /** Whether c is close enough to a source to work it. */
 function atSource(world: World, c: Creature, s: Source): boolean {
   if (s.kind === 'wood') return terrainAt(world.terrain, c.x, c.y) === 'forest';
+  if (s.kind === 'leaf') return terrainAt(world.terrain, c.x, c.y) === 'patch';
   return Math.max(Math.abs(c.x - s.x), Math.abs(c.y - s.y)) <= CELL / 2 + QUARRY_EDGE;
 }
 
-/** A dry spot near c, away from every other fort; null if there is none. */
+/** Whether a fort could stand here: inside the world, not on rock or water, clear of every other fort. */
+function siteOk(world: World, x: number, y: number): boolean {
+  if (x < 30 || y < 30 || x > WORLD_W - 30 || y > WORLD_H - 30) return false;
+  const ground = terrainAt(world.terrain, x, y);
+  if (ground === 'rock' || ground === 'water') return false;
+  return !world.forts.some((f) => dist(f, { x, y }) < FORT_SPACING);
+}
+
+/** A spot just outside a mother cabbage's rim (within MOTHER_FORT_NEAR), on the side facing c. */
+function motherSite(world: World, c: Creature): { x: number; y: number } | null {
+  const mother = nearestMother(world, c.x, c.y, MOTHER_FORT_SEEK);
+  if (!mother) return null;
+  const toward = Math.atan2(c.y - mother.y, c.x - mother.x);
+  const rim = cabbageRadius(mother);
+  for (const gap of [0.2, 0.4, 0.6, 0.8, 0.97].map((s) => s * MOTHER_FORT_NEAR)) {
+    for (let k = 0; k < 12; k++) {
+      // Alternate either side of the direction facing the builder: 0, +30, -30, +60, ...
+      const a = toward + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (Math.PI / 6);
+      const x = mother.x + Math.cos(a) * (rim + gap), y = mother.y + Math.sin(a) * (rim + gap);
+      if (siteOk(world, x, y)) return { x, y };
+    }
+  }
+  return null;
+}
+
+/** A dry spot near c, away from every other fort; null if there is none. A mother cabbage in range draws forts to her. */
 function fortSite(world: World, c: Creature): { x: number; y: number } | null {
+  const near = motherSite(world, c);
+  if (near) return near;
   for (const radius of [0, 40, 80, 120, 160, 200, 240]) {
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * Math.PI * 2;
       const x = c.x + Math.cos(a) * radius, y = c.y + Math.sin(a) * radius;
-      if (x < 30 || y < 30 || x > WORLD_W - 30 || y > WORLD_H - 30) continue;
-      const ground = terrainAt(world.terrain, x, y);
-      if (ground === 'rock' || ground === 'water') continue;
-      if (world.forts.some((f) => dist(f, { x, y }) < FORT_SPACING)) continue;
-      return { x, y };
+      if (siteOk(world, x, y)) return { x, y };
     }
   }
   return null;
@@ -73,7 +101,7 @@ function fortSite(world: World, c: Creature): { x: number; y: number } | null {
 
 function addBlock(world: World, c: Creature, f: Fort): void {
   const kind = c.carrying!;
-  f[kind]++;
+  addBlocks(f, kind);
   c.carrying = null;
   c.work = -PLACE_TICKS;
   world.effects.push({ kind: 'dust', x: f.x, y: f.y, radius: 14, age: 0, duration: 14 });
@@ -126,7 +154,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
     if (!target) {
       const site = world.forts.length < MAX_FORTS ? fortSite(world, c) : null;
       if (!site) return; // nowhere to put it: wander
-      target = { id: world.nextId++, x: site.x, y: site.y, wood: 0, stone: 0, carrierId: null };
+      target = { id: world.nextId++, x: site.x, y: site.y, wood: 0, stone: 0, leaf: 0, carrierId: null };
       world.forts.push(target);
     }
     if (dist(c, target) <= FORT_REACH) {
@@ -152,8 +180,18 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
   }
   let sources = scanSources(world, c);
   // Nothing in sight: head for the nearest forest or rock anywhere, rather than wander off and perish.
-  if (!sources.wood && !sources.stone) sources = scanSources(world, c, Math.max(world.terrain.cols, world.terrain.rows));
-  const source = (wantStone ? sources.stone ?? sources.wood : sources.wood ?? sources.stone);
+  if (!sources.wood && !sources.stone && !sources.leaf) {
+    sources = scanSources(world, c, Math.max(world.terrain.cols, world.terrain.rows));
+  }
+  // Which kind: the old rule (stone while the fort has under half as much stone as wood) comes first; when stone is not
+  // called for and leaf is within reach, take the kind among those nearby that the fort has the fewest of (ties wood,
+  // stone, leaf); otherwise wood before stone. Leaf is only ever taken where the patch is within the builder's scan.
+  const near = BLOCKS.filter((k) => sources[k]);
+  let kind: Block | null;
+  if (wantStone && sources.stone) kind = 'stone';
+  else if (home && sources.leaf && near.length > 1) kind = scarcest(home, near);
+  else kind = sources.wood ? 'wood' : sources.stone ? 'stone' : sources.leaf ? 'leaf' : null;
+  const source = kind ? sources[kind] : null;
   if (!source) { c.work = 0; return; } // nothing to do: wander
   if (atSource(world, c, source)) {
     c.outputs[OUT.thrust] = -1;
