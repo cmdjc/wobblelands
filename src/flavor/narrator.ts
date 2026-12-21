@@ -83,6 +83,13 @@ const DEATHS: Record<DeathCause | 'unknown', string[]> = {
     The goose claims {actor} and shows no interest in remorse.
     {actor} has fallen to a bird that does not even live here.
     Honk. That was the last thing {actor} heard.`),
+  mobbed: pool(`
+    {actor} has been brought down by a crowd. It took all of them and most of the afternoon.
+    After {age}, {actor} is defeated by sheer numbers and a very rude queue.
+    A mob has felled {actor}. No single biter will admit to being the one.
+    {actor} falls. Nobody hurt it much; there were simply a great many of them.
+    The titan {actor} has been nibbled to death, in the way an iceberg is nibbled by a lot of ducks.
+    {actor} is down. The mob is as surprised as anyone, and slightly embarrassed.`),
   unknown: pool(`
     {actor} has died after {age}. The cause is unrecorded and probably embarrassing.
     {actor} is gone. Nobody saw anything.
@@ -106,6 +113,14 @@ const KILL = pool(`
   {target} has been downgraded from neighbour to snack by {actor}.
   {actor} strikes. Somewhere in there was a decision, made by a very small brain.
   {actor} has ended {target}, and will tell no one, lacking the vocabulary.`);
+
+const CANNONED = pool(`
+  A cannon on {actor} has fired and {target} is no longer a problem.
+  {target} was in range of {actor}'s crew. This was, briefly, a mistake.
+  Boom. {target} has been removed by the builders aboard {actor}, who are rather pleased.
+  The crew of {actor} fire a cannon at {target}. It goes in the loud, final way.
+  {target} wandered up to a walking fort. The walking fort had cannons.
+  Someone aboard has hit {target} with a cannonball, on a first attempt, to general disbelief.`);
 
 const SHARE = pool(`
   {actor} shares food with {target}. We are as startled as you.
@@ -256,6 +271,14 @@ const BUILD_ORPHANED = pool(`
   The titan has fallen, and the builders are standing around their fort like people whose bus has not come.
   With {actor} gone, the crew are back on foot. The fort is now, technically, a garden shed.
   {actor} is no more. The builders climb down, dust off their hats and start asking about the next titan.`);
+
+const BUILD_TOPPLED = pool(`
+  {actor} has gone down, and the fort has come apart like a box of very expensive bricks.
+  The fort is in pieces. The builders are in pieces too, but fewer and in a better mood.
+  {actor} falls and the castle falls with it. The builders land in a heap and demand a recount.
+  Timber. {actor} has toppled, and the fort is scattered across the grass.
+  What was a fort is now a pile of loose blocks and some very firm opinions about titans.
+  {actor} is down. The crew stand up slowly, brush themselves off and start looking for blocks.`);
 
 const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan' | 'builders', string[]> = {
   builders: pool(`
@@ -502,7 +525,7 @@ function templates(event: SimEvent): [string[], number] {
     }
     case 'kill':
       return event.detail === 'felled' ? [FELLED, 1] : event.detail === 'stomped' ? [STOMPED, 1]
-        : event.detail === 'crushed' ? [CRUSHED, 0.5] : [KILL, 0.25];
+        : event.detail === 'crushed' ? [CRUSHED, 0.5] : event.detail === 'cannon' ? [CANNONED, 1] : [KILL, 0.25];
     case 'share': return [SHARE, 0.25];
     case 'first-meal': return [FIRST_MEAL, 1];
     case 'first-kill': return [FIRST_KILL, 1];
@@ -520,7 +543,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'rain': return [RAIN, 1];
     case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' ? event.detail : 'darts'], 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
-    case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : BUILD_FIRST, 1];
+    case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
 
@@ -565,6 +588,10 @@ const EPITAPHS: Record<DeathCause | 'unknown', string[]> = {
     A goose was responsible and has declined to comment.
     They were pecked to death by a visiting goose.
     The goose got them.`),
+  mobbed: pool(`
+    They were mobbed, by a crowd that could not have done it alone.
+    A mob did it, one small bite at a time.
+    They fell to teamwork, which they never had the pleasure of trying.`),
   unknown: pool(`
     The cause of death was not recorded.
     How it happened is anybody's guess.

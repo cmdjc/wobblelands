@@ -3,6 +3,7 @@ import { COLS, HIDDEN, ROWS, WORLD_H, WORLD_W } from '../core/config';
 import { BLOCKS, BRAIN_INPUTS, BRAIN_OUTPUTS, FORMS, GIANTS, TERRAIN } from '../core/types';
 import type { DeathCause, EventKind, LoggedCommand, Mood, Settings, World } from '../core/types';
 import { randomBrain } from './brain';
+import { CANNON_COOLDOWN } from './cannons';
 import { applyCommand, cleanCommand, SETTING_RANGES } from './commands';
 import { TITAN_MAX_SIZE } from './forms';
 import { GENE_RANGES } from './genome';
@@ -57,7 +58,7 @@ const shape = <T>(fields: { [K in keyof Required<T>]: Check }): Check => (v, p) 
 };
 
 const CAUSES = Object.keys({
-  starved: 0, 'old age': 0, eaten: 0, poisoned: 0, exposure: 0, smitten: 0, meteor: 0, goose: 0,
+  starved: 0, 'old age': 0, eaten: 0, poisoned: 0, exposure: 0, smitten: 0, meteor: 0, goose: 0, mobbed: 0,
 } satisfies Record<DeathCause, 0>);
 const MOODS = Object.keys({
   idle: 0, eating: 0, attacking: 0, hurt: 0, love: 0, calling: 0, sharing: 0,
@@ -113,12 +114,13 @@ function worldCheck(brainLength: number): Check {
     forts: optional(list(shape<World['forts'][number]>({
       id, x, y, wood: int(0), stone: int(0), carrierId: nullable(id),
       loaderId: optional(nullable(id)), loadStart: optional(nullable(tick)),
+      shots: optional(list(num(-CANNON_COOLDOWN))),
     }))),
     scent: list(share, COLS * ROWS),
     calls: list(shape<World['calls'][number]>({ x, y, from: id, age: tick })),
     effects: list(shape<World['effects'][number]>({
-      kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain', 'dust']), x, y,
-      radius: num(0, 1000), age: tick, duration: tick,
+      kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain', 'dust', 'cannonball']), x, y,
+      tx: optional(x), ty: optional(y), radius: num(0, 1000), age: tick, duration: tick,
     })),
     species: list(shape<World['species'][number]>({
       id, name: str, latin: str, parentId: nullable(id), form: optional(oneOf(FORMS)), bornTick: tick, extinctTick: nullable(tick),

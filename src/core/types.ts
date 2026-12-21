@@ -44,7 +44,7 @@ export const BRAIN_OUTPUTS = [
 ] as const;
 
 export type DeathCause =
-  | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose';
+  | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose' | 'mobbed';
 
 /** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes; builders are tiny hard-hatted creatures that raise forts. */
 export const FORMS = ['blob', 'brute', 'dart', 'titan', 'builder'] as const;
@@ -101,6 +101,8 @@ export interface BlockPile { id: number; x: number; y: number; kind: Block; coun
 export interface Fort {
   id: number; x: number; y: number; wood: number; stone: number; carrierId: number | null;
   loaderId?: number | null; loadStart?: number | null;
+  /** The tick each cannon last fired, by cannon number. */
+  shots?: number[];
 }
 
 /** Giant food: a ham slab (meat) or a cabbage (a plant that regrows). */
@@ -168,9 +170,12 @@ export interface SimEvent {
 }
 
 export interface Effect {
-  kind: 'meteor' | 'lightning' | 'goose' | 'soup' | 'rain' | 'dust';
+  kind: 'meteor' | 'lightning' | 'goose' | 'soup' | 'rain' | 'dust' | 'cannonball';
   x: number;
   y: number;
+  /** Where a cannonball lands. */
+  tx?: number;
+  ty?: number;
   radius: number;
   age: number;
   duration: number;
