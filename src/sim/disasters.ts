@@ -4,7 +4,8 @@ import { chance, clamp, rand, randNormal, randRange } from '../core/rng';
 import type { Creature, Effect, World } from '../core/types';
 import { emit } from './events';
 import { addFood, cabbagesOf, insideCabbage, addGiant, GROWTH_WEIGHT, MAX_PLANTS, PLANT_ENERGY } from './food';
-import { addBrute, addBuilderCrew, addMagpies, addDartPack, addTitan, killCreature, radiusOf } from './lifecycle';
+import { addBrute, addBuilderCrew, addHunters, addMagpies, addDartPack, addTitan, killCreature, radiusOf } from './lifecycle';
+import { HUNTER_DISTANCE, HUNTER_MIN, HUNTER_ODDS, HUNTER_TTL, formPack, hunterCount, hunting, huntedTitan } from './packs';
 import { terrainAt } from './terrain';
 
 /** Minimum ticks between narrator events for the same dragged god tool. */
@@ -94,9 +95,30 @@ const ARRIVAL_INTERVAL = 300;
 const ARRIVAL_CHANCE = 0.1;
 const MIN_PACK = 3;
 
+/** Rarely, word of a very large and edible titan reaches the carnivores and a party of hunters arrives to take it down. */
+function maybeHunters(world: World): boolean {
+  const titan = huntedTitan(world);
+  if (!titan || hunting(world) || !chance(world, HUNTER_ODDS)) return false;
+  const n = hunterCount(titan.genome.size);
+  if (world.creatures.length + HUNTER_MIN > world.settings.maxCreatures) return false;
+  for (let k = 0; k < 8; k++) {
+    const a = rand(world) * Math.PI * 2;
+    const x = clamp(titan.x + Math.cos(a) * HUNTER_DISTANCE, 40, WORLD_W - 40), y = clamp(titan.y + Math.sin(a) * HUNTER_DISTANCE, 40, WORLD_H - 40);
+    const ground = terrainAt(world.terrain, x, y);
+    if (ground === 'rock' || ground === 'water') continue;
+    const party = addHunters(world, x, y, n);
+    if (party.length === 0) return false;
+    formPack(world, party, titan, HUNTER_TTL, false);
+    emit(world, { kind: 'arrival', detail: 'hunters', target: titan.name, targetId: titan.id, value: party.length });
+    return true;
+  }
+  return false;
+}
+
 /** If the brute or the darts have died out, they eventually turn up again. */
 export function maybeArrival(world: World): void {
   if (world.tick < QUIET_TICKS || world.tick % ARRIVAL_INTERVAL !== 0) return;
+  if (maybeHunters(world)) return;
   let brutes = 0, darts = 0, titans = 0, builders = 0, magpies = 0;
   for (const c of world.creatures) {
     if (c.form === 'brute') brutes++;

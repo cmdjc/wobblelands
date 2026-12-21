@@ -18,6 +18,7 @@ import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
 import { crewCounts, updateCrew } from './crew';
 import { updateTitanLife } from './titanlife';
+import { packDrive, updatePacks } from './packs';
 import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
 import { cabbageExtra, seedPlants, updateFood } from './food';
@@ -117,6 +118,7 @@ export function stepWorld(world: World): void {
     c.mood = 'idle';
   }
   tick.mob = mobCounts(world, tick.creatures);
+  const titans = updatePacks(world);
 
   for (const c of world.creatures) {
     if (c.health <= 0) continue; // killed earlier this tick
@@ -138,6 +140,7 @@ export function stepWorld(world: World): void {
     else if (c.form === 'guard') guardInstincts(c, c.home === undefined ? undefined : cabbages.get(c.home), tick.creatures);
     else applyInstincts(c, nearCreatures, nearFood, world, tick.crew.get(c.id) ?? 0);
     if (c.form === 'blob') weakBlobsBackAway(c, nearFood);
+    if (c.packTarget !== undefined && c.rideOn == null) { const prey = titans.get(c.packTarget); if (prey) packDrive(c, prey, tick.mob.get(prey.id)?.touching ?? 0); }
     act(tick, c, nearFood, nearCreatures);
   }
 

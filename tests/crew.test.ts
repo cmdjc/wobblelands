@@ -132,10 +132,10 @@ describe('loading a fort', () => {
     expect(small.loadStart ?? null).toBeNull();
   });
 
-  it('a hungry titan (under 35% energy) leaves the fort alone', () => {
+  it('a hungry titan below a fifth of its energy leaves the fort alone', () => {
     const w = lab();
     const t = titan(w, 500, 500);
-    t.energy = maxEnergy(t.genome) * 0.2;
+    t.energy = maxEnergy(t.genome) * 0.1;
     t.hungry = true; // already hungry, so nothing makes it think again; it rests
     const f = fort(w, 900, 500);
     run(w, 500);

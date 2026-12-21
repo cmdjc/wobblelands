@@ -6,7 +6,7 @@
 import { BRAIN_OUTPUTS } from '../core/types';
 import type { Creature, Food, Form, Genome, World } from '../core/types';
 import { clamp, rand } from '../core/rng';
-import { atFort, loadTarget, LOAD_REACH, TITAN_HUNGRY } from './crew';
+import { atFort, loadTarget, LOAD_REACH, TITAN_HUNGRY, TITAN_LOAD_FLOOR } from './crew';
 import { inShelter } from './forts';
 import { cabbageExtra, cabbageRadius } from './food';
 import { MOTHER_LEAN_RANGE } from './mother';
@@ -69,6 +69,11 @@ export const TITAN_GROWTH = 0.5;
 export const growthFactor = (age: number, lifespan: number) => 1 + TITAN_GROWTH * clamp(lifespan > 0 ? age / lifespan : 1, 0, 1);
 /** A titan's size at an age, from the size it was born (or resized) with. */
 export const titanSizeAt = (baseSize: number, age: number, lifespan: number) => titanSize(baseSize * growthFactor(age, lifespan));
+
+/** Share of the usual movement energy a titan pays: a size-25 titan would otherwise pay five times a size-5, and cruising must stay affordable. */
+export const TITAN_MOVE_COST = 0.15;
+/** Multiplier on the movement term of a form's energy cost. */
+export const moveCostFactor = (form: Form) => (form === 'titan' ? TITAN_MOVE_COST : 1);
 
 /** Bigger titans plod: speed is scaled by this, 1 at the default size. */
 export const titanSpeedScale = (size: number) => Math.sqrt(TITAN_SIZE / titanSize(size));
@@ -165,6 +170,14 @@ export function guardGenome(base: Genome): Genome {
   return pinGenome('guard', {
     ...base, size: 0.5, speed: 1.4, sense: 1.2, fov: 0.6, diet: 0.5, toxinResist: 0.5, thermal: 0,
     lifespan: 1.5, brood: 0.5, sexuality: 0, hue: 110, pattern: 0.3,
+  });
+}
+
+/** A titan hunter: a big, fast, tough carnivore that lives only about half a normal life and never breeds. */
+export function hunterGenome(base: Genome): Genome {
+  return pinGenome('blob', {
+    ...base, size: 1.4, speed: 1.3, sense: 2, diet: 1, toxinResist: 0.8, thermal: 0,
+    lifespan: 0.5, brood: 0.5, sexuality: 0, hue: 4, pattern: 0.7,
   });
 }
 
@@ -277,7 +290,7 @@ function titanDrive(c: Creature, nearFood: Food[], world: World | undefined, cre
   const hungry = hungryNow(c, TITAN_HUNGRY);
   if (hungry !== was) c.goalUntil = 0; // hunger crossing: think again at once
   // Walk to a ready fort and stand at it while the crew heave it aboard. Hunger comes first.
-  const fort = world && !hungry ? loadTarget(world, c) : null;
+  const fort = world && (!hungry || c.energy >= TITAN_LOAD_FLOOR * maxEnergy(c.genome)) ? loadTarget(world, c) : null;
   if (fort) {
     c.goalKind = undefined;
     if (atFort(fort, c)) c.outputs[OUT.thrust] = -1;
