@@ -1,3 +1,4 @@
+import { TITAN_MAX_SIZE, TITAN_MIN_SIZE } from '../sim/forms';
 import { GENE_RANGES } from '../sim/genome';
 import { obituary } from '../flavor/narrator';
 import type { Creature, GeneName, Mood, World } from '../core/types';
@@ -90,6 +91,17 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
     const family = familyLinks();
     const genes = (Object.keys(GENE_RANGES) as GeneName[]).map((gene) => {
       const [min, max] = GENE_RANGES[gene];
+      if (gene === 'size' && creature.form === 'titan') {
+        // A titan is far bigger than the size gene allows, so it gets its own, bigger slider.
+        return {
+          gene,
+          ...slider({
+            label: 'Titan size', min: TITAN_MIN_SIZE, max: TITAN_MAX_SIZE, step: 0.5,
+            format: (v) => v.toFixed(1),
+            onCommit: (size) => c.send({ type: 'resize', creatureId: id, size }),
+          }),
+        };
+      }
       return {
         gene,
         ...slider({
