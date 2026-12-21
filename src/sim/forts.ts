@@ -17,6 +17,16 @@ export const SHELTER_BASE = 40;
 /** Share of damage a builder still takes inside a shelter. */
 export const SHELTER_DAMAGE = 0.2;
 
+/** The widest a fort is drawn, in its own units, at full growth. */
+export const FORT_WIDTH = 72;
+/** Body radius of a creature per point of size, as drawn (render/pick bodyRadius). */
+export const BODY_PER_SIZE = 9;
+/** Half the side of a fort's square footprint, in its own units, for this many blocks and this capacity. */
+export const fortHalf = (blocks: number, cap: number) =>
+  8 + (FORT_WIDTH / 2 - 8) * Math.sqrt(Math.min(Math.max(blocks, 0), cap) / cap);
+/** How big a fort is drawn on the back of a titan whose body radius is tr. */
+export const carriedScale = (tr: number) => Math.min(Math.max((tr * 2 * 0.6) / FORT_WIDTH, 0.25), 4);
+
 export const fortBlocks = (f: Fort) => f.wood + f.stone;
 
 /** Builders within this of a fort are sheltered. */

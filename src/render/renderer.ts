@@ -1,6 +1,6 @@
 import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
-import { shelterRadius } from '../sim/forts';
+import { carriedScale, shelterRadius } from '../sim/forts';
 import { maxEnergy } from '../sim/lifecycle';
 import type { Creature, World } from '../core/types';
 import {
@@ -9,7 +9,7 @@ import {
 import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
 import { drawEffect } from './effects';
 import { drawFood } from './food';
-import { FORT_WIDTH, drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter } from './fort';
+import { drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter } from './fort';
 import { cannonCount } from '../sim/cannons';
 import { LOAD_TICKS, fortCapacity } from '../sim/crew';
 import { bodyRadius, pickCreature, visionRange } from './pick';
@@ -181,7 +181,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
         drawFort(ctx, f, view.timeMs);
         if (loading) {
-          drawLoadBar(ctx, f.x, f.y - 62, (world.tick - f.loadStart!) / LOAD_TICKS);
+          drawLoadBar(ctx, f.x, f.y - 54, (world.tick - f.loadStart!) / LOAD_TICKS);
           ctx.restore();
         }
       }
@@ -227,7 +227,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (!t) continue;
         const tr = bodyRadius(t.genome);
         if (!seen(t.x, t.y, 100 + tr * 2)) continue;
-        const scale = clamp((tr * 2 * 0.6) / FORT_WIDTH, 0.25, 4);
+        const scale = carriedScale(tr);
         drawFort(ctx, f, view.timeMs, { scale, cap: fortCapacity(t.genome.size), at: { x: t.x, y: t.y + tr * 0.12 } });
         drawCannons(ctx, f, t.x, t.y, tr, cannonCount(f, t.genome.size), world.tick);
       }

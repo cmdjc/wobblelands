@@ -1,14 +1,16 @@
 /** Block piles and forts, drawn in the same chunky cartoon style as the giant food. */
 import { clamp } from '../core/rng';
 import type { BlockPile, Fort } from '../core/types';
-import { CANNON_COOLDOWN, cannonSpot } from '../sim/cannons';
-import { FORT_GROUND_CAP, READY_BLOCKS, fortBlocks, shelterRadius } from '../sim/forts';
+import { CANNON_COOLDOWN, MUZZLE_REACH, cannonLayout } from '../sim/cannons';
+import { fortCapacity } from '../sim/crew';
+import {
+  BODY_PER_SIZE, FORT_GROUND_CAP, FORT_WIDTH, READY_BLOCKS, carriedScale, fortBlocks, fortHalf, shelterRadius,
+} from '../sim/forts';
 import { TAU } from './creature';
 
 const INK = '#3a2a1c';
 const STONE = ['#a9a5b0', '#c3c0c9', '#8b8794'];
 const WOOD = ['#c98f52', '#e0ab6d', '#a8733b'];
-const ROOF = '#b9442f';
 
 function box(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string): void {
   ctx.fillStyle = fill;
@@ -70,117 +72,196 @@ export function drawBlockPile(ctx: CanvasRenderingContext2D, pile: BlockPile): v
   ctx.restore();
 }
 
-/** Survey stakes and a rope square, for a fort that has no blocks yet. */
+/** Fills the current path, then outlines it. */
+function paint(ctx: CanvasRenderingContext2D, fill: string): void {
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.stroke();
+}
+
+function rectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+}
+
+/** Survey stakes round a dashed square, for a fort that has no blocks yet, seen from above. */
 function foundation(ctx: CanvasRenderingContext2D): void {
+  const h = fortHalf(0, 1) + 2;
   ctx.strokeStyle = '#d8c58a';
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.4;
   ctx.setLineDash([3, 3]);
-  ctx.strokeRect(-12, -6, 24, 10);
+  ctx.strokeRect(-h, -h, h * 2, h * 2);
   ctx.setLineDash([]);
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1;
-  ctx.fillStyle = '#e9d9a6';
-  for (const [x, y] of [[-12, -6], [12, -6], [-12, 4], [12, 4]]) {
+  for (const [x, y] of [[-h, -h], [h, -h], [-h, h], [h, h]]) {
     ctx.beginPath();
-    ctx.rect(x - 1, y - 6, 2, 7);
-    ctx.fill();
-    ctx.stroke();
+    ctx.arc(x, y, 2.2, 0, TAU);
+    paint(ctx, '#e9d9a6');
   }
 }
 
-/** Loose blocks, for forts too young to have walls. */
-function heap(ctx: CanvasRenderingContext2D, f: Fort): void {
-  const s = 7;
-  let i = 0;
+/** A few planks and cubes laid on the ground in a small square, seen from above. */
+function laidBlocks(ctx: CanvasRenderingContext2D, f: Fort, h: number): void {
+  const n = fortBlocks(f);
   const stoneFirst = f.stone >= f.wood;
-  const kinds: boolean[] = [];
-  for (let k = 0; k < f.wood + f.stone; k++) kinds.push(stoneFirst ? k >= f.stone : k < f.wood);
-  // bottom row of three, then two, then one
-  for (const [row, count] of [[0, 3], [1, 2], [2, 1]] as const) {
-    for (let c = 0; c < count && i < kinds.length; c++, i++) {
-      block(ctx, kinds[i], -count * s * 0.55 + c * s * 1.1, -row * s * 1.05, s, i);
+  const cell = h; // 2x2 cells of side h
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = INK;
+  for (let k = 0; k < Math.min(n, 4); k++) {
+    const stone = stoneFirst ? k < f.stone : k >= f.wood;
+    const x = (k % 2 ? 0 : -cell) + 1, y = (k < 2 ? -cell : 0) + 1;
+    rectPath(ctx, x, y, cell - 2, cell - 2);
+    paint(ctx, stone ? STONE[k % 2] : WOOD[k % 3]);
+    ctx.strokeStyle = stone ? STONE[2] : WOOD[2];
+    ctx.beginPath();
+    if (stone) {
+      ctx.moveTo(x + 2, y + 2); ctx.lineTo(x + cell * 0.45, y + 2);
+    } else {
+      ctx.moveTo(x + 2, y + (cell - 2) * 0.35); ctx.lineTo(x + cell - 4, y + (cell - 2) * 0.35);
+      ctx.moveTo(x + 2, y + (cell - 2) * 0.7); ctx.lineTo(x + cell - 4, y + (cell - 2) * 0.7);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+  }
+}
+
+/** The wall ring as separate stone blocks, n to a side, between half-sides h and h - t. */
+function wallRing(ctx: CanvasRenderingContext2D, h: number, n: number, gate: number): void {
+  const t = (2 * h) / n;
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = INK;
+  let k = 0;
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      const edge = row === 0 || row === n - 1 || col === 0 || col === n - 1;
+      if (!edge) continue;
+      const x = -h + col * t, y = -h + row * t;
+      if (gate > 0 && row === n - 1 && Math.abs(x + t / 2) < gate) continue;
+      rectPath(ctx, x, y, t, t);
+      paint(ctx, STONE[(row + col + k++) % 2]);
+      ctx.fillStyle = STONE[1];
+      ctx.fillRect(x + t * 0.12, y + t * 0.12, t * 0.5, t * 0.16);
     }
   }
 }
 
-function flag(ctx: CanvasRenderingContext2D, x: number, y: number, timeMs: number): void {
+/** A round corner tower seen from above: a ring of stone with notched crenellations and a floor in the middle. */
+function tower(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, crenellated: boolean): void {
+  ctx.lineWidth = 1.4;
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x, y - 24);
-  ctx.stroke();
-  const wave = Math.sin(timeMs / 220) * 2.2;
-  ctx.fillStyle = '#ffd21f';
+  ctx.arc(x, y, r, 0, TAU);
+  paint(ctx, STONE[0]);
+  if (crenellated) {
+    const m = r * 0.34;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU;
+      ctx.save();
+      ctx.translate(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8);
+      ctx.rotate(a);
+      ctx.lineWidth = 1;
+      rectPath(ctx, -m / 2, -m * 0.55, m, m * 1.1);
+      paint(ctx, STONE[1]);
+      ctx.restore();
+    }
+  }
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(x, y - 24);
-  ctx.quadraticCurveTo(x + 8, y - 26 + wave, x + 16, y - 22 + wave * 0.6);
-  ctx.quadraticCurveTo(x + 8, y - 20 - wave, x, y - 14);
-  ctx.closePath();
-  ctx.fill();
+  ctx.arc(x, y, r * 0.58, 0, TAU);
+  paint(ctx, STONE[1]);
+  ctx.strokeStyle = STONE[2];
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.3, 0, TAU);
   ctx.stroke();
 }
 
-/** A stone wall of courses of bricks, from y (bottom) up by h. */
-function wall(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, merlons: boolean): void {
-  ctx.lineWidth = 1.3;
+/** Small merlon squares round the rim of the walls, leaving the gate gap. */
+function crenellations(ctx: CanvasRenderingContext2D, h: number, n: number, gate: number): void {
+  const t = (2 * h) / n;
+  const m = t * 0.5;
+  ctx.lineWidth = 1;
   ctx.strokeStyle = INK;
-  box(ctx, x, y - h, w, h, STONE[0]);
-  ctx.lineWidth = 0.8;
-  ctx.strokeStyle = STONE[2];
-  const course = 5;
-  for (let row = 0, yy = y - course; yy > y - h + 1; row++, yy -= course) {
+  for (let side = 0; side < 4; side++) {
+    ctx.save();
+    ctx.rotate((side * Math.PI) / 2);
+    for (let k = 0; k < n; k++) {
+      const x = -h + k * t + (t - m) / 2;
+      if (side === 2 && gate > 0 && Math.abs(x + m / 2) < gate) continue; // side 2 is the gate side
+      rectPath(ctx, x, -h + m * 0.1, m, m);
+      paint(ctx, STONE[1]);
+    }
+    ctx.restore();
+  }
+}
+
+/** A plank drawbridge across the gate gap, lowered over the edge. */
+function drawbridge(ctx: CanvasRenderingContext2D, h: number, t: number, gate: number): void {
+  const w = gate * 0.9;
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = INK;
+  rectPath(ctx, -w, h - t * 0.9, w * 2, t * 1.7);
+  paint(ctx, WOOD[1]);
+  ctx.strokeStyle = WOOD[2];
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (let k = 1; k < 4; k++) {
+    const y = h - t * 0.9 + (t * 1.7 * k) / 4;
+    ctx.moveTo(-w + 1, y);
+    ctx.lineTo(w - 1, y);
+  }
+  ctx.stroke();
+}
+
+/** A square pyramid roof seen from above: four tile faces meeting at the centre, each shaded differently. */
+function pyramidRoof(ctx: CanvasRenderingContext2D, k: number): void {
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = INK;
+  const faces: [number, number, number, number, string][] = [
+    [-k, -k, k, -k, '#d9654a'], // north, lit
+    [k, -k, k, k, '#a63c29'], // east
+    [k, k, -k, k, '#8a2f21'], // south, darkest
+    [-k, k, -k, -k, '#c4503a'], // west
+  ];
+  for (const [x1, y1, x2, y2, fill] of faces) {
     ctx.beginPath();
-    ctx.moveTo(x, yy);
-    ctx.lineTo(x + w, yy);
-    for (let xx = x + (row % 2 ? 4 : 8); xx < x + w - 1; xx += 8) {
-      ctx.moveTo(xx, yy);
-      ctx.lineTo(xx, yy + course);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    paint(ctx, fill);
+    // tile lines, parallel to the eave
+    ctx.strokeStyle = 'rgba(58,42,28,0.45)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    for (const q of [0.35, 0.68]) {
+      ctx.moveTo(x1 * (1 - q), y1 * (1 - q));
+      ctx.lineTo(x2 * (1 - q), y2 * (1 - q));
     }
     ctx.stroke();
-  }
-  if (merlons) {
-    ctx.lineWidth = 1.2;
     ctx.strokeStyle = INK;
-    const n = Math.max(2, Math.floor(w / 9));
-    const m = w / (n * 2 - 1);
-    for (let i = 0; i < n; i++) box(ctx, x + i * 2 * m, y - h - 4, m, 4, STONE[1]);
+    ctx.lineWidth = 1.5;
   }
 }
 
-/** A plank house on top of the walls, with a gable roof. */
-function house(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, roof: boolean): void {
-  ctx.lineWidth = 1.3;
+/** A flagpole seen from above: a pole dot with a yellow flag streaming off it. */
+function flag(ctx: CanvasRenderingContext2D, len: number, timeMs: number): void {
+  const wave = Math.sin(timeMs / 220) * len * 0.12;
   ctx.strokeStyle = INK;
-  box(ctx, x, y - h, w, h, WOOD[0]);
-  ctx.lineWidth = 0.8;
-  ctx.strokeStyle = WOOD[2];
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  for (let xx = x + 5; xx < x + w - 1; xx += 5) {
-    ctx.moveTo(xx, y - h);
-    ctx.lineTo(xx, y);
-  }
-  ctx.stroke();
-  ctx.fillStyle = '#2f2418';
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(len * 0.5, wave, len, len * 0.1 + wave * 0.6);
+  ctx.quadraticCurveTo(len * 0.6, len * 0.42 - wave, 0, len * 0.34);
+  ctx.closePath();
+  paint(ctx, '#ffd21f');
   ctx.beginPath();
-  ctx.rect(x + w / 2 - 3, y - Math.min(10, h), 6, Math.min(10, h));
-  ctx.fill();
-  if (roof) {
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = INK;
-    ctx.fillStyle = ROOF;
-    ctx.beginPath();
-    ctx.moveTo(x - 3, y - h);
-    ctx.lineTo(x + w / 2, y - h - Math.max(9, w * 0.42));
-    ctx.lineTo(x + w + 3, y - h);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
+  ctx.arc(0, 0, Math.max(1.4, len * 0.1), 0, TAU);
+  paint(ctx, '#5a4632');
 }
 
-/** A fort that visibly grows: stakes, a heap, then walls, a hut, a roof, a tower and a flag. */
+/** A fort that visibly grows, seen from straight above: stakes, laid blocks, walls, a keep, towers, a crenellated ring. */
 export interface FortLook {
   /** Drawing scale: forts on a titan are scaled to its back. */
   scale?: number;
@@ -190,34 +271,65 @@ export interface FortLook {
   at?: { x: number; y: number };
 }
 
-/** The widest a fort is drawn, in its own units, at full growth. */
-export const FORT_WIDTH = 72;
+export { FORT_WIDTH };
 
 export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, look: FortLook = {}): void {
   const b = fortBlocks(f);
-  const grow = Math.sqrt(clamp(b, 0, look.cap ?? FORT_GROUND_CAP) / (look.cap ?? FORT_GROUND_CAP));
+  const h = fortHalf(b, look.cap ?? FORT_GROUND_CAP);
   ctx.save();
   ctx.translate(look.at?.x ?? f.x, look.at?.y ?? f.y);
   if (look.scale && look.scale !== 1) ctx.scale(look.scale, look.scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  shadow(ctx, 14 + 40 * grow, 5);
+  // soft drop shadow, down and to the right
+  ctx.fillStyle = 'rgba(30,25,15,0.22)';
+  ctx.beginPath();
+  ctx.rect(-h + h * 0.14, -h + h * 0.18, h * 2, h * 2);
+  ctx.fill();
   if (b === 0) foundation(ctx);
-  else if (b < 6) heap(ctx, f);
+  else if (b < 5) laidBlocks(ctx, f, h * 0.6);
   else {
-    const w = 18 + 40 * grow;
-    const total = 10 + 44 * grow;
-    const stoneShare = b > 0 ? f.stone / b : 0;
-    const baseH = Math.max(5, total * (0.3 + 0.35 * stoneShare));
-    const bodyH = Math.max(6, total - baseH);
-    if (b >= 18) {
-      // a side tower, the taller the more blocks
-      const tw = Math.max(10, w * 0.32), th = baseH + bodyH * 0.85 + 8 * grow;
-      wall(ctx, w / 2 - tw * 0.3, 5, tw, th, b >= 25);
+    const n = Math.max(4, Math.min(10, Math.round(h / 3)));
+    const t = (2 * h) / n;
+    const ready = b >= 25;
+    const gate = ready ? Math.max(t * 0.7, h * 0.14) : 0;
+    // wooden floor inside the walls
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = INK;
+    rectPath(ctx, -h, -h, h * 2, h * 2);
+    paint(ctx, WOOD[1]);
+    ctx.strokeStyle = WOOD[2];
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (let y = -h + t; y < h - t * 0.5; y += t * 0.8) {
+      ctx.moveTo(-h + t, y);
+      ctx.lineTo(h - t, y);
     }
-    wall(ctx, -w / 2, 5, w, baseH, false);
-    house(ctx, -w / 2 + w * 0.06, 5 - baseH, w * 0.88, bodyH, b >= 9);
-    if (b >= READY_BLOCKS) flag(ctx, -w * 0.05, 5 - baseH - bodyH - (b >= 9 ? Math.max(9, w * 0.88 * 0.42) : 0), timeMs);
+    ctx.stroke();
+    wallRing(ctx, h, n, gate);
+    if (ready) {
+      drawbridge(ctx, h, t, gate);
+      crenellations(ctx, h, n, gate);
+    }
+    if (b >= 18) {
+      const rt = h * 0.27;
+      const spots: [number, number][] = [[-1, -1], [1, 1], [1, -1], [-1, 1]];
+      const count = b >= 21 ? 4 : 2;
+      for (let k = 0; k < count; k++) tower(ctx, spots[k][0] * (h - rt), spots[k][1] * (h - rt), rt, true);
+    }
+    if (b >= 9) {
+      const k = h * 0.42;
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = INK;
+      rectPath(ctx, -k - 2, -k - 2, (k + 2) * 2, (k + 2) * 2);
+      paint(ctx, STONE[0]);
+      pyramidRoof(ctx, k);
+      if (b >= READY_BLOCKS) {
+        ctx.save();
+        flag(ctx, Math.max(8, h * 0.5), timeMs);
+        ctx.restore();
+      }
+    }
   }
   ctx.restore();
 }
@@ -228,7 +340,7 @@ export const MAX_DRAWN_CANNONS = 12;
 const RECOIL_TICKS = 8;
 
 /**
- * The cannons on a carried fort: small barrels poking out of the titan's back, each kicking back when it fires.
+ * The cannons on a carried fort, seen from above and standing on its wall ring, each kicking back when it fires.
  * Drawn at the titan's centre (tx, ty), after the fort.
  */
 export function drawCannons(
@@ -236,39 +348,49 @@ export function drawCannons(
 ): void {
   const n = Math.min(Math.max(0, Math.floor(count)), MAX_DRAWN_CANNONS);
   if (n === 0) return;
-  const s = clamp(titanRadius / 45, 0.6, 2.6);
+  const size = titanRadius / BODY_PER_SIZE;
+  const half = fortHalf(fortBlocks(f), fortCapacity(size)) * carriedScale(titanRadius);
   ctx.save();
   ctx.translate(tx, ty);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   for (let i = 0; i < n; i++) {
-    const spot = cannonSpot(i, titanRadius);
+    const l = cannonLayout(i, titanRadius, half);
+    const u = l.unit;
     const since = tick - (f.shots?.[i] ?? -CANNON_COOLDOWN);
     const kick = since >= 0 && since < RECOIL_TICKS ? 1 - since / RECOIL_TICKS : 0;
     ctx.save();
-    ctx.translate(spot.dx, spot.dy);
-    ctx.rotate(spot.angle);
-    // carriage and wheel
-    ctx.lineWidth = Math.max(0.8, s * 0.9);
+    ctx.translate(l.cx, l.cy);
+    ctx.rotate(l.angle);
+    ctx.lineWidth = Math.max(0.5, u * 0.03);
     ctx.strokeStyle = INK;
-    ctx.fillStyle = WOOD[2];
+    // two wheels, either side of the carriage
+    for (const side of [-1, 1]) {
+      rectPath(ctx, -0.09 * u, side * 0.115 * u - 0.035 * u, 0.15 * u, 0.07 * u);
+      paint(ctx, '#2f2418');
+    }
+    // round wooden base
     ctx.beginPath();
-    ctx.rect(-3.5 * s, -2.5 * s, 7 * s, 5 * s);
-    ctx.fill();
-    ctx.stroke();
+    ctx.arc(0, 0, 0.1 * u, 0, TAU);
+    paint(ctx, WOOD[1]);
     // barrel, pulled back while it recoils
-    ctx.translate(-kick * 3.5 * s, 0);
-    ctx.fillStyle = '#4b4b57';
-    ctx.beginPath();
-    ctx.rect(-1 * s, -1.9 * s, 10 * s, 3.8 * s);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#6d6d7c';
-    ctx.fillRect(0, -1.4 * s, 8 * s, 0.9 * s);
-    if (kick > 0.75) {
+    ctx.translate(-kick * 0.07 * u, 0);
+    rectPath(ctx, -0.07 * u, -0.064 * u, 0.22 * u, 0.128 * u);
+    paint(ctx, '#55556a');
+    ctx.fillStyle = '#8a8aa0';
+    ctx.fillRect(-0.04 * u, -0.045 * u, 0.15 * u, 0.03 * u);
+    // muzzle ring
+    rectPath(ctx, 0.11 * u, -0.078 * u, 0.03 * u, 0.156 * u);
+    paint(ctx, '#23232d');
+    if (kick > 0.5) {
+      const tip = MUZZLE_REACH * u + kick * 0.07 * u;
       ctx.fillStyle = 'rgba(255,200,80,0.9)';
       ctx.beginPath();
-      ctx.arc(10.5 * s, 0, 2.6 * s * kick, 0, TAU);
+      ctx.arc(tip + 0.02 * u, 0, 0.09 * u * kick, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(210,210,210,0.55)';
+      ctx.beginPath();
+      ctx.arc(tip + 0.11 * u, 0.04 * u, 0.055 * u * kick, 0, TAU);
       ctx.fill();
     }
     ctx.restore();
