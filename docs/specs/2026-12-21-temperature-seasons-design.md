@@ -32,6 +32,9 @@ fast, lets desert creep out, evaporates lakes and wilts plants.
 - Rendering: tint the world slightly (blue in winter, warm in summer), snow speckles on frozen tundra edges, heat shimmer, and
   shrinking water edges. A HUD indicator.
 
-## Open (still to ask the user, a second round)
-How severe the seasons are by default, a HUD season readout and a god control for season length or pausing, and the
-interaction with the existing "likes heat" gene and migration.
+## Second round (user answers)
+- Severity: **noticeable but survivable** by default. **(user)**
+- Controls: **a season clock in the top bar** (season name, temperature, progress through the year); no settings sliders or
+  god tools for seasons. **(user)**
+- Evolution: **seasons are a selection pressure**; no migration or hibernation code; the encyclopedia may mention it. **(user)**
+Status: design complete, implementation deferred until the user says to build it (after the cabbage work).
