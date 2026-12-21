@@ -6,7 +6,8 @@ import type { Creature, Fort, World } from '../core/types';
 import type { Tick } from './actions';
 import { emit } from './events';
 import { CARNIVORE_DIET } from './forms';
-import { fortBlocks } from './forts';
+import { fortCapacity } from './crew';
+import { BODY_PER_SIZE, carriedScale, fortBlocks, fortHalf } from './forts';
 import { maxEnergy, radiusOf } from './lifecycle';
 
 /** Ticks between shots from one cannon. */
@@ -20,18 +21,60 @@ export const CANNON_HUNGRY = 0.6;
 /** One cannon for this many blocks. */
 export const BLOCKS_PER_CANNON = 8;
 
-const TAU = Math.PI * 2;
 
 /** Cannons on a fort carried by a titan of this size: one per eight blocks, at most one more than the size. */
 export const cannonCount = (f: Fort, titanSize: number) =>
   Math.max(0, Math.min(Math.floor(fortBlocks(f) / BLOCKS_PER_CANNON), 1 + Math.floor(titanSize)));
 
-/** Where cannon i sits on the titan's back, as an offset from its centre. Fixed by number so it never jitters. */
-export function cannonSpot(i: number, r: number): { dx: number; dy: number; angle: number } {
-  const angle = (i * 2.399963) % TAU;
-  const reach = r * (0.5 + 0.35 * ((i * 0.6180339887) % 1));
-  return { dx: Math.cos(angle) * reach, dy: Math.sin(angle) * reach, angle };
+/** Slots around the fort's wall, in firing order: any prefix is spread evenly (twelve slots, 30 degrees apart). */
+const SLOT_ORDER = [0, 6, 3, 9, 1, 7, 4, 10, 2, 8, 5, 11];
+
+/** A cannon on the fort's wall, as offsets from the titan's centre. All of it lies inside the fort's square outline. */
+export interface CannonLayout {
+  /** Carriage centre. */
+  cx: number; cy: number;
+  /** Muzzle tip, where the ball leaves. */
+  mx: number; my: number;
+  /** Outward direction, from the fort's centre. */
+  angle: number;
+  /** Drawing unit: half the fort's side, in px. */
+  unit: number;
 }
+
+/** Muzzle tip, past the carriage centre, in units of half the fort's side. */
+export const MUZZLE_REACH = 0.14;
+
+/**
+ * Where cannon i sits on the fort carried by a titan of body radius r, whose footprint has half-side `half` in px.
+ * Fixed by number so it never jitters; the fort is drawn a little below the titan's centre.
+ */
+export function cannonLayout(i: number, r: number, half: number): CannonLayout {
+  const angle = (SLOT_ORDER[i % 12] * 30 + 15) * Math.PI / 180;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const edge = half / Math.max(Math.abs(c), Math.abs(s)); // distance from the centre to the outline along this angle
+  const d = 0.8 * edge;
+  const oy = r * 0.12;
+  return {
+    cx: c * d, cy: oy + s * d,
+    mx: c * (d + MUZZLE_REACH * half), my: oy + s * (d + MUZZLE_REACH * half),
+    angle, unit: half,
+  };
+}
+
+/**
+ * Where cannon i's muzzle is, as an offset from the titan's centre. `half` is the fort's half-side in px; without it
+ * the fort is taken as fully grown.
+ */
+export function cannonSpot(i: number, r: number, half = fortHalf(Infinity, 1) * carriedScale(r)): { dx: number; dy: number; angle: number } {
+  const l = cannonLayout(i, r, half);
+  return { dx: l.mx, dy: l.my, angle: l.angle };
+}
+
+/** Half-side in px of the fort carried by a titan of this size. */
+export const carriedHalf = (f: Fort, titanSize: number) => {
+  const tr = BODY_PER_SIZE * titanSize;
+  return fortHalf(fortBlocks(f), fortCapacity(titanSize)) * carriedScale(tr);
+};
 
 /** Whether the crew would shoot c: a brute, or a carnivore that is hungry or in the middle of a bite. */
 export const isCannonTarget = (c: Creature) =>
@@ -90,7 +133,7 @@ export function updateCannons(tick: Tick): void {
       }
       if (!target) break;
       shots[i] = world.tick;
-      const spot = cannonSpot(i, r);
+      const spot = cannonSpot(i, BODY_PER_SIZE * t.genome.size, carriedHalf(f, t.genome.size));
       const mx = t.x + spot.dx, my = t.y + spot.dy;
       world.effects.push({ kind: 'cannonball', x: mx, y: my, tx: target.x, ty: target.y, radius: 5, age: 0, duration: 10 });
       world.effects.push({ kind: 'dust', x: mx, y: my, radius: 12, age: 0, duration: 16 });
