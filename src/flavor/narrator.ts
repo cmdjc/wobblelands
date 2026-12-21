@@ -242,6 +242,21 @@ const CRUSHED = pool(`
   {actor} ate {target}. Corners were involved.
   Somewhere a box has had a snack: {target}.`);
 
+const STEAL_FIRST = pool(`
+  {actor} has made off with a block and set it down in a nest. The first theft in the world, and it was tidy.
+  A block has gone missing. {actor}, a magpie, was last seen looking pleased with itself.
+  Crime arrives in the valley: {actor} has stolen a plank, or possibly a stone, and is already planning the next.
+  {actor} has committed a small crime, and filed it under "collecting".
+  The first theft is on record. The magpie has no comment, and a shiny new stone.`);
+
+const STEAL_AGAIN = pool(`
+  {actor} has taken another block home. The builders have noticed, and are saying nothing yet.
+  Another block has gone missing, and {actor} has been seen whistling.
+  {actor} flies off with a fort's worth of ambition, one block at a time.
+  A pile is a little smaller than it was. {actor} is, as ever, innocent.
+  The builders have counted their blocks twice. {actor} has counted them three times, and has some.
+  {actor} adds to a nest that is no longer strictly a nest but a small and illegal quarry.`);
+
 const BUILD_FIRST = pool(`
   {actor} has set down the first block in the world. The foremen have unionised on the spot.
   A block has been placed. By {actor}. Paperwork for the second block is already being filed.
@@ -280,7 +295,12 @@ const BUILD_TOPPLED = pool(`
   What was a fort is now a pile of loose blocks and some very firm opinions about titans.
   {actor} is down. The crew stand up slowly, brush themselves off and start looking for blocks.`);
 
-const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan' | 'builders', string[]> = {
+const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan' | 'builders' | 'magpies', string[]> = {
+  magpies: pool(`
+    A pair of magpies has landed. They are eyeing the nearest shiny thing, and the second-nearest.
+    Two blue-black birds have flown in, and everything small and unattended has just become a target.
+    Magpies at the edge of the map. They are making a list of what is worth taking.
+    A flock of two magpies has arrived, with plans for other people's blocks.`),
   builders: pool(`
     Three small creatures in yellow hard hats have turned up. They have a clipboard and a plan.
     A crew of builders has arrived, already asking where the nearest forest is.
@@ -345,7 +365,14 @@ const RAIN = pool(`
   Water falls from the sky, and the buffet restocks.
   A shower passes over. No creature owns an umbrella.`);
 
-const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab' | 'cabbage' | 'titan' | 'builders' | 'unknown', string[]> = {
+const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab' | 'cabbage' | 'titan' | 'builders' | 'magpies' | 'unknown', string[]> = {
+  magpies: pool(`
+    A pair of magpies has been released. Within a minute something small has gone missing.
+    You have added magpies. Local jewellery is, as a precaution, being hidden.
+    Two magpies arrive and at once begin to hoard. Nobody can say what.
+    The magpies have committed a small crime, and they have not even settled in yet.
+    Magpies have been introduced. They have asked what is shiny, and also what is not nailed down.
+    A pair of birds appears, with the quiet confidence of the unaccountable.`),
   builders: pool(`
     A crew of builders has been dropped in. They are wearing hard hats, and fully intend to keep them on.
     Three builders arrive, already forming a union and a queue for tea.
@@ -541,8 +568,9 @@ function templates(event: SimEvent): [string[], number] {
     case 'goose': return [GOOSE, 1];
     case 'soup': return [SOUP, 1];
     case 'rain': return [RAIN, 1];
-    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' ? event.detail : 'darts'], 1];
+    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' || event.detail === 'magpies' ? event.detail : 'darts'], 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
+    case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
     case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
@@ -678,6 +706,10 @@ export function speciesBlurb(s: Species, world: World): string {
   if (s.form === 'builder') {
     return `The ${s.name} is a tiny round builder in a yellow hard hat. It carries wood and stone to a fort, one block at a time, and holds unscheduled tea breaks. `
       + `Inside a fort's shelter it hardly feels a bite, and it is lost without a titan to carry the fort about. ${fate}`;
+  }
+  if (s.form === 'magpie') {
+    return `The ${s.name} is a small blue-black magpie with a white belly, a long tail and an orange beak. It never bites. `
+      + `It lifts blocks from loose piles and from forts left on the ground, and hoards them in a nest, where the builders sooner or later come looking. ${fate}`;
   }
   if (s.form === 'dart') {
     return `The ${s.name} is a tiny triangle, alone a snack, in a group of three the one thing a brute fears. `

@@ -7,6 +7,7 @@ import { act, type Tick } from './actions';
 import { think } from './brain';
 import { updateCannons } from './cannons';
 import { builderInstincts, riderInstincts } from './builders';
+import { magpieInstincts } from './magpies';
 import { crewCounts, updateCrew } from './crew';
 import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
@@ -110,6 +111,7 @@ export function stepWorld(world: World): void {
     c.hidden = thought.hidden;
     c.outputs = thought.outputs;
     if (c.form === 'builder') (c.rideOn == null ? builderInstincts(world, c, nearFood) : riderInstincts(c));
+    else if (c.form === 'magpie') magpieInstincts(world, c, nearFood, nearCreatures);
     else applyInstincts(c, nearCreatures, nearFood, world, tick.crew.get(c.id) ?? 0);
     act(tick, c, nearFood, nearCreatures);
   }

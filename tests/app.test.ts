@@ -279,6 +279,13 @@ describe('pointer tools', () => {
       { type: 'blocks', x: 400, y: 300 },
     ]);
   });
+  it('magpies tool sends a magpie spawn', async () => {
+    const { c, tools, log } = await pointerRig();
+    c.setTool({ type: 'magpies' });
+    tools.down(1, 0, 300, 300);
+    tools.up(1);
+    expect(log.applied).toEqual([{ type: 'spawn', x: 300, y: 300, form: 'magpie' }]);
+  });
   it('ignores clicks outside the world', async () => {
     const { c, tools, log } = await pointerRig();
     c.setTool({ type: 'spawn' });

@@ -20,7 +20,7 @@ export interface Pose {
   form?: Form;        // body plan; blob when absent
   seed?: number;      // makes each titan's moss and scars its own; portraits use 0
   hunger?: number;    // 0 full .. 1 starving; a hungry titan droops
-  carrying?: Block | null; // a builder's load
+  carrying?: Block | null; // a builder's or magpie's load
   building?: boolean;      // a builder hammering a block into place
 }
 export interface Hats { crown?: boolean; patch?: boolean; party?: boolean; halo?: boolean }
@@ -699,6 +699,59 @@ function titanDetailed(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void 
   titanFace(ctx, p, c, hunger);
 }
 
+/** A small blue-black magpie, beak to the right: white belly patch, long tail, orange beak, and its loot in its beak. */
+function magpie(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
+  const full = p.lod === 2;
+  const h = Math.round(g.hue);
+  const ink = `hsl(${h}, 38%, ${Math.round(14 + 10 * clamp(p.health, 0, 1))}%)`;
+  const sheen = `hsl(${h}, 55%, 38%)`;
+  ctx.strokeStyle = '#080a14';
+  ctx.lineWidth = 0.12;
+  // the long tail, with a flick when it moves
+  ctx.fillStyle = sheen;
+  const flick = full ? Math.sin(p.phase * 1.4) * 0.12 * (0.3 + p.gait) : 0;
+  poly(ctx, [-0.7, -0.35, -2.5, -0.2 + flick, -2.7, 0.05 + flick, -2.45, 0.28 + flick, -0.7, 0.35]);
+  ctx.fillStyle = ink;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 1.12, 0.92, 0, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  // the beak
+  ctx.fillStyle = '#ff9a1f';
+  ctx.strokeStyle = '#7a3a00';
+  poly(ctx, [0.95, -0.28, 1.95, 0.02, 0.95, 0.3]);
+  ctx.strokeStyle = '#080a14';
+  if (p.lod > 0) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(-0.1, 0, 0.55, 0.6, 0, 0, TAU);
+    ctx.fill();
+  }
+  if (full) {
+    // a wing laid along each side, and the glint in the eye
+    ctx.fillStyle = sheen;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(-0.35, side * 0.7, 0.6, 0.22, side * 0.15, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ring(ctx, 0.62, side * 0.38, 0.2);
+      ctx.fillStyle = '#05060c';
+      disc(ctx, 0.68, side * 0.38, 0.11);
+      ctx.fillStyle = '#fff';
+      disc(ctx, 0.72, side * 0.34, 0.04);
+      ctx.fillStyle = sheen;
+    }
+  }
+  if (p.carrying) {
+    ctx.save();
+    ctx.translate(1.75, 0);
+    ctx.scale(0.55, 0.55);
+    load(ctx, p.carrying, 0, 0);
+    ctx.restore();
+  }
+}
+
 /** A huge, calm blob with too many eyes. It is the ordinary body, drawn again with a second and third pair. */
 function titan(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   if (p.lod === 2) return titanDetailed(ctx, g, p);
@@ -722,6 +775,7 @@ function body(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, patch: boolean)
   if (p.form === 'dart') return dart(ctx, g, p);
   if (p.form === 'titan') return titan(ctx, g, p);
   if (p.form === 'builder') return builder(ctx, g, p);
+  if (p.form === 'magpie') return magpie(ctx, g, p);
   const c = colours(g, p.health);
   const full = p.lod === 2;
   if (full) {
@@ -915,6 +969,11 @@ export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, 
       poly(ctx, [Math.cos(p.heading) * 1.45, Math.sin(p.heading) * 1.45,
         Math.cos(p.heading + 2.4) * 1.3, Math.sin(p.heading + 2.4) * 1.3,
         Math.cos(p.heading - 2.4) * 1.3, Math.sin(p.heading - 2.4) * 1.3]);
+    } else if (p.form === 'magpie') {
+      ctx.fillStyle = `hsl(${Math.round(g.hue)}, 38%, 20%)`;
+      ring(ctx, 0, 0, 1.08);
+      ctx.fillStyle = '#ff9a1f';
+      disc(ctx, Math.cos(p.heading) * 0.9, Math.sin(p.heading) * 0.9, 0.35);
     } else if (p.form === 'builder') {
       ring(ctx, 0, 0, 1.08);
       ctx.fillStyle = '#ffd21f';
