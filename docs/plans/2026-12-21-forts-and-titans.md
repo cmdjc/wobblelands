@@ -9,7 +9,7 @@ Status: draft, awaiting design approval (2026-12-21)
 **Spec:** docs/specs/2026-12-21-forts-and-titans-design.md
 
 ## Progress
-- [ ] Stage 1: Titan size slider and detailed titan art
+- [x] Stage 1: Titan size slider and detailed titan art (merged; 315 tests; balance 16/16 titans survived 8000 ticks at sizes 3, 5, 12, 25). Follow-ups for stage 2: guard `editGene` on titan size; let brutes notice big titans (brute sight can be shorter than a titan's radius)
 - [ ] Stage 2: Builders, blocks and ground forts (shelter zone)
 - [ ] Stage 3: Loading onto a titan, crew effects and dependence
 - [ ] Stage 4: Cannons, killable titan, toppling, narrator and polish
