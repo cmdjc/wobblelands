@@ -102,6 +102,7 @@ function worldCheck(brainLength: number): Check {
     terrain: shape<World['terrain']>({
       cols: oneOf([COLS]), rows: oneOf([ROWS]), cells: list(int(0, TERRAIN.length - 1), COLS * ROWS),
     }),
+    baseTerrain: optional(list(int(0, TERRAIN.length - 1), COLS * ROWS)),
     creatures: list(shape<World['creatures'][number]>({
       id, name: str, speciesId: id, form: optional(oneOf(FORMS)), x, y, heading: num(), speed: num(0, 100), energy: num(), health: share,
       age: tick, born: tick, generation: int(0), parents: list(id), children: int(0), kills: int(0), meals: int(0),

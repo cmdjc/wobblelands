@@ -12,6 +12,7 @@ import { magpieInstincts } from './magpies';
 import { guardInstincts, hatchGuards, weakBlobsBackAway } from './guards';
 import { growVines } from './vines';
 import { updatePatch } from './patch';
+import { updateClimate } from './climate';
 import { emit } from './events';
 import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
@@ -89,6 +90,7 @@ export function stepWorld(world: World): void {
   hatchGuards(world);
   growVines(world);
   updatePatch(world);
+  updateClimate(world);
   updateMothers(world);
   decayScent(world);
   updateSignals(world);

@@ -12,6 +12,16 @@ import { createWorld, stepWorld } from '../src/sim/sim';
 import { temperatureAt } from '../src/sim/terrain';
 import { narrate } from '../src/flavor/narrator';
 import { seasonReadout } from '../src/ui/helpers';
+import { CELL, COLS, ROWS } from '../src/core/config';
+import { applyCommand } from '../src/sim/commands';
+import {
+  CLIMATE_PERIOD, DESERT_SPREAD, DRY_TEMP, EVAPORATE, EVAP_TEMP, FLOOR, FROST_SPREAD, FROST_TEMP, THAW, THAW_TEMP, updateClimate,
+} from '../src/sim/climate';
+import { deserialize, replay, serialize } from '../src/sim/save';
+import { paintTerrain } from '../src/sim/terrain';
+import { visibleRect } from '../src/render/camera';
+import { createRenderer } from '../src/render/renderer';
+import { SUMMER_TINT_ALPHA, WINTER_TINT_ALPHA, drawHaze, drawSeasonalFood, drawSnow, seasonTint } from '../src/render/season';
 
 function lab(kind: TerrainKind = 'grass', seed = 'seasons'): World {
   const w = createWorld(seed, { initialCreatures: 0, plantGrowth: 0, randomEvents: false, mutationRate: 0 });
@@ -230,5 +240,321 @@ describe('the season readout in the top bar', () => {
     bar.update();
     expect(all()).toEqual(expect.arrayContaining(['❄️']));
     expect(all().some((t) => t.startsWith('winter · '))).toBe(true);
+  });
+});
+
+// ---- terrain creep -------------------------------------------------------------------------------------------------
+
+const idx = (c: number, r: number) => r * COLS + c;
+const kindAt = (w: World, c: number, r: number): TerrainKind => TERRAIN[w.terrain.cells[idx(c, r)]];
+const setCells = (w: World, kind: TerrainKind, c0: number, c1: number, r0 = 0, r1 = ROWS - 1) => {
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) w.terrain.cells[idx(c, r)] = TERRAIN.indexOf(kind);
+};
+const count = (w: World, kind: TerrainKind) => w.terrain.cells.filter((c) => TERRAIN[c] === kind).length;
+/** Runs only the climate rule for some days, with the season held by the global shift. */
+function climateDays(w: World, n: number) {
+  for (let i = 0; i < n * 300; i++) { w.tick++; updateClimate(w, w.settings.temperature); }
+}
+/** A world where the whole map's season is held at this shift. */
+function held(shift: number, kind: TerrainKind = 'grass'): World {
+  const w = lab(kind);
+  w.settings.temperature = shift;
+  return w;
+}
+
+describe('frost creeps in from the tundra', () => {
+  it('spreads over grass and forest beside tundra in the cold, and only from existing tundra', () => {
+    const w = held(-0.5);
+    setCells(w, 'forest', 20, 59);
+    setCells(w, 'tundra', 10, 11);
+    climateDays(w, 20);
+    expect(count(w, 'tundra')).toBeGreaterThan(2 * ROWS);
+    // never a lone cell far from the front
+    expect(kindAt(w, 55, 20)).toBe('forest');
+    const front = Math.max(...Array.from({ length: COLS }, (_, c) => (kindAt(w, c, 20) === 'tundra' ? c : -1)));
+    expect(front).toBeGreaterThan(11);
+    expect(front).toBeLessThan(40);
+  });
+  it('does nothing in mild weather, and a world without tundra never frosts', () => {
+    const mild = held(0);
+    setCells(mild, 'tundra', 10, 11);
+    climateDays(mild, 6);
+    expect(count(mild, 'tundra')).toBe(2 * ROWS);
+    const none = held(-0.9);
+    climateDays(none, 6);
+    expect(count(none, 'tundra')).toBe(0);
+  });
+  it('thaws back to the original biome when it warms, and old tundra stays', () => {
+    const w = held(-0.5);
+    setCells(w, 'forest', 20, 59);
+    setCells(w, 'tundra', 10, 11);
+    const before = [...w.terrain.cells];
+    climateDays(w, 6);
+    expect(count(w, 'tundra')).toBeGreaterThan(2 * ROWS);
+    w.settings.temperature = 0.2;
+    climateDays(w, 30);
+    expect(w.terrain.cells).toEqual(before);
+  });
+  it('never converts rock, water or patch, and keeps a floor of every biome', () => {
+    const w = held(-0.6);
+    setCells(w, 'tundra', 0, 0);
+    setCells(w, 'rock', 1, 1);
+    setCells(w, 'water', 2, 2);
+    setCells(w, 'patch', 3, 3);
+    climateDays(w, 10);
+    expect(kindAt(w, 1, 5)).toBe('rock');
+    expect(kindAt(w, 2, 5)).toBe('water');
+    expect(kindAt(w, 3, 5)).toBe('patch');
+    // the grass beyond the barrier is out of reach too
+    expect(kindAt(w, 4, 5)).toBe('grass');
+    // a tiny grass area beside tundra is left with at least FLOOR cells
+    const f = held(-0.6);
+    const keep = TERRAIN.indexOf('grass');
+    f.terrain.cells.fill(TERRAIN.indexOf('tundra'));
+    for (let c = 0; c < FLOOR + 2; c++) f.terrain.cells[idx(c, 10)] = keep;
+    climateDays(f, 20);
+    expect(count(f, 'grass')).toBeGreaterThanOrEqual(FLOOR);
+  });
+  it('announces the first frost once', () => {
+    const w = held(-0.5);
+    setCells(w, 'tundra', 10, 11);
+    climateDays(w, 6);
+    expect(w.events.filter((e) => e.kind === 'season' && e.detail === 'frost')).toHaveLength(1);
+  });
+});
+
+describe('desert creeps out in the heat', () => {
+  it('dries grass and swamp beside desert, quickly, and retreats when it cools', () => {
+    const w = held(0.4);
+    setCells(w, 'grass', 30, 59);
+    setCells(w, 'swamp', 30, 59, 0, 5);
+    setCells(w, 'desert', 28, 29);
+    const before = [...w.terrain.cells];
+    climateDays(w, 4);
+    expect(count(w, 'desert')).toBeGreaterThan(2 * ROWS + 20);
+    expect(kindAt(w, 55, 3)).toBe('swamp');
+    expect(kindAt(w, 45, 20)).toBe('grass');
+    w.settings.temperature = -0.2;
+    climateDays(w, 30);
+    expect(w.terrain.cells).toEqual(before);
+  });
+  it('is quicker than frost, and does not start in mild weather', () => {
+    expect(DESERT_SPREAD).toBeGreaterThan(FROST_SPREAD);
+    const w = held(0.05);
+    setCells(w, 'desert', 28, 29);
+    climateDays(w, 6);
+    expect(count(w, 'desert')).toBe(2 * ROWS);
+    expect(DRY_TEMP).toBeGreaterThan(0.1);
+  });
+  it('leaves forest, rock, water and patch alone', () => {
+    const w = held(0.5);
+    setCells(w, 'desert', 0, 0);
+    setCells(w, 'forest', 1, 1);
+    climateDays(w, 8);
+    expect(kindAt(w, 1, 5)).toBe('forest');
+    expect(kindAt(w, 2, 5)).toBe('grass'); // out of reach behind the forest
+  });
+});
+
+describe('lakes evaporate from the edge', () => {
+  const lake = (shift: number) => {
+    const w = held(shift);
+    setCells(w, 'water', 40, 49, 10, 19);
+    return w;
+  };
+  it('dries only edge cells to swamp, slowly, in long heat', () => {
+    const w = lake(0.8);
+    climateDays(w, 3);
+    const dry = 100 - count(w, 'water');
+    expect(dry).toBeGreaterThan(0);
+    expect(dry).toBeLessThan(45);
+    expect(kindAt(w, 45, 15)).toBe('water');
+    expect(EVAPORATE).toBeLessThan(0.1);
+    expect(w.events.some((e) => e.kind === 'season' && e.detail === 'drought')).toBe(true);
+  });
+  it('does not dry in mild weather and is not refilled by cold', () => {
+    const w = lake(0);
+    climateDays(w, 12);
+    expect(count(w, 'water')).toBe(100);
+    const hot = lake(0.8);
+    climateDays(hot, 12);
+    const left = count(hot, 'water');
+    hot.settings.temperature = -0.8;
+    climateDays(hot, 20);
+    expect(count(hot, 'water')).toBe(left);
+    expect(EVAP_TEMP).toBeGreaterThan(0.2);
+  });
+  it('turns dried swamp that was lake into grass, and keeps a floor of water', () => {
+    const w = lake(0.8);
+    climateDays(w, 100);
+    expect(count(w, 'grass')).toBeGreaterThan(ROWS * COLS - 100);
+    expect(count(w, 'water')).toBeGreaterThanOrEqual(FLOOR);
+  });
+});
+
+describe('what the god paints is the new original', () => {
+  it('a painted tundra does not thaw back into the old grass, painted grass does not refreeze to tundra', () => {
+    const w = held(-0.5);
+    setCells(w, 'forest', 20, 59);
+    setCells(w, 'tundra', 10, 11);
+    climateDays(w, 6); // base terrain now exists
+    expect(w.baseTerrain).toBeDefined();
+    applyCommand(w, { type: 'paint', x: 15 * CELL, y: 20.5 * CELL, radius: 3 * CELL, terrain: 'tundra' });
+    expect(w.baseTerrain![idx(15, 20)]).toBe(TERRAIN.indexOf('tundra'));
+    w.settings.temperature = 0.2;
+    climateDays(w, 30);
+    expect(kindAt(w, 15, 20)).toBe('tundra');
+    expect(paintTerrain).toBeTypeOf('function');
+  });
+  it('only creates the base once something has changed', () => {
+    const w = held(0);
+    climateDays(w, 5);
+    expect(w.baseTerrain).toBeUndefined();
+    expect(CLIMATE_PERIOD).toBeLessThanOrEqual(300);
+    expect(THAW).toBeGreaterThan(0);
+    expect(FROST_TEMP).toBeLessThan(THAW_TEMP);
+  });
+});
+
+describe('save and replay', () => {
+  it('round-trips the base terrain, and an old save without it loads and still runs', () => {
+    const w = held(-0.5);
+    setCells(w, 'tundra', 10, 11);
+    climateDays(w, 6);
+    const back = deserialize(serialize(w));
+    expect(back.baseTerrain).toEqual(w.baseTerrain);
+    const old = JSON.parse(serialize(lab()));
+    delete old.world.baseTerrain;
+    const loaded = deserialize(JSON.stringify(old));
+    expect(loaded.baseTerrain).toBeUndefined();
+    for (let i = 0; i < 100; i++) stepWorld(loaded);
+  });
+  it('rejects a base terrain of the wrong size or with unknown biomes', () => {
+    const data = JSON.parse(serialize(lab()));
+    data.world.baseTerrain = [0, 1];
+    expect(() => deserialize(JSON.stringify(data))).toThrow(/baseTerrain/);
+    data.world.baseTerrain = new Array(COLS * ROWS).fill(99);
+    expect(() => deserialize(JSON.stringify(data))).toThrow(/baseTerrain/);
+  });
+  it('replays to the same world, climate and all', () => {
+    const w = createWorld('replay-seasons', { initialCreatures: 20 });
+    for (let i = 0; i < 1500; i++) stepWorld(w);
+    const again = replay(w.seed, w.initialSettings, w.commandLog, w.tick);
+    expect(again.terrain.cells).toEqual(w.terrain.cells);
+    expect(again.baseTerrain).toEqual(w.baseTerrain);
+    expect(JSON.stringify(again)).toBe(JSON.stringify(w));
+  });
+});
+
+// ---- looks ---------------------------------------------------------------------------------------------------------
+
+/** Counts calls and rejects non-finite numbers and negative radii. */
+function fakeContext() {
+  const calls: Record<string, number> = {};
+  const state: Record<string | symbol, unknown> = {};
+  let depth = 0;
+  const ctx = new Proxy(state, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      const name = String(prop);
+      return (...args: unknown[]) => {
+        calls[name] = (calls[name] ?? 0) + 1;
+        for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) throw new Error(`${name}: non-finite`);
+        if (name === 'arc' && (args[2] as number) < 0) throw new Error('negative radius');
+        if (name === 'ellipse' && ((args[2] as number) < 0 || (args[3] as number) < 0)) throw new Error('negative radius');
+        if (name === 'save') depth++;
+        if (name === 'restore') depth--;
+        if (name === 'measureText') return { width: 10 };
+        if (name === 'createRadialGradient' || name === 'createLinearGradient') return { addColorStop() {} };
+        return undefined;
+      };
+    },
+  });
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls, depth: () => depth };
+}
+const wideRect = visibleRect({ x: 1200, y: 800, zoom: 0.33 }, { w: 800, h: 560 });
+
+describe('how the seasons look', () => {
+  it('tints blue-white in deep winter (at most 10 percent), warm at the summer peak (at most 6), and not at all when mild', () => {
+    const winter = seasonTint(seasonOffset(3 * Q))!, summer = seasonTint(seasonOffset(Q))!;
+    expect(winter.alpha).toBeCloseTo(WINTER_TINT_ALPHA);
+    expect(summer.alpha).toBeCloseTo(SUMMER_TINT_ALPHA);
+    expect(WINTER_TINT_ALPHA).toBeLessThanOrEqual(0.1);
+    expect(SUMMER_TINT_ALPHA).toBeLessThanOrEqual(0.06);
+    const [wr, , wb] = winter.rgb.split(',').map(Number), [sr, , sb] = summer.rgb.split(',').map(Number);
+    expect(wb).toBeGreaterThan(wr);
+    expect(sr).toBeGreaterThan(sb);
+    expect(seasonTint(0)).toBeNull();
+  });
+  const tundraWorld = (tick: number) => {
+    const w = lab('grass');
+    setCells(w, 'tundra', 5, 9, 5, 9);
+    setCells(w, 'desert', 20, 24, 5, 9);
+    w.tick = tick;
+    return w;
+  };
+  it('snow falls on the tundra edge only in winter; haze shimmers on desert only in summer', () => {
+    const snow = (tick: number) => { const f = fakeContext(); drawSnow(f.ctx, tundraWorld(tick), wideRect, 0.5, 100); return f.calls.arc ?? 0; };
+    const haze = (tick: number) => { const f = fakeContext(); drawHaze(f.ctx, tundraWorld(tick), wideRect, 0.5, 100); return f.calls.quadraticCurveTo ?? 0; };
+    expect(snow(3 * Q)).toBeGreaterThan(5);
+    expect(snow(Q)).toBe(0);
+    expect(snow(0)).toBe(0);
+    expect(haze(Q)).toBeGreaterThan(2);
+    expect(haze(3 * Q)).toBe(0);
+    // too far out: nothing
+    const f = fakeContext();
+    drawSnow(f.ctx, tundraWorld(3 * Q), wideRect, 0.1, 0);
+    expect(f.calls.arc ?? 0).toBe(0);
+  });
+  it('frozen meat gets an icy glaze; warm meat and plants do not, and heat-wilted plants go yellow', () => {
+    const w = lab('tundra');
+    w.tick = 3 * Q;
+    addFood(w, 'meat', 100, 800, 50, 0);
+    const frozen = fakeContext();
+    drawSeasonalFood(frozen.ctx, w, w.food, 1);
+    expect(frozen.calls.ellipse).toBe(1);
+    const warm = lab('grass');
+    addFood(warm, 'meat', 1200, 800, 50, 0);
+    const none = fakeContext();
+    drawSeasonalFood(none.ctx, warm, warm.food, 1);
+    expect(none.calls.ellipse ?? 0).toBe(0);
+    const dry = lab('desert');
+    dry.settings.temperature = 0.3;
+    addFood(dry, 'plant', WORLD_W - 60, 800, 20, 0);
+    const yellow = fakeContext();
+    drawSeasonalFood(yellow.ctx, dry, dry.food, 1);
+    expect(yellow.calls.fill).toBe(1);
+  });
+  it.each([0.01, 0.25, 1, 4])('draws a busy world in every season at zoom %s without a hitch', (zoom) => {
+    const w = createWorld('looks', { initialCreatures: 30 });
+    for (let i = 0; i < 40; i++) stepWorld(w);
+    addFood(w, 'meat', 100, 800, 50, 0);
+    addGiant(w, 'slab', 150, 700);
+    const main = fakeContext();
+    const off: ReturnType<typeof fakeContext>[] = [];
+    const canvas = {
+      width: 0, height: 0, clientWidth: 800, clientHeight: 600, getContext: () => main.ctx,
+      ownerDocument: { createElement: () => { const c = fakeContext(); off.push(c); return { width: 0, height: 0, getContext: () => c.ctx }; } },
+    } as unknown as HTMLCanvasElement;
+    const r = createRenderer(canvas);
+    r.camera.zoom = zoom;
+    r.centerOn(700, 700);
+    for (const tick of [0, Q, 2 * Q, 3 * Q]) {
+      w.tick = tick;
+      r.render(w, { selectedId: null, showVision: false, timeMs: tick });
+    }
+    expect(main.depth()).toBe(0);
+    expect(main.calls.fillRect).toBeGreaterThan(0);
+  });
+});
+
+describe('speed', () => {
+  it('climate and season rules add little to a step', () => {
+    const w = createWorld('timing', { initialCreatures: 150 });
+    for (let i = 0; i < 300; i++) stepWorld(w);
+    const t0 = performance.now();
+    for (let i = 0; i < 20; i++) updateClimate(w);
+    const climate = (performance.now() - t0) / 20;
+    expect(climate).toBeLessThan(1); // ms for a tick of creep; a whole step costs several
   });
 });

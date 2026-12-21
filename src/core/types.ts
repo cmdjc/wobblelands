@@ -280,6 +280,8 @@ export interface World {
   settings: Settings;
   initialSettings: Settings;
   terrain: Terrain;
+  /** The biome of each cell before the seasons changed it (frost, desert, dried lakes). Only present once something has changed. */
+  baseTerrain?: number[];
   creatures: Creature[];
   food: Food[];
   blocks: BlockPile[];         // loose building blocks
