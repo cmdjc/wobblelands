@@ -409,25 +409,17 @@ describe('symbiosis', () => {
 });
 
 describe('when the titan goes', () => {
-  it('riders drop to the ground and the fort stays where it was, as a ground fort', () => {
+  it('riders drop to the ground and the fort topples into loose blocks', () => {
     const w = lab();
     const { t, f, riders } = crewed(w, 3);
     run(w, 5);
-    const at = { x: t.x, y: t.y };
     const blocks = fortBlocks(f);
     applyCommand(w, { type: 'smite', creatureId: t.id });
     run(w, 2);
-    expect(f.carrierId).toBeNull();
-    expect(f.x).toBeCloseTo(at.x, 3);
-    expect(f.y).toBeCloseTo(at.y, 3);
-    expect(fortBlocks(f)).toBe(blocks);
+    expect(w.forts).not.toContain(f);
+    expect(w.blocks.reduce((n, p) => n + p.count, 0)).toBe(blocks);
     for (const r of riders) expect(r.rideOn ?? null).toBeNull();
-    expect(events(w, 'build').some((e) => e.detail === 'orphaned')).toBe(true);
-    expect(w.forts).toContain(f);
-    // as a ground fort again it can be loaded by another titan
-    const t2 = titan(w, at.x + 200, at.y);
-    run(w, 500);
-    expect(f.carrierId).toBe(t2.id);
+    expect(events(w, 'build').some((e) => e.detail === 'toppled')).toBe(true);
   });
 });
 
