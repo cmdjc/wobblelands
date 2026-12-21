@@ -3,7 +3,7 @@
  * Everything is drawn in units of the body radius around the current origin.
  */
 import { clamp } from '../core/rng';
-import type { Form, Genome, Mood } from '../core/types';
+import type { Block, Form, Genome, Mood } from '../core/types';
 import type { SpriteCache } from './sprites';
 
 export const TAU = Math.PI * 2;
@@ -20,6 +20,8 @@ export interface Pose {
   form?: Form;        // body plan; blob when absent
   seed?: number;      // makes each titan's moss and scars its own; portraits use 0
   hunger?: number;    // 0 full .. 1 starving; a hungry titan droops
+  carrying?: Block | null; // a builder's load
+  building?: boolean;      // a builder hammering a block into place
 }
 export interface Hats { crown?: boolean; patch?: boolean; party?: boolean; halo?: boolean }
 
@@ -38,7 +40,7 @@ export function stampCreature(ctx: CanvasRenderingContext2D, sprites: SpriteCach
   const youth = p.youth > 0.5 ? 1 : 0;
   const patch = !!hats.patch && p.lod === 1;
   const edge = Math.ceil(SPRITE_R * SPRITE_REACH * 2);
-  const sprite = sprites(`c${p.lod}|${p.form ?? 'blob'}|${hue}|${diet}|${sense}|${youth}|${patch}`, edge, (s) => {
+  const sprite = sprites(`c${p.lod}|${p.form ?? 'blob'}|${hue}|${diet}|${sense}|${youth}|${patch}|${p.carrying ?? ''}`, edge, (s) => {
     drawCreature(s, { ...g, hue, diet, sense }, { ...p, r: SPRITE_R, heading: 0, phase: 1, youth, health: 1 }, { patch }, false);
   });
   const half = (edge / 2) * (p.r / SPRITE_R);
@@ -340,6 +342,108 @@ function dart(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   disc(ctx, 0.4 + 0.06 * Math.sin(p.phase), 0, 0.16);
 }
 
+const PLANK = '#c98f52';
+const CUBE = '#a9a5b0';
+
+/** A plank or a stone cube, centred at (x, y), a unit-ish in size. */
+function load(ctx: CanvasRenderingContext2D, kind: Block, x: number, y: number): void {
+  ctx.strokeStyle = '#3a2a1c';
+  ctx.lineWidth = 0.13;
+  if (kind === 'wood') {
+    ctx.fillStyle = PLANK;
+    ctx.beginPath();
+    ctx.rect(x - 0.7, y - 0.28, 1.4, 0.56);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#a8733b';
+    ctx.lineWidth = 0.08;
+    ctx.beginPath();
+    ctx.moveTo(x - 0.5, y);
+    ctx.lineTo(x + 0.5, y);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = CUBE;
+    ctx.beginPath();
+    ctx.rect(x - 0.42, y - 0.42, 0.84, 0.84);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#c3c0c9';
+    ctx.fillRect(x - 0.3, y - 0.32, 0.6, 0.2);
+  }
+}
+
+/** A tiny round builder in a yellow hard hat, nose to the right. */
+function builder(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
+  const c = colours(g, p.health);
+  const full = p.lod === 2;
+  if (full) {
+    // stubby feet that patter when it walks
+    ctx.fillStyle = c.dark;
+    ctx.strokeStyle = c.line;
+    ctx.lineWidth = 0.1;
+    for (const side of [-1, 1]) ring(ctx, 0.15 + Math.sin(p.phase * 1.3 + (side > 0 ? 0 : Math.PI)) * 0.3 * p.gait, side * 0.62, 0.28);
+  }
+  ctx.fillStyle = c.body;
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.16;
+  ring(ctx, 0, 0, 1.0);
+  if (full) {
+    ctx.fillStyle = c.pale;
+    disc(ctx, -0.3, 0.2, 0.45);
+    // eyes under the brim
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = c.line;
+      ctx.lineWidth = 0.08;
+      ring(ctx, 0.62, side * 0.32, 0.2);
+      ctx.fillStyle = '#14141a';
+      disc(ctx, 0.68, side * 0.32, 0.1);
+    }
+  }
+  // the hard hat: a dome, a brim at the front and a ridge
+  ctx.fillStyle = '#ffd21f';
+  ctx.strokeStyle = '#6b4e00';
+  ctx.lineWidth = 0.14;
+  ctx.beginPath();
+  ctx.ellipse(0.28, 0, 0.18, 0.78, 0, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ring(ctx, -0.1, 0, 0.72);
+  if (p.lod > 0) {
+    ctx.strokeStyle = '#e0a800';
+    ctx.lineWidth = 0.12;
+    ctx.beginPath();
+    ctx.moveTo(-0.7, 0);
+    ctx.lineTo(0.5, 0);
+    ctx.stroke();
+  }
+  // what it carries rides above its head whichever way it faces
+  ctx.save();
+  ctx.rotate(-p.heading);
+  if (p.carrying) load(ctx, p.carrying, 0.05, -1.55);
+  if (full && p.building) {
+    const swing = Math.sin(p.phase * 2.6) * 0.8;
+    ctx.save();
+    ctx.translate(1.0, -1.1);
+    ctx.rotate(-0.6 + swing);
+    ctx.strokeStyle = '#6b4a22';
+    ctx.lineWidth = 0.16;
+    ctx.beginPath();
+    ctx.moveTo(0, 0.5);
+    ctx.lineTo(0, -0.3);
+    ctx.stroke();
+    ctx.fillStyle = '#8b8794';
+    ctx.strokeStyle = '#3a2a1c';
+    ctx.lineWidth = 0.1;
+    ctx.beginPath();
+    ctx.rect(-0.3, -0.5, 0.6, 0.32);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 /** Repeatable noise in 0..1, so a titan's moss and scars never change from frame to frame. */
 function noise(seed: number, i: number): number {
   const v = Math.sin(seed * 127.1 + i * 311.7 + 1.3) * 43758.5453;
@@ -617,6 +721,7 @@ function body(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, patch: boolean)
   if (p.form === 'brute') return brute(ctx, g, p);
   if (p.form === 'dart') return dart(ctx, g, p);
   if (p.form === 'titan') return titan(ctx, g, p);
+  if (p.form === 'builder') return builder(ctx, g, p);
   const c = colours(g, p.health);
   const full = p.lod === 2;
   if (full) {
@@ -810,6 +915,10 @@ export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, 
       poly(ctx, [Math.cos(p.heading) * 1.45, Math.sin(p.heading) * 1.45,
         Math.cos(p.heading + 2.4) * 1.3, Math.sin(p.heading + 2.4) * 1.3,
         Math.cos(p.heading - 2.4) * 1.3, Math.sin(p.heading - 2.4) * 1.3]);
+    } else if (p.form === 'builder') {
+      ring(ctx, 0, 0, 1.08);
+      ctx.fillStyle = '#ffd21f';
+      ring(ctx, 0, -0.1, 0.7);
     } else {
       ring(ctx, 0, 0, 1.08);
       ctx.fillStyle = '#fff';

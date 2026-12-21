@@ -9,6 +9,8 @@ export type Tool =
   | { type: 'titan' }
   | { type: 'brute' }
   | { type: 'darts' }
+  | { type: 'builders' }
+  | { type: 'blocks' }
   | { type: 'smite' }
   | { type: 'meteor' }
   | { type: 'paint'; terrain: TerrainKind };

@@ -10,6 +10,7 @@ import { CABBAGE_BITE, GIANT_RADIUS } from './food';
 import {
   BRUTE_ARMOUR, BRUTE_BITE, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, dartsAround, isPrey,
 } from './forms';
+import { inShelter, SHELTER_DAMAGE } from './forts';
 import { crossover, genomeDistance } from './genome';
 import { inherit, maxEnergy, once, radiusOf, type NewCreature } from './lifecycle';
 import { depositScent } from './scent';
@@ -92,6 +93,7 @@ const inReach = (a: Creature, b: Creature) =>
 
 function hurt(tick: Tick, c: Creature, amount: number, cause: DeathCause): void {
   if (amount <= 0) return;
+  if (c.form === 'builder' && inShelter(tick.world, c)) amount *= SHELTER_DAMAGE;
   c.health = Math.max(c.protected ? 0.1 : 0, c.health - amount);
   c.mood = 'hurt';
   if (c.health <= 0) tick.causes.set(c.id, cause);
@@ -174,9 +176,11 @@ function neighbours(c: Creature, nearCreatures: Creature[]): Creature[] {
 }
 
 /** Whom c may bite: brutes only eat smaller creatures, and darts and brutes spare their own kind. */
-function bitable(c: Creature, adjacent: Creature[]): Creature | undefined {
+function bitable(world: World, c: Creature, allAdjacent: Creature[]): Creature | undefined {
+  // Builders inside a fort's shelter cannot be picked as a target by anyone.
+  const adjacent = allAdjacent.filter((o) => !inShelter(world, o));
   const wants = c.outputs[OUT.attack] > ATTACK_ABOVE;
-  if (c.form === 'brute') return wants ? adjacent.find((o) => isPrey(c, o)) : undefined;
+  if (c.form === 'brute') return wants ? adjacent.find((o) => isPrey(c, o, world)) : undefined;
   if (c.form === 'dart' || c.form === 'titan') return wants ? adjacent.find((o) => o.form === 'brute') : undefined;
   // A hungry ordinary creature snaps at any dart in reach, whatever its brain says.
   const snack = c.energy < maxEnergy(c.genome) * SNACK_HUNGER ? adjacent.find((o) => o.form === 'dart') : undefined;
@@ -187,7 +191,7 @@ function bitable(c: Creature, adjacent: Creature[]): Creature | undefined {
 
 function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   if (c.attackCooldown > 0) return;
-  const target = bitable(c, adjacent);
+  const target = bitable(tick.world, c, adjacent);
   if (!target) return;
   const gang = tick.creatures.query(target.x, target.y, radiusOf(target.genome) + 30)
     .filter((o) => o !== c && o !== target && o.health > 0 && o.speciesId === c.speciesId && inReach(o, target))

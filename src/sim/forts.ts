@@ -1,0 +1,32 @@
+/** Forts and their shelter zone. Pure helpers, so that actions and forms can use them without import loops. */
+import type { Creature, Fort, World } from '../core/types';
+
+/** A fort with this many blocks is ready to be loaded onto a titan. */
+export const READY_BLOCKS = 12;
+/** A fort on the ground stops growing here. */
+export const FORT_GROUND_CAP = 40;
+export const MAX_FORTS = 3;
+/** Loose piles in the world at once. */
+export const MAX_PILES = 20;
+/** Builders at a source this long get one block. */
+export const QUARRY_TICKS = 40;
+/** A new fort keeps at least this far from every other. */
+export const FORT_SPACING = 150;
+
+export const SHELTER_BASE = 40;
+/** Share of damage a builder still takes inside a shelter. */
+export const SHELTER_DAMAGE = 0.2;
+
+export const fortBlocks = (f: Fort) => f.wood + f.stone;
+
+/** Builders within this of a fort are sheltered. */
+export const shelterRadius = (f: Fort) => SHELTER_BASE + 4 * Math.sqrt(fortBlocks(f));
+
+/** True for a builder standing inside any fort's shelter ring. */
+export function inShelter(world: World, c: Creature): boolean {
+  if (c.form !== 'builder') return false;
+  for (const f of world.forts) {
+    if (Math.hypot(c.x - f.x, c.y - f.y) <= shelterRadius(f)) return true;
+  }
+  return false;
+}

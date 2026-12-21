@@ -45,12 +45,13 @@ const blob = (w: World, x: number, y: number, over: Partial<Genome> = {}, out: P
   addCreature(w, { x, y, genome: { ...GENES, ...over }, brain: still(out) });
 
 describe('brutes and darts in a new world', () => {
-  it('starts with one brute and two packs of three darts beside the ancestors', () => {
+  it('starts with one brute, two packs of three darts and five builders beside the ancestors', () => {
     const w = createWorld('hello');
     const count = (form: string) => w.creatures.filter((c) => c.form === form).length;
     expect([count('blob'), count('brute'), count('dart')]).toEqual([150, 1, 6]);
+    expect(count('builder')).toBe(5);
     const forms = w.species.map((s) => s.form ?? 'blob').sort();
-    expect(forms).toEqual(['blob', 'brute', 'dart']);
+    expect(forms).toEqual(['blob', 'brute', 'builder', 'dart']);
   });
 
   it('gives small worlds only ancestors', () => {

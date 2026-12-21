@@ -227,7 +227,28 @@ const CRUSHED = pool(`
   {actor} ate {target}. Corners were involved.
   Somewhere a box has had a snack: {target}.`);
 
-const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan', string[]> = {
+const BUILD_FIRST = pool(`
+  {actor} has set down the first block in the world. The foremen have unionised on the spot.
+  A block has been placed. By {actor}. Paperwork for the second block is already being filed.
+  {actor} laid the first block, and a hard hat was handed round to mark the occasion.
+  The first block of a fort goes down. {actor} has asked, politely, for a tea break.
+  Construction begins. {actor} insists the foundations are "mostly level".
+  {actor} places one block. There is a short, solemn health and safety briefing.`);
+
+const BUILD_READY = pool(`
+  A fort has reached twelve blocks and is, in the builders' words, "basically a castle".
+  The fort is ready to be carried off. The builders stand back to admire the scaffolding.
+  Twelve blocks high, one flag, no planning permission. The fort is ready.
+  Building inspectors have signed off a fort. Nobody has ever seen them do that before.
+  A fort stands finished, or finished enough. The crew has gone to look for a very large friend.
+  The builders have a fort. They are now eyeing the nearest large thing with a flat back.`);
+
+const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan' | 'builders', string[]> = {
+  builders: pool(`
+    Three small creatures in yellow hard hats have turned up. They have a clipboard and a plan.
+    A crew of builders has arrived, already asking where the nearest forest is.
+    Hard hats on the horizon. A building crew has wandered in, with opinions about drainage.
+    Three builders appear at the edge of the map. They are on a tea break.`),
   titan: pool(`
     A titan has wandered in. It is enormous, it is polite, and it is looking for cabbage.
     Something the size of a house is grazing at the edge of the map. It means no harm.
@@ -287,7 +308,21 @@ const RAIN = pool(`
   Water falls from the sky, and the buffet restocks.
   A shower passes over. No creature owns an umbrella.`);
 
-const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab' | 'cabbage' | 'titan' | 'unknown', string[]> = {
+const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab' | 'cabbage' | 'titan' | 'builders' | 'unknown', string[]> = {
+  builders: pool(`
+    A crew of builders has been dropped in. They are wearing hard hats, and fully intend to keep them on.
+    Three builders arrive, already forming a union and a queue for tea.
+    You have supplied a building crew. Health and safety was not consulted, but they brought their own.
+    Hard hats descend from the heavens. The builders have a lot of questions about scaffolding.
+    A small crew arrives with a spirit level and no sense of scale.
+    Builders have been created. Within a minute they have held a meeting about it.`),
+  blocks: pool(`
+    A pile of wood and stone has been delivered. No one signed for it.
+    You drop a stack of blocks. Somewhere, a builder's eyes light up.
+    Building materials arrive from above. The health and safety officer asks you to use the proper channels.
+    Planks and stone, unattended. In construction this counts as an invitation.
+    A fresh delivery of blocks. The builders accept it, and will complain that it is the wrong grade.
+    You have left materials lying around. The union calls it a welcome gesture.`),
   food: pool(`
     Food has appeared from nowhere. The creatures do not ask questions.
     A snack falls from the heavens. Somebody is feeling generous.
@@ -469,8 +504,9 @@ function templates(event: SimEvent): [string[], number] {
     case 'goose': return [GOOSE, 1];
     case 'soup': return [SOUP, 1];
     case 'rain': return [RAIN, 1];
-    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' ? event.detail : 'darts'], 1];
+    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' ? event.detail : 'darts'], 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
+    case 'build': return [event.detail === 'ready' ? BUILD_READY : BUILD_FIRST, 1];
   }
 }
 
@@ -596,6 +632,10 @@ export function speciesBlurb(s: Species, world: World): string {
   if (s.form === 'titan') {
     return `The ${s.name} is a titan: a vast, slow and peaceful grazer that favours giant cabbages. `
       + `Nothing smaller can hurt it, and it will stomp any brute that comes near. ${fate}`;
+  }
+  if (s.form === 'builder') {
+    return `The ${s.name} is a tiny round builder in a yellow hard hat. It carries wood and stone to a fort, one block at a time, and holds unscheduled tea breaks. `
+      + `Inside a fort's shelter it hardly feels a bite. ${fate}`;
   }
   if (s.form === 'dart') {
     return `The ${s.name} is a tiny triangle, alone a snack, in a group of three the one thing a brute fears. `

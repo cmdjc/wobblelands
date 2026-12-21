@@ -1,6 +1,6 @@
 /** Save files and replay. Imported files are untrusted, so every field the app reads is checked. */
 import { COLS, HIDDEN, ROWS, WORLD_H, WORLD_W } from '../core/config';
-import { BRAIN_INPUTS, BRAIN_OUTPUTS, FORMS, GIANTS, TERRAIN } from '../core/types';
+import { BLOCKS, BRAIN_INPUTS, BRAIN_OUTPUTS, FORMS, GIANTS, TERRAIN } from '../core/types';
 import type { DeathCause, EventKind, LoggedCommand, Mood, Settings, World } from '../core/types';
 import { randomBrain } from './brain';
 import { applyCommand, cleanCommand, SETTING_RANGES } from './commands';
@@ -64,7 +64,7 @@ const MOODS = Object.keys({
 } satisfies Record<Mood, 0>);
 const EVENT_KINDS = Object.keys({
   birth: 0, death: 0, kill: 0, 'first-meal': 0, 'first-kill': 0, 'first-sex': 0, speciation: 0, extinction: 0,
-  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0,
+  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0,
 } satisfies Record<EventKind, 0>);
 
 const id = int(0);
@@ -104,14 +104,19 @@ function worldCheck(brainLength: number): Check {
       genome, brain: list(num(), brainLength), hidden: list(num(), HIDDEN),
       inputs: list(num(), BRAIN_INPUTS.length), outputs: list(num(), BRAIN_OUTPUTS.length),
       breedCooldown: num(), attackCooldown: num(), mood: oneOf(MOODS), protected: bool,
+      carrying: optional(nullable(oneOf(BLOCKS))), work: optional(num()),
     })),
     food: list(shape<World['food'][number]>({
       id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: tick,
     })),
+    blocks: optional(list(shape<World['blocks'][number]>({ id, x, y, kind: oneOf(BLOCKS), count: int(0) }))),
+    forts: optional(list(shape<World['forts'][number]>({
+      id, x, y, wood: int(0), stone: int(0), carrierId: nullable(id),
+    }))),
     scent: list(share, COLS * ROWS),
     calls: list(shape<World['calls'][number]>({ x, y, from: id, age: tick })),
     effects: list(shape<World['effects'][number]>({
-      kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain']), x, y,
+      kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain', 'dust']), x, y,
       radius: num(0, 1000), age: tick, duration: tick,
     })),
     species: list(shape<World['species'][number]>({
@@ -172,6 +177,9 @@ export function deserialize(json: string): World {
   checkLinks(world);
   // Saves from before brutes and darts existed have only blobs.
   for (const c of world.creatures) c.form ??= 'blob';
+  // Saves from before forts have no blocks or forts.
+  world.blocks ??= [];
+  world.forts ??= [];
   return world;
 }
 

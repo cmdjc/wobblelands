@@ -3,13 +3,14 @@ import { WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
 import { FORMS, GIANTS, TERRAIN } from '../core/types';
 import type { Command, Creature, GeneName, Settings, World } from '../core/types';
+import { MAX_PILES } from './forts';
 import { FORM_CAP, pinGenome, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from './forms';
 import { crossover, GENE_RANGES, mutateGenome } from './genome';
 import { crossoverBrain, mutateBrain } from './brain';
 import { GOD_EVENT_GAP, impact, mutationBoost } from './disasters';
 import { emit } from './events';
 import { addFood, addGiant, MAX_PLANTS, PLANT_ENERGY } from './food';
-import { addAncestor, addBrute, addCreature, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
+import { addAncestor, addBrute, addBuilderCrew, addCreature, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
 import { isBlocked, paintTerrain, terrainAt } from './terrain';
 
 type NumericSetting = Exclude<keyof Settings, 'randomEvents'>;
@@ -57,6 +58,8 @@ export function cleanCommand(input: unknown): Command | null {
       if (c.form !== undefined && c.form !== 'blob') Object.assign(spawn, { form: c.form });
       return spawn;
     }
+    case 'blocks':
+      return finite(c.x, c.y) ? { type: c.type, x: inX(c.x), y: inY(c.y) } : null;
     case 'meteor':
       if (!finite(c.x, c.y, c.radius)) return null;
       return { type: c.type, x: inX(c.x), y: inY(c.y), radius: clamp(c.radius, ...METEOR_RADIUS) };
@@ -166,6 +169,12 @@ function perform(world: World, command: Command): boolean {
         announce(world, 'titan');
         return true;
       }
+      if (command.form === 'builder') {
+        if (world.creatures.length + BUILDER_CREW > world.settings.maxCreatures) return false;
+        if (addBuilderCrew(world, command.x, command.y).length === 0) return false;
+        announce(world, 'builders');
+        return true;
+      }
       if (command.form === 'brute' || command.form === 'dart') {
         const pack = command.form === 'dart';
         if (world.creatures.length + (pack ? 3 : 1) > world.settings.maxCreatures) return false;
@@ -193,6 +202,15 @@ function perform(world: World, command: Command): boolean {
       addCreature(world, { x, y, ...child, parents: [a, b] });
       return true;
     }
+    case 'blocks': {
+      if (isBlocked(world.terrain, command.x, command.y) || world.blocks.length + 2 > MAX_PILES) return false;
+      const spot = (dx: number): [number, number] =>
+        isBlocked(world.terrain, command.x + dx, command.y) ? [command.x, command.y] : [command.x + dx, command.y];
+      world.blocks.push({ id: world.nextId++, kind: 'wood', count: 5, x: spot(-12)[0], y: spot(-12)[1] });
+      world.blocks.push({ id: world.nextId++, kind: 'stone', count: 3, x: spot(12)[0], y: spot(12)[1] });
+      announce(world, command.type);
+      return true;
+    }
     case 'resize': {
       const c = living(world, command.creatureId);
       if (!c || c.form !== 'titan') return false;
@@ -204,6 +222,8 @@ function perform(world: World, command: Command): boolean {
     default: {
       const c = living(world, command.creatureId);
       if (!c || (command.type === 'clone' && full(world))) return false;
+      // A titan's size is its own slider's business: the gene range would shrink it.
+      if (command.type === 'editGene' && command.gene === 'size' && c.form === 'titan') return false;
       announce(world, command.type, c);
       if (command.type === 'smite') {
         world.effects.push({ kind: 'lightning', x: c.x, y: c.y, age: 0, ...LIGHTNING });

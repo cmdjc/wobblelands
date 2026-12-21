@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from '../core/types';
 import type { Call, Creature, Food, Settings, World } from '../core/types';
 import { act, type Tick } from './actions';
 import { think } from './brain';
+import { builderInstincts } from './builders';
 import { applyInstincts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
 import { seedPlants, updateFood } from './food';
@@ -30,7 +31,7 @@ export function createWorld(seed: string, settings: Partial<Settings> = {}): Wor
     seed, tick: 0, rngState: hashSeed(seed), nextId: 1,
     settings: { ...merged }, initialSettings: { ...merged },
     terrain: { cols: COLS, rows: ROWS, cells: [] },
-    creatures: [], food: [], scent: new Array(COLS * ROWS).fill(0),
+    creatures: [], food: [], blocks: [], forts: [], scent: new Array(COLS * ROWS).fill(0),
     calls: [], effects: [], species: [], lineage: {}, events: [], stats: [],
     records: { oldestId: null, deadliestId: null, parentId: null },
     commandLog: [], firsts: [], visitors: { goose: null, souped: [] },
@@ -105,7 +106,8 @@ export function stepWorld(world: World): void {
     const thought = think(c.brain, c.inputs, c.hidden);
     c.hidden = thought.hidden;
     c.outputs = thought.outputs;
-    applyInstincts(c, nearCreatures, nearFood);
+    if (c.form === 'builder') builderInstincts(world, c, nearFood);
+    else applyInstincts(c, nearCreatures, nearFood, world);
     act(tick, c, nearFood, nearCreatures);
   }
 
