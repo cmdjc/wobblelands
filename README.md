@@ -124,6 +124,15 @@ eats plants and nothing else. Three start in a new world (at most 12), and they 
 releases a pair, and a pair may wander in when there are none. They are small enough for a brute or a carnivore to eat,
 but cannons never fire on them.
 
+## Seasons
+
+The world has a slow year of 8 days (2400 ticks): spring, summer, autumn, winter. A season clock in the top bar shows the season, a word for the temperature and how far through the year you are. The season adds up to 0.3 to every temperature in summer and takes it away in winter, on top of the Temperature setting and each region's own climate. Nothing to set and nothing to paint: it is a selection pressure, so creatures with the wrong thermal gene have a bad time in the wrong season.
+
+- **Meat and corpses**: below -0.25 they do not rot at all (frozen meat shows a pale blue glaze); up to 0.15 they rot at the old rate; from there they rot faster and faster, four times as fast from 0.55. The temperature is the local one, so the cold west keeps meat and the hot east loses it quickly.
+- **Plants** wilt in heat (growth falls from 0.3 to 40% at 0.6, and plants go a little yellow) and grow a bit slower in deep cold. Creatures take 30% more temperature stress above 0.4.
+- **Frost** creeps out of the tundra in cold spells (grass and forest beside tundra freeze, a few cells over a winter) and thaws back when it warms. **Desert** creeps out of desert in heat (grass and swamp beside it) and retreats when it cools. **Lakes** slowly evaporate from the edges in hot summers in the hot half of the map (to swamp, then grass); only your landscaping tools put water back. Each cell remembers its original biome, rock and cabbage patch are never touched, no biome drops below 6 cells, and what you paint becomes the new original.
+- The screen gets a faint blue-white tint in winter and a warm one in summer, snow flecks along the tundra edge and a heat haze over the desert; the narrator announces each season, the first frost and the first drying lake.
+
 ## Saving
 
 The world autosaves in the browser about every 20 seconds and when you leave the page, and is

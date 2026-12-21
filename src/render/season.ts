@@ -52,8 +52,8 @@ export function drawSnow(ctx: CanvasRenderingContext2D, world: World, rect: Rect
   if (strength <= 0 || zoom < SEASON_MIN_ZOOM) return;
   const { cols, cells } = world.terrain;
   const [c0, c1, r0, r1] = cellsIn(world, rect);
-  const flecks = Math.max(1, Math.round(7 * strength));
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  const flecks = Math.max(2, Math.round(10 * strength));
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
   ctx.beginPath();
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
@@ -67,7 +67,7 @@ export function drawSnow(ctx: CanvasRenderingContext2D, world: World, rect: Rect
         const t = timeMs / 4000 + noise(i, 60 + k);
         const x = (c + ((noise(i, 70 + k) + t * 0.3) % 1.3) - 0.15) * CELL;
         const y = (r + ((noise(i, 80 + k) + t) % 1.3) - 0.15) * CELL;
-        const rad = 1 + noise(i, 90 + k) * 1.3;
+        const rad = 1.6 + noise(i, 90 + k) * 1.8;
         ctx.moveTo(x + rad, y);
         ctx.arc(x, y, rad, 0, TAU);
       }
@@ -82,15 +82,17 @@ export function drawHaze(ctx: CanvasRenderingContext2D, world: World, rect: Rect
   if (strength <= 0 || zoom < SEASON_MIN_ZOOM) return;
   const { cols, cells } = world.terrain;
   const [c0, c1, r0, r1] = cellsIn(world, rect);
-  ctx.strokeStyle = `rgba(255,248,225,${(0.22 * strength).toFixed(3)})`;
-  ctx.lineWidth = 2;
   ctx.lineCap = 'round';
+  // a faint warm shadow under a light line, so the shimmer reads on pale sand
+  for (const [style, dy, width] of [[`rgba(190,110,40,${(0.2 * strength).toFixed(3)})`, 2.5, 2.5], [`rgba(255,250,235,${(0.5 * strength).toFixed(3)})`, 0, 2.5]] as const) {
+  ctx.strokeStyle = style;
+  ctx.lineWidth = width;
   ctx.beginPath();
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
       const i = r * cols + c;
-      if (cells[i] !== DESERT || noise(i, 100) > 0.4) continue;
-      const x = c * CELL + 4, y = r * CELL + 6 + noise(i, 101) * (CELL - 14);
+      if (cells[i] !== DESERT || noise(i, 100) > 0.55) continue;
+      const x = c * CELL + 4, y = r * CELL + 6 + noise(i, 101) * (CELL - 14) + dy;
       const sway = Math.sin(timeMs / 450 + i) * 2.5;
       ctx.moveTo(x, y);
       ctx.quadraticCurveTo(x + CELL * 0.25, y - 4 + sway, x + CELL * 0.5, y);
@@ -98,6 +100,7 @@ export function drawHaze(ctx: CanvasRenderingContext2D, world: World, rect: Rect
     }
   }
   ctx.stroke();
+  }
 }
 
 /** Frost on meat that is frozen solid (its rot rate is zero): a pale blue glaze and a few crystals. */
