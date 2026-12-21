@@ -217,15 +217,6 @@ describe('stealing', () => {
     expect(f.wood).toBe(7);
   });
 
-  it('only sees what is within its sight', () => {
-    const w = lab();
-    const m = magpie(w, 100, 100);
-    pile(w, 1500, 1100, 'wood', 3);
-    run(w, 30);
-    expect(m.carrying ?? null).toBeNull();
-    expect(total(w)).toBe(3);
-  });
-
   it('rests between thefts', () => {
     const w = lab();
     const m = magpie(w, 500, 500);
@@ -265,6 +256,63 @@ describe('stealing', () => {
       run(w, 300);
     }
     expect(w.events.filter((e) => e.kind === 'steal').length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('seeking', () => {
+  it('a magpie far from a fort walks to it and steals', () => {
+    const w = lab();
+    const m = magpie(w, 200, 200);
+    const f = fort(w, 1500, 1100, 10, 0);
+    until(w, 1500, () => !!m.carrying);
+    expect(m.carrying).toBe('wood');
+    expect(f.wood).toBe(9);
+  });
+
+  it('a magpie far from a pile walks to it', () => {
+    const w = lab();
+    const m = magpie(w, 200, 200);
+    pile(w, 1500, 1100, 'stone', 2);
+    until(w, 1500, () => !!m.carrying);
+    expect(m.carrying).toBe('stone');
+  });
+
+  it('does not seek while hungry, resting, fleeing or carrying', () => {
+    const w = lab();
+    fort(w, 1500, 1100, 10, 0);
+    const hungry = magpie(w, 200, 200);
+    hungry.energy = 1;
+    const resting = magpie(w, 200, 600);
+    resting.work = 5000;
+    const startR = dist(resting, w.forts[0]);
+    run(w, 100);
+    expect(dist(resting, w.forts[0])).toBeGreaterThanOrEqual(startR - 1);
+    expect(dist(hungry, w.forts[0])).toBeGreaterThan(1200);
+
+    const w2 = lab();
+    fort(w2, 1500, 400, 10, 0);
+    const scared = magpie(w2, 600, 400);
+    addBrute(w2, 640, 400).brain = still();
+    const d0 = dist(scared, w2.forts[0]);
+    run(w2, 10);
+    expect(dist(scared, w2.forts[0])).toBeGreaterThan(d0);
+  });
+
+  it('ignores carried and loading forts and piles near a nest, anywhere on the map', () => {
+    const w = lab();
+    const m = magpie(w, 200, 200);
+    m.nest = { x: 1500, y: 1100 };
+    const carried = fort(w, 1500, 300, 10, 10);
+    carried.carrierId = addTitan(w, 1500, 300).id;
+    const t = addTitan(w, 300, 1100);
+    const loading = fort(w, 300, 1100, 10, 10);
+    loading.loaderId = t.id;
+    loading.loadStart = w.tick;
+    pile(w, 1500, 1100, 'wood', 3);
+    const d = dist(m, { x: 1500, y: 1100 });
+    run(w, 60);
+    expect(m.carrying ?? null).toBeNull();
+    expect(Math.abs(dist(m, { x: 1500, y: 1100 }) - d)).toBeLessThan(400);
   });
 });
 

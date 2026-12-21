@@ -105,11 +105,17 @@ export function magpieInstincts(world: World, c: Creature, nearFood: Food[], nea
   const nests: { x: number; y: number }[] = [];
   for (const o of world.creatures) if (o.form === 'magpie' && o.nest) nests.push(o.nest);
   const safe = (p: { x: number; y: number }) => !nests.some((n) => dist(n, p) < MAGPIE_NEST_SAFE);
-  const pile = nearest(c, world.blocks.filter((p) => dist(c, p) <= sight && safe(p)));
-  const fort = nearest(c, world.forts.filter((f) => f.carrierId === null && f.loaderId == null
-    && fortBlocks(f) >= MIN_FORT_BLOCKS && dist(c, f) <= sight));
-  const target = pile && fort ? (dist(c, pile) <= dist(c, fort) ? pile : fort) : pile ?? fort;
-  if (!target) return; // nothing to steal: wander
+  const robbable = (f: Fort) => f.carrierId === null && f.loaderId == null && fortBlocks(f) >= MIN_FORT_BLOCKS;
+  // Look nearby first; with nothing in sight, drift towards the nearest target anywhere.
+  const pick = (reach: number) => {
+    const pile = nearest(c, world.blocks.filter((p) => dist(c, p) <= reach && safe(p)));
+    const fort = nearest(c, world.forts.filter((f) => robbable(f) && dist(c, f) <= reach));
+    const target = pile && fort ? (dist(c, pile) <= dist(c, fort) ? pile : fort) : pile ?? fort;
+    return { pile, fort, target };
+  };
+  let { pile, fort, target } = pick(sight);
+  if (!target) ({ pile, fort, target } = pick(Infinity));
+  if (!target) return; // nothing to steal anywhere: wander
   if (dist(c, target) > MAGPIE_REACH) {
     steer(c, target.x, target.y);
     return;
