@@ -20,6 +20,7 @@ export interface Pose {
   health: number;     // 0..1
   form?: Form;        // body plan; blob when absent
   seed?: number;      // makes each titan's moss and scars its own; portraits use 0
+  age01?: number;     // titans: age as a share of the natural lifespan; old ones are mossier and scarred. Absent: fully weathered
   hunger?: number;    // 0 full .. 1 starving; a hungry titan droops
   carrying?: Block | null; // a builder's or magpie's load
   building?: boolean;      // a builder hammering a block into place
@@ -550,8 +551,9 @@ function titanTree(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
 
 function titanMoss(ctx: CanvasRenderingContext2D, p: Pose, seed: number): void {
   const sway = Math.sin(p.phase * 0.6);
-  // patches of moss
-  for (let i = 0; i < 7; i++) {
+  const age = clamp(p.age01 ?? 1, 0, 1);
+  // patches of moss: a few on the young, a good coat on the old
+  for (let i = 0; i < 3 + Math.round(4 * age); i++) {
     const [x, y] = onBack(seed, i);
     ctx.fillStyle = GREENS[i % GREENS.length];
     const r = 0.17 + noise(seed, 40 + i) * 0.17;
@@ -580,19 +582,19 @@ function titanMoss(ctx: CanvasRenderingContext2D, p: Pose, seed: number): void {
     ctx.fillStyle = '#ffb41f';
     disc(ctx, x, y, 0.035);
   }
-  // a couple of tiny trees
-  for (let i = 0; i < 2; i++) {
+  // a couple of tiny trees, once it is old enough to have earned them
+  for (let i = 0; i < (age >= 0.3 ? 2 : age >= 0.1 ? 1 : 0); i++) {
     const [x, y] = onBack(seed, 100 + i, -0.75 + i * 0.5, -0.3 + i * 0.5);
     titanTree(ctx, x, y * 0.8, 0.5 + noise(seed, 120 + i) * 0.25, sway);
   }
 }
 
 /** Wrinkles, a few old scars and warts. */
-function titanSkin(ctx: CanvasRenderingContext2D, c: ReturnType<typeof colours>, seed: number): void {
+function titanSkin(ctx: CanvasRenderingContext2D, c: ReturnType<typeof colours>, seed: number, age = 1): void {
   ctx.lineCap = 'round';
   ctx.strokeStyle = c.dark;
   ctx.lineWidth = 0.05;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < Math.round(1 + 4 * age); i++) {
     const [x, y] = onBack(seed, 140 + i, -1, 0.3);
     ctx.beginPath();
     ctx.moveTo(x - 0.2, y);
@@ -600,7 +602,7 @@ function titanSkin(ctx: CanvasRenderingContext2D, c: ReturnType<typeof colours>,
     ctx.stroke();
   }
   // scars: a pale slash with little stitches
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < Math.round(3.4 * age); i++) {
     const [x, y] = onBack(seed, 160 + i, -0.7, 0.2);
     const a = noise(seed, 170 + i) * Math.PI;
     const dx = Math.cos(a) * 0.2, dy = Math.sin(a) * 0.2;
@@ -705,7 +707,7 @@ function titanDetailed(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void 
   blob(ctx, TITAN_HALF_LEN, TITAN_HALF_WID, 0, 0.02);
   ctx.clip();
   markings(ctx, calm, c);
-  titanSkin(ctx, c, seed);
+  titanSkin(ctx, c, seed, clamp(p.age01 ?? 1, 0, 1));
   ctx.restore();
   titanMoss(ctx, p, seed);
   titanFace(ctx, p, c, hunger);

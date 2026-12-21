@@ -102,6 +102,10 @@ export interface Creature {
   goalY?: number;
   goalKind?: 'food' | 'wander' | 'rest';
   goalUntil?: number;
+  /** Titans: the size it was born or resized with; its size grows from this with age. Absent in old saves. */
+  baseSize?: number;
+  /** Titans: its age when it last had a baby. Absent means never. */
+  lastBirth?: number;
 }
 
 /** What builders carry. */

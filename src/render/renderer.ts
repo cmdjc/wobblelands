@@ -2,7 +2,7 @@ import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
 import { fortBlocks, shelterRadius } from '../sim/forts';
 import { FOOTPRINT_FULL, carriedScale } from '../sim/titanbody';
-import { maxEnergy } from '../sim/lifecycle';
+import { lifespanTicks, maxEnergy } from '../sim/lifecycle';
 import { CABBAGE_MAX_SCALE, GIANT_RADIUS, MAX_CABBAGE_RADIUS } from '../sim/food';
 import type { Creature, World } from '../core/types';
 import {
@@ -235,6 +235,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           gait: clamp(c.speed, 0, 1),
           lod: px < 3.6 ? 0 : px < 12 ? 1 : 2, form: c.form,
           seed: c.id, hunger: 1 - clamp(c.energy / maxEnergy(c.genome), 0, 1),
+          age01: c.form === 'titan' ? clamp(c.age / lifespanTicks(c), 0, 1) : undefined,
           carrying: c.carrying ?? null, building: (c.work ?? 0) < 0 || (c.work ?? 0) > 0,
         };
         const hats: Hats = {

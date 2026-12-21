@@ -337,7 +337,9 @@ describe('the moving market', () => {
     const { t, f } = crewed(w, 4, cap - 2);
     paintTerrain(w.terrain, t.x, t.y, 80, 'forest');
     run(w, MARKET_TICKS * 10);
-    expect(fortBlocks(f)).toBe(cap);
+    // The titan ages while the market runs, so its capacity may have grown a little.
+    expect(fortBlocks(f)).toBeGreaterThanOrEqual(cap);
+    expect(fortBlocks(f)).toBeLessThanOrEqual(fortCapacity(t.genome.size));
   });
 
   it('capacity grows with titan size', () => {

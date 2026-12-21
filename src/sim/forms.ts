@@ -47,7 +47,7 @@ export const DART_FRAGILE = 3;
 export const SNACK_HUNGER = 0.45;
 
 /** World-wide limits, so a lineage cannot take over the map. */
-export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45, titan: 2, builder: 30, magpie: 12, guard: 24 };
+export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45, titan: 4, builder: 30, magpie: 12, guard: 24 };
 
 /** A new titan's size. A titan is far bigger than the size gene allows. */
 export const TITAN_SIZE = 5;
@@ -62,6 +62,13 @@ export const TITAN_STOMP = 0.45;
 export const BRUTE_FLEES_TITAN = 90;
 
 const titanSize = (size: number) => clamp(size, TITAN_MIN_SIZE, TITAN_MAX_SIZE);
+
+/** A titan grows by this share of its base size over a whole lifespan. */
+export const TITAN_GROWTH = 0.5;
+/** How much bigger than its base size a titan is at this age: 1 at birth, 1.5 from the end of its natural life. */
+export const growthFactor = (age: number, lifespan: number) => 1 + TITAN_GROWTH * clamp(lifespan > 0 ? age / lifespan : 1, 0, 1);
+/** A titan's size at an age, from the size it was born (or resized) with. */
+export const titanSizeAt = (baseSize: number, age: number, lifespan: number) => titanSize(baseSize * growthFactor(age, lifespan));
 
 /** Bigger titans plod: speed is scaled by this, 1 at the default size. */
 export const titanSpeedScale = (size: number) => Math.sqrt(TITAN_SIZE / titanSize(size));

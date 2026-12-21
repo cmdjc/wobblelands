@@ -4,7 +4,7 @@ import { clamp } from '../core/rng';
 import { FORMS, GIANTS, TERRAIN } from '../core/types';
 import type { Command, Creature, GeneName, Settings, World } from '../core/types';
 import { MAX_PILES } from './forts';
-import { FORM_CAP, nearest, pinGenome, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from './forms';
+import { FORM_CAP, growthFactor, nearest, pinGenome, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from './forms';
 import { crossover, GENE_RANGES, mutateGenome } from './genome';
 import { crossoverBrain, mutateBrain } from './brain';
 import { GOD_EVENT_GAP, launchMeteor, mutationBoost } from './disasters';
@@ -12,7 +12,7 @@ import { emit } from './events';
 import { startVines, vineMax } from './vines';
 import { MAX_MOTHERS, mothersOf, promote } from './mother';
 import { addFood, addGiant, sizeOf, cabbageCap, cabbageRadius, CABBAGE_MAX_SCALE, GROW_TICKS, MAX_PLANTS, PLANT_ENERGY } from './food';
-import { addAncestor, addBrute, addBuilderCrew, addCreature, addGuards, addMagpies, MAGPIE_FLOCK, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
+import { addAncestor, addBrute, addBuilderCrew, addCreature, addGuards, addMagpies, MAGPIE_FLOCK, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, lifespanTicks, maxEnergy, radiusOf } from './lifecycle';
 import { isBlocked, paintTerrain, terrainAt } from './terrain';
 
 type NumericSetting = Exclude<keyof Settings, 'randomEvents'>;
@@ -261,6 +261,8 @@ function perform(world: World, command: Command): boolean {
       if (!c || c.form !== 'titan') return false;
       announce(world, command.type, c);
       c.genome = pinGenome('titan', { ...c.genome, size: command.size });
+      // The chosen size is the size it has now; ageing carries on from there.
+      c.baseSize = c.genome.size / growthFactor(c.age, lifespanTicks(c));
       c.energy = Math.min(c.energy, maxEnergy(c.genome));
       return true;
     }

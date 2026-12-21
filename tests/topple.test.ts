@@ -7,7 +7,7 @@ import { TOPPLE_HURT } from '../src/sim/crew';
 import { launchMeteor } from '../src/sim/disasters';
 import { MAX_PILES, fortBlocks } from '../src/sim/forts';
 import { builderGenome } from '../src/sim/forms';
-import { addCreature, addTitan, maxAge, maxEnergy } from '../src/sim/lifecycle';
+import { addCreature, addTitan, lifespanTicks, maxEnergy } from '../src/sim/lifecycle';
 import { deserialize, serialize } from '../src/sim/save';
 import { createWorld, stepWorld } from '../src/sim/sim';
 import { narrate } from '../src/flavor/narrator';
@@ -59,7 +59,7 @@ describe('a titan carrying a fort dies', () => {
   const ways: [string, (w: World, t: Creature) => void][] = [
     ['is smitten', (w, t) => { applyCommand(w, { type: 'smite', creatureId: t.id }); }],
     ['is hit by a meteor', (w, t) => { launchMeteor(w, t.x, t.y, 60); run(w, METEOR_FALL); }],
-    ['dies of old age', (_w, t) => { t.age = maxAge(t.genome); }],
+    ['dies of old age', (_w, t) => { t.age = lifespanTicks(t); }],
     ['is killed by its health running out', (_w, t) => { t.health = 0; }],
   ];
   it.each(ways)('the fort is destroyed when it %s', (_name, kill) => {

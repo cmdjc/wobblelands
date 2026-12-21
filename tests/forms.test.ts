@@ -344,12 +344,12 @@ describe('titan', () => {
     expect(titans(w)).toHaveLength(1);
   });
 
-  it('can be dropped by the god tool, two at most', () => {
+  it('can be dropped by the god tool, four at most', () => {
     const w = lab();
-    for (let i = 0; i < 3; i++) applyCommand(w, { type: 'spawn', x: 400 + i * 300, y: 600, form: 'titan' });
-    expect(titans(w)).toHaveLength(2);
-    expect(w.events.filter((e) => e.kind === 'god' && e.detail === 'titan')).toHaveLength(2);
-    expect(w.commandLog).toHaveLength(2);
+    for (let i = 0; i < 5; i++) applyCommand(w, { type: 'spawn', x: 400 + i * 300, y: 600, form: 'titan' });
+    expect(titans(w)).toHaveLength(4);
+    expect(w.events.filter((e) => e.kind === 'god' && e.detail === 'titan')).toHaveLength(4);
+    expect(w.commandLog).toHaveLength(4);
   });
 
   it('wanders in by itself once the brute and darts are present and no titan is', () => {

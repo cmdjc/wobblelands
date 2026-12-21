@@ -1,5 +1,6 @@
 import { TITAN_MAX_SIZE, TITAN_MIN_SIZE } from '../sim/forms';
 import { GENE_RANGES } from '../sim/genome';
+import { lifespanTicks } from '../sim/lifecycle';
 import { obituary } from '../flavor/narrator';
 import type { Creature, GeneName, Mood, World } from '../core/types';
 import { drawBrain } from './brain-view';
@@ -135,7 +136,7 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
           face.replaceChildren(portrait(me.genome, 76, me.form));
         }
         setText(mood, MOODS[me.mood] ?? me.mood);
-        setText(age, `${formatDuration(me.age)} old · generation ${me.generation}`);
+        setText(age, `${formatDuration(me.age)} old${me.form === 'titan' ? ` (lives about ${formatDuration(lifespanTicks(me))})` : ''} · generation ${me.generation}`);
         energy.fill.style.width = `${Math.min(100, Math.max(0, me.energy))}%`;
         setText(energy.value, String(Math.round(me.energy)));
         health.fill.style.width = `${Math.min(100, Math.max(0, me.health * 100))}%`;
