@@ -243,6 +243,20 @@ const BUILD_READY = pool(`
   A fort stands finished, or finished enough. The crew has gone to look for a very large friend.
   The builders have a fort. They are now eyeing the nearest large thing with a flat back.`);
 
+const BUILD_LOADED = pool(`
+  {actor} stood very still while a fort was hoisted onto its back. The builders have called it "a flat-pack castle".
+  The fort is aboard. {actor} has been asked not to sneeze for the rest of the afternoon.
+  {actor} now has a castle on its back and a tiny crew arguing about where the kettle goes.
+  Loading complete: one titan, one fort, several builders who insist they "meant to climb up there".
+  {actor} sets off with a fort strapped on. The builders wave from the battlements.
+  A fort has been heaved aboard {actor}, with a great deal of shouting and one lost hard hat.`);
+
+const BUILD_ORPHANED = pool(`
+  {actor} is gone, and the fort has been left on the ground. The builders are holding a very small funeral.
+  The titan has fallen, and the builders are standing around their fort like people whose bus has not come.
+  With {actor} gone, the crew are back on foot. The fort is now, technically, a garden shed.
+  {actor} is no more. The builders climb down, dust off their hats and start asking about the next titan.`);
+
 const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan' | 'builders', string[]> = {
   builders: pool(`
     Three small creatures in yellow hard hats have turned up. They have a clipboard and a plan.
@@ -506,7 +520,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'rain': return [RAIN, 1];
     case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' ? event.detail : 'darts'], 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
-    case 'build': return [event.detail === 'ready' ? BUILD_READY : BUILD_FIRST, 1];
+    case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : BUILD_FIRST, 1];
   }
 }
 

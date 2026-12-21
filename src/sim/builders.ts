@@ -91,6 +91,14 @@ function takeFromPile(world: World, c: Creature, pile: BlockPile): void {
   if (--pile.count <= 0) world.blocks.splice(world.blocks.indexOf(pile), 1);
 }
 
+/** A builder aboard a titan stays put and does not bite or graze: its food comes with the ride. */
+export function riderInstincts(c: Creature): void {
+  c.outputs[OUT.attack] = -1;
+  c.outputs[OUT.eat] = -1;
+  c.outputs[OUT.thrust] = -1;
+  c.carrying = null;
+}
+
 /** Overrides this tick's outputs for a builder. Builders never attack. */
 export function builderInstincts(world: World, c: Creature, nearFood: Food[]): void {
   c.outputs[OUT.attack] = -1;
@@ -111,7 +119,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
     return;
   }
 
-  const open = world.forts.filter((f) => fortBlocks(f) < FORT_GROUND_CAP);
+  const open = world.forts.filter((f) => f.carrierId === null && fortBlocks(f) < FORT_GROUND_CAP);
   // 2. Carrying: take it to the nearest fort with room, or start one.
   if (c.carrying) {
     let target = nearest(c, open);
@@ -130,7 +138,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
 
   // 3. Fetch a block, unless there is no fort that could take it.
   if (open.length === 0 && world.forts.length >= MAX_FORTS) return;
-  const home = nearest(c, world.forts);
+  const home = nearest(c, world.forts.filter((f) => f.carrierId === null));
   const wantStone = !!home && home.stone * 2 < home.wood;
 
   const pile = nearest(c, world.blocks.filter((p) => dist(c, p) <= visionRange(c)));

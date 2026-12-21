@@ -41,7 +41,7 @@ const RAIN_ATTEMPTS = 3; // per tick
 export function impact(world: World, x: number, y: number, radius: number): void {
   const hit = (o: { x: number; y: number }) => Math.hypot(o.x - x, o.y - y) <= radius;
   world.food = world.food.filter((f) => !hit(f));
-  for (const c of world.creatures.filter((o) => !o.protected && hit(o))) killCreature(world, c, 'meteor');
+  for (const c of world.creatures.filter((o) => !o.protected && o.rideOn == null && hit(o))) killCreature(world, c, 'meteor');
   world.effects.push({ kind: 'meteor', x, y, radius, age: 0, duration: METEOR_LIFE });
 }
 
@@ -121,7 +121,7 @@ function walkGoose(world: World, effect: Effect): void {
   let closest = GOOSE_SIGHT;
   for (const c of world.creatures) {
     const d = Math.hypot(c.x - effect.x, c.y - effect.y);
-    if (!c.protected && d < closest) [prey, closest] = [c, d];
+    if (!c.protected && c.rideOn == null && d < closest) [prey, closest] = [c, d];
   }
   goose.heading = prey
     ? Math.atan2(prey.y - effect.y, prey.x - effect.x)

@@ -84,6 +84,7 @@ describe('builder form', () => {
 
   it('breeds by splitting when fed, children are builders, capped at 30', () => {
     const w = lab();
+    fort(w, 800, 800, 4); // builders only start families at home
     const b = builder(w, 800, 800, { breed: 1 });
     b.breedCooldown = 0;
     b.age = 5000;
@@ -93,6 +94,7 @@ describe('builder form', () => {
     expect(kids[1].speciesId).toBe(b.speciesId);
 
     const w2 = lab();
+    for (let i = 0; i < 30; i++) fort(w2, 200 + i * 60, 800, 4);
     for (let i = 0; i < 30; i++) {
       const c = builder(w2, 200 + i * 60, 800, { breed: 1 });
       c.breedCooldown = 0;

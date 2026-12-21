@@ -104,7 +104,7 @@ function worldCheck(brainLength: number): Check {
       genome, brain: list(num(), brainLength), hidden: list(num(), HIDDEN),
       inputs: list(num(), BRAIN_INPUTS.length), outputs: list(num(), BRAIN_OUTPUTS.length),
       breedCooldown: num(), attackCooldown: num(), mood: oneOf(MOODS), protected: bool,
-      carrying: optional(nullable(oneOf(BLOCKS))), work: optional(num()),
+      carrying: optional(nullable(oneOf(BLOCKS))), work: optional(num()), rideOn: optional(nullable(id)),
     })),
     food: list(shape<World['food'][number]>({
       id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: tick,
@@ -112,6 +112,7 @@ function worldCheck(brainLength: number): Check {
     blocks: optional(list(shape<World['blocks'][number]>({ id, x, y, kind: oneOf(BLOCKS), count: int(0) }))),
     forts: optional(list(shape<World['forts'][number]>({
       id, x, y, wood: int(0), stone: int(0), carrierId: nullable(id),
+      loaderId: optional(nullable(id)), loadStart: optional(nullable(tick)),
     }))),
     scent: list(share, COLS * ROWS),
     calls: list(shape<World['calls'][number]>({ x, y, from: id, age: tick })),
@@ -180,6 +181,16 @@ export function deserialize(json: string): World {
   // Saves from before forts have no blocks or forts.
   world.blocks ??= [];
   world.forts ??= [];
+  // A carrier, loader or rider that points at a titan that is not there is let go.
+  const titans = new Set(world.creatures.filter((c) => c.form === 'titan').map((c) => c.id));
+  const carried = new Set<number>();
+  for (const f of world.forts) {
+    if (f.carrierId !== null && (!titans.has(f.carrierId) || carried.has(f.carrierId))) f.carrierId = null;
+    if (f.carrierId !== null) carried.add(f.carrierId);
+    if (f.loaderId != null && !titans.has(f.loaderId)) f.loaderId = null;
+    if (f.loaderId == null || f.carrierId !== null) { delete f.loaderId; delete f.loadStart; }
+  }
+  for (const c of world.creatures) if (c.rideOn != null && !titans.has(c.rideOn)) c.rideOn = null;
   return world;
 }
 
