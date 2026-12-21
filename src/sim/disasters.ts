@@ -3,7 +3,7 @@ import { METEOR_FALL, METEOR_LIFE, STAT_INTERVAL, WORLD_H, WORLD_W } from '../co
 import { chance, clamp, rand, randNormal, randRange } from '../core/rng';
 import type { Creature, Effect, World } from '../core/types';
 import { emit } from './events';
-import { addFood, addGiant, GROWTH_WEIGHT, MAX_PLANTS, PLANT_ENERGY } from './food';
+import { addFood, cabbagesOf, insideCabbage, addGiant, GROWTH_WEIGHT, MAX_PLANTS, PLANT_ENERGY } from './food';
 import { addBrute, addBuilderCrew, addMagpies, addDartPack, addTitan, killCreature, radiusOf } from './lifecycle';
 import { terrainAt } from './terrain';
 
@@ -161,6 +161,7 @@ function sip(world: World, soup: Effect): void {
 function pour(world: World, rain: Effect): void {
   let plants = 0;
   for (const f of world.food) if (f.kind === 'plant') plants++;
+  const cabbages = cabbagesOf(world);
   for (let i = 0; i < RAIN_ATTEMPTS && plants < MAX_PLANTS; i++) {
     const angle = rand(world) * Math.PI * 2;
     const distance = Math.sqrt(rand(world)) * rain.radius;
@@ -168,7 +169,9 @@ function pour(world: World, rain: Effect): void {
     const terrain = terrainAt(world.terrain, x, y); // out of bounds is rock
     if (!chance(world, GROWTH_WEIGHT[terrain])) continue;
     const toxic = chance(world, terrain === 'swamp' ? 0.7 : 0.01);
-    addFood(world, 'plant', x, y, PLANT_ENERGY, toxic ? randRange(world, 0.3, 1) : 0);
+    const toxicity = toxic ? randRange(world, 0.3, 1) : 0;
+    if (insideCabbage(world, x, y, cabbages)) continue; // no plants on a cabbage
+    addFood(world, 'plant', x, y, PLANT_ENERGY, toxicity);
     plants++;
   }
 }

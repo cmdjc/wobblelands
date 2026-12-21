@@ -10,7 +10,7 @@ import {
 } from './camera';
 import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
 import { drawEffect } from './effects';
-import { MOTHER_VINE_REACH, VINE_REACH, drawFood, drawVines } from './food';
+import { MOTHER_VINE_REACH, VINE_REACH, drawCabbages, drawFood, drawVines } from './food';
 import { drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
 import { PUFF_LIFE, createStepFx } from './steps';
 import { cannonCount } from '../sim/cannons';
@@ -171,9 +171,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       drawScent(world, rect);
       drawSnow(ctx, world, rect, zoom, view.timeMs);
       drawHaze(ctx, world, rect, zoom, view.timeMs);
-      drawVines(ctx, world.food.filter((f) => f.vines !== undefined && f.vines.length > 0 && seen(f.x, f.y, f.mother ? MOTHER_VINE_REACH : VINE_REACH)), zoom, view.timeMs);
       const shownFood = world.food.filter((f) => seen(f.x, f.y, f.giant ? (f.mother ? MAX_CABBAGE_RADIUS * 1.15 + 40 : GIANT_RADIUS * (CABBAGE_MAX_SCALE + 0.5)) : 20));
       drawFood(ctx, sprites, shownFood, zoom, view.timeMs, world.terrain);
+      drawVines(ctx, world.food.filter((f) => f.vines !== undefined && f.vines.length > 0 && seen(f.x, f.y, f.mother ? MOTHER_VINE_REACH : VINE_REACH)), zoom, view.timeMs);
+      drawCabbages(ctx, shownFood, zoom, view.timeMs);
       drawSeasonalFood(ctx, world, shownFood, zoom);
 
       for (const call of world.calls) {

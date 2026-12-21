@@ -530,6 +530,12 @@ function caterpillar(ctx: CanvasRenderingContext2D, f: Food, r: number, timeMs: 
   }
 }
 
+/** Draws the giant cabbages. Call after drawFood and drawVines: cabbages rise over plants and vines (creatures still draw over them). */
+export function drawCabbages(ctx: CanvasRenderingContext2D, food: Food[], zoom: number, timeMs = 0): void {
+  for (const f of food) if (f.giant === 'cabbage') cabbage(ctx, f, timeMs, zoom >= 0.35, zoom);
+}
+
+/** Draws every food but the giant cabbages (plants, meat, slabs); see drawCabbages. */
 export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, food: Food[], zoom: number, timeMs = 0, terrain?: Terrain): void {
   const detail = zoom >= 0.9;
   for (const f of food) {
@@ -537,10 +543,7 @@ export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, fo
       slab(ctx, f, timeMs, zoom >= 0.35);
       continue;
     }
-    if (f.giant === 'cabbage') {
-      cabbage(ctx, f, timeMs, zoom >= 0.35, zoom);
-      continue;
-    }
+    if (f.giant === 'cabbage') continue; // drawn later by drawCabbages, over plants and vines
     if (f.kind === 'meat') {
       drumstick(ctx, f, detail);
       continue;

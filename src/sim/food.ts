@@ -101,6 +101,38 @@ export function addGiant(world: World, giant: Giant, x: number, y: number): bool
   return true;
 }
 
+/** Plants above this toxicity are poisonous: they are kept even under a cabbage (but still never sprout there). */
+export const TOXIC_PLANT = 0.25;
+/** Plant food keeps this far (units) beyond a cabbage's grown rim. */
+export const CABBAGE_MARGIN = 4;
+/** Each cabbage clears the plants under it this often, staggered by id. */
+export const CLEAR_EVERY = 30;
+
+/** The cabbages of this world. */
+export const cabbagesOf = (world: World): Food[] => world.food.filter((f) => f.giant === 'cabbage');
+
+const under = (f: Food, x: number, y: number) => Math.hypot(f.x - x, f.y - y) < cabbageRadius(f) + CABBAGE_MARGIN;
+
+/** Whether (x, y) lies inside any cabbage's grown body (plus a small margin): cabbages sit on bare ground. */
+export function insideCabbage(world: World, x: number, y: number, cabbages: Food[] = world.food): boolean {
+  for (const f of cabbages) if (f.giant === 'cabbage' && under(f, x, y)) return true;
+  return false;
+}
+
+/** Removes ordinary (non-toxic) plants whose centre lies inside any of these cabbages, in place. Meat, slabs and toxic plants stay. */
+export function clearPlantsUnder(world: World, cabbages: Food[]): number {
+  if (cabbages.length === 0) return 0;
+  const food = world.food;
+  let kept = 0;
+  for (const f of food) {
+    if (f.kind === 'plant' && !f.giant && f.toxicity <= TOXIC_PLANT && insideCabbage(world, f.x, f.y, cabbages)) continue;
+    food[kept++] = f;
+  }
+  const removed = food.length - kept;
+  food.length = kept;
+  return removed;
+}
+
 export function addFood(world: World, kind: Food['kind'], x: number, y: number, energy: number, toxicity: number): void {
   world.food.push({
     id: world.nextId++,
@@ -114,7 +146,7 @@ export function addFood(world: World, kind: Food['kind'], x: number, y: number, 
 }
 
 /** One attempt at a new plant: near an existing one or anywhere, kept by terrain weight. */
-function sprout(world: World, wilts = true): boolean {
+function sprout(world: World, cabbages: Food[], wilts = true): boolean {
   let x: number, y: number;
   const parent = world.food.length > 0 && chance(world, PATCH_CHANCE)
     ? world.food[randInt(world, world.food.length)]
@@ -131,7 +163,10 @@ function sprout(world: World, wilts = true): boolean {
   // Heat wilts plants and deep cold slows them; at mild temperatures the factor is exactly 1.
   if (!chance(world, GROWTH_WEIGHT[terrain] * (wilts ? plantHeatFactor(localTemperature(world, x, y)) : 1))) return false;
   const toxic = chance(world, terrain === 'swamp' ? 0.7 : 0.01);
-  addFood(world, 'plant', x, y, PLANT_ENERGY, toxic ? randRange(world, 0.3, 1) : 0);
+  const toxicity = toxic ? randRange(world, 0.3, 1) : 0;
+  // Cabbages sit on bare ground. Every random is already drawn, so the stream is the same either way.
+  if (insideCabbage(world, x, y, cabbages)) return false;
+  addFood(world, 'plant', x, y, PLANT_ENERGY, toxicity);
   return true;
 }
 
@@ -146,6 +181,8 @@ export function updateFood(world: World): void {
   const food = world.food;
   let kept = 0;
   let plants = 0;
+  const cabbages: Food[] = [];
+  const due: Food[] = [];
   for (const f of food) {
     f.age++;
     if (f.giant === 'slab') {
@@ -160,6 +197,9 @@ export function updateFood(world: World): void {
         if (f.mother) emit(world, { kind: 'mother', detail: 'destroyed', actor: f.name });
         continue;
       }
+      cabbages.push(f);
+      // Plants under it go as it grows: every CLEAR_EVERY ticks, and the tick after it appears.
+      if (f.age <= 1 || (world.tick + f.id) % CLEAR_EVERY === 0) due.push(f);
       const size = cabbageSize(f.age, f.mother);
       const cap = cabbageCap(size, f.mother);
       if (f.mother) {
@@ -176,11 +216,12 @@ export function updateFood(world: World): void {
     food[kept++] = f;
   }
   food.length = kept;
+  plants -= clearPlantsUnder(world, due);
 
   const expected = GROWTH_ATTEMPTS * world.settings.plantGrowth;
   const attempts = Math.floor(expected) + (chance(world, expected % 1) ? 1 : 0);
   for (let i = 0; i < attempts && plants < MAX_PLANTS; i++) {
-    if (sprout(world)) plants++;
+    if (sprout(world, cabbages)) plants++;
   }
 }
 
@@ -188,7 +229,8 @@ export function updateFood(world: World): void {
 export function seedPlants(world: World, count: number): void {
   const target = Math.min(count, MAX_PLANTS - countPlants(world));
   let placed = 0;
+  const cabbages = cabbagesOf(world);
   for (let i = 0; placed < target && i < target * 30; i++) {
-    if (sprout(world, false)) placed++;
+    if (sprout(world, cabbages, false)) placed++;
   }
 }

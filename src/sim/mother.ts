@@ -7,7 +7,7 @@ import { CELL, COLS, ROWS } from '../core/config';
 import { randInt } from '../core/rng';
 import { TERRAIN } from '../core/types';
 import type { Food, World } from '../core/types';
-import { GROW_TICKS, cabbageRadius } from './food';
+import { GROW_TICKS, clearPlantsUnder, cabbageRadius } from './food';
 import { emit } from './events';
 
 export const MAX_MOTHERS = 3;
@@ -79,6 +79,7 @@ export function promote(world: World, f: Food): boolean {
   f.mother = true;
   f.name = MOTHER_NAMES[randInt(world, MOTHER_NAMES.length)];
   f.age = Math.max(f.age, GROW_TICKS);
+  clearPlantsUnder(world, [f]);
   emit(world, { kind: 'mother', detail: 'born', actor: f.name });
   return true;
 }
