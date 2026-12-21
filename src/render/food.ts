@@ -2,7 +2,7 @@
 import { clamp } from '../core/rng';
 import type { Food } from '../core/types';
 import { TAU } from './creature';
-import { CABBAGE_ENERGY, GIANT_RADIUS, SLAB_ENERGY } from '../sim/food';
+import { GIANT_RADIUS, SLAB_ENERGY, cabbageCap, cabbageRadius, cabbageSize } from '../sim/food';
 import type { SpriteCache } from './sprites';
 
 export const TOXIC = 0.25;
@@ -251,7 +251,7 @@ function slab(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: bool
 }
 
 /** A leaf: a pointed oval along +x from the origin, with a central vein and side veins. */
-function leaf(ctx: CanvasRenderingContext2D, len: number, wid: number, fill: string, line: string, fine: boolean, frill: number): void {
+function leaf(ctx: CanvasRenderingContext2D, len: number, wid: number, fill: string, line: string, fine: boolean, frill: number, veins = 3): void {
   ctx.beginPath();
   const steps = 18;
   for (let i = 0; i <= steps * 2; i++) {
@@ -271,8 +271,8 @@ function leaf(ctx: CanvasRenderingContext2D, len: number, wid: number, fill: str
   ctx.beginPath();
   ctx.moveTo(len * 0.05, 0);
   ctx.lineTo(len * 0.95, 0);
-  for (let i = 1; i <= 3; i++) {
-    const x = len * (0.18 + i * 0.2);
+  for (let i = 1; i <= veins; i++) {
+    const x = len * (0.18 + i * (0.6 / veins));
     ctx.moveTo(x, 0);
     ctx.lineTo(x + len * 0.12, -wid * 0.6 * Math.sin((x / len) * Math.PI));
     ctx.moveTo(x, 0);
@@ -281,11 +281,31 @@ function leaf(ctx: CanvasRenderingContext2D, len: number, wid: number, fill: str
   ctx.stroke();
 }
 
-/** A giant cabbage: frilly overlapping leaves with veins around a pale heart, dewy, and with the odd visitor. */
+/** Darkens a #rrggbb colour towards a deep green by k (0..1): old cabbages are a richer green. */
+function deepen(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c: number, to: number) => Math.round(c + (to - c) * k);
+  return `rgb(${mix((n >> 16) & 255, 20)},${mix((n >> 8) & 255, 80)},${mix(n & 255, 28)})`;
+}
+
+/** Leaf layers, outermost first: [scale, leaves, fill, rotation offset, size that brings the layer in]. */
+const LAYERS: readonly (readonly [number, number, string, number, number])[] = [
+  [1.05, 8, '#43a037', 0, 0],
+  [0.9, 9, '#58b03c', 0.3, 0.67],
+  [0.72, 7, '#6cc24a', 0.5, 0],
+  [0.62, 8, '#7acb52', 0.9, 0.33],
+  [0.5, 6, '#8bd65e', 0.2, 0],
+  [0.38, 6, '#9ade6c', 0.6, 0.9],
+];
+
+/** A giant cabbage: frilly overlapping leaves with veins around a pale heart, dewy, and with the odd visitor. It gains layers, dew and visitors as it grows. */
 function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: boolean): void {
-  const left = clamp(f.energy / CABBAGE_ENERGY, 0, 1);
-  const r = GIANT_RADIUS * (0.55 + 0.45 * left);
+  const size = cabbageSize(f.age);
+  const grown = (size - 1) / 2; // 0 when new, 1 when fully grown
+  const left = clamp(f.energy / cabbageCap(size), 0, 1);
+  const r = cabbageRadius(f) * (0.55 + 0.45 * left);
   const eaten = 1 - left;
+  const deep = 0.28 * grown;
   ctx.save();
   ctx.translate(f.x, f.y);
   ctx.lineJoin = 'round';
@@ -296,30 +316,27 @@ function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: b
   ctx.fill();
   // silhouette with the nibbled edge; everything else is clipped to it
   chewed(ctx, r, r, eaten, f.id);
-  ctx.fillStyle = '#2f7a2c';
+  ctx.fillStyle = deepen('#2f7a2c', deep);
   ctx.strokeStyle = '#1f5a1c';
-  ctx.lineWidth = Math.max(1.5, r * 0.05);
+  ctx.lineWidth = Math.max(1.5, r * 0.05 / Math.sqrt(size));
   ctx.fill();
   ctx.save();
   chewed(ctx, r, r, eaten, f.id);
   ctx.clip();
-  ctx.lineWidth = Math.max(1, r * 0.035);
-  // outer leaves, then ever tighter layers
-  const outer = 8;
-  for (let i = 0; i < outer; i++) {
-    ctx.save();
-    ctx.rotate((i / outer) * TAU + f.id);
-    leaf(ctx, r * 1.05, r * 0.5, i % 2 ? '#4fa83a' : '#43a037', '#2a6d28', fine, 0.07);
-    ctx.restore();
-  }
-  for (const [scale, fill, count, offset] of [[0.72, '#6cc24a', 7, 0.5], [0.5, '#8bd65e', 6, 0.2]] as const) {
-    for (let i = 0; i < count; i++) {
+  ctx.lineWidth = Math.max(1, r * 0.035 / Math.sqrt(size));
+  // outer leaves, then ever tighter layers: three at first, six when fully grown
+  const veins = 3 + Math.round(3 * grown);
+  LAYERS.forEach(([scale, count, fill, offset, from], layer) => {
+    if (grown < from) return;
+    const leaves = layer === 0 ? count + Math.round(4 * grown) : count;
+    for (let i = 0; i < leaves; i++) {
       ctx.save();
-      ctx.rotate((i / count) * TAU + f.id * 0.6 + offset);
-      leaf(ctx, r * scale, r * scale * 0.5, fill, '#3d8a35', fine, 0.04);
+      ctx.rotate((i / leaves) * TAU + f.id * (layer % 2 ? 1 : 0.6) + offset);
+      const hue = layer === 0 && i % 2 ? '#4fa83a' : fill;
+      leaf(ctx, r * scale, r * scale * 0.5, deepen(hue, deep), deepen('#2a6d28', deep), fine, layer === 0 ? 0.07 : 0.04, veins);
       ctx.restore();
     }
-  }
+  });
   ctx.fillStyle = '#c9f09a';
   ctx.strokeStyle = '#6aa83e';
   ctx.beginPath();
@@ -333,10 +350,11 @@ function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: b
   ctx.fill();
   ctx.stroke();
   if (fine) {
-    // dew
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.4 + f.id, d = r * (0.3 + 0.55 * ((i * 37) % 10) / 10);
-      const x = Math.cos(a) * d, y = Math.sin(a) * d, dr = r * (0.035 + 0.02 * (i % 3));
+    // dew: more drops on a bigger cabbage, always in the same places
+    const drops = 9 + Math.round(15 * grown);
+    for (let i = 0; i < drops; i++) {
+      const a = i * 2.4 + f.id, d = r * (0.3 + 0.6 * ((i * 37) % 10) / 10);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d, dr = r * (0.035 + 0.02 * (i % 3)) * (1 - 0.3 * grown);
       ctx.fillStyle = 'rgba(225,246,255,0.8)';
       ctx.strokeStyle = 'rgba(30,90,110,0.5)';
       ctx.lineWidth = Math.max(0.8, r * 0.015);
@@ -356,15 +374,22 @@ function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: b
     ctx.fill();
   }
   ctx.restore();
-  if (fine && left > 0.45) visitors(ctx, f, r, timeMs);
+  if (fine && left > 0.45) visitors(ctx, f, r, timeMs, 1 + Math.round(2 * grown));
   ctx.restore();
 }
 
 /** A ladybird that sits still and a caterpillar that has all the time in the world. */
-function visitors(ctx: CanvasRenderingContext2D, f: Food, r: number, timeMs: number): void {
-  const a = (f.id * 0.9) % TAU, d = r * 0.58;
+function visitors(ctx: CanvasRenderingContext2D, f: Food, r: number, timeMs: number, count = 1): void {
+  for (let k = 0; k < count; k++) {
+    const a = (f.id * 0.9 + k * 2.1) % TAU, d = r * (0.58 + 0.12 * k);
+    ladybird(ctx, r, Math.cos(a) * d, Math.sin(a) * d);
+  }
+  for (let k = 0; k < (count > 2 ? 2 : 1); k++) caterpillar(ctx, f, r, timeMs, k);
+}
+
+function ladybird(ctx: CanvasRenderingContext2D, r: number, px: number, py: number): void {
   ctx.save();
-  ctx.translate(Math.cos(a) * d, Math.sin(a) * d);
+  ctx.translate(px, py);
   ctx.fillStyle = '#d6322a';
   ctx.strokeStyle = '#1b1b1f';
   ctx.lineWidth = Math.max(0.8, r * 0.015);
@@ -382,11 +407,15 @@ function visitors(ctx: CanvasRenderingContext2D, f: Food, r: number, timeMs: num
   ctx.arc(r * 0.075, 0, r * 0.03, 0, TAU);
   ctx.fill();
   ctx.restore();
-  // caterpillar inching around the middle
-  const t = timeMs * 0.0002 + f.id;
+}
+
+/** A caterpillar inching around the middle. */
+function caterpillar(ctx: CanvasRenderingContext2D, f: Food, r: number, timeMs: number, k: number): void {
+  const t = timeMs * 0.0002 * (k ? -0.7 : 1) + f.id + k * 3;
+  const ring = r * (0.42 + 0.3 * k);
   for (let i = 3; i >= 0; i--) {
     const ang = t - i * 0.11;
-    const x = Math.cos(ang) * r * 0.42, y = Math.sin(ang) * r * 0.42 + Math.sin(timeMs * 0.01 + i) * r * 0.012;
+    const x = Math.cos(ang) * ring, y = Math.sin(ang) * ring + Math.sin(timeMs * 0.01 + i) * r * 0.012;
     ctx.fillStyle = i === 0 ? '#e9d34a' : '#b8e04a';
     ctx.strokeStyle = '#4c6b14';
     ctx.lineWidth = Math.max(0.8, r * 0.015);

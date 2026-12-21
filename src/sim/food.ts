@@ -1,4 +1,4 @@
-import { WORLD_H, WORLD_W } from '../core/config';
+import { TICKS_PER_SECOND, WORLD_H, WORLD_W } from '../core/config';
 import { chance, clamp, rand, randInt, randRange } from '../core/rng';
 import type { Food, Giant, TerrainKind, World } from '../core/types';
 import { terrainAt } from './terrain';
@@ -27,10 +27,30 @@ export const SLAB_ENERGY = 1800;
 /** Energy a slab loses per tick whether or not anyone eats it: gone after about two days (600 ticks). */
 export const SLAB_ROT = SLAB_ENERGY / 600;
 export const CABBAGE_ENERGY = 1000;
-/** Energy a nibbled cabbage regrows per tick, up to CABBAGE_ENERGY. */
+/** Energy a nibbled cabbage regrows per tick at starting size (a bigger one regrows more slowly), up to its cap. */
 export const CABBAGE_REGROW = 0.7;
 /** Energy a herbivore takes from a cabbage per tick, per unit of size. */
 export const CABBAGE_BITE = 5;
+
+/** Ticks a cabbage takes to reach full size if left alone: 6 days (a day is 10 seconds at 30 ticks a second). */
+export const GROW_TICKS = 6 * 10 * TICKS_PER_SECOND;
+/** A fully grown cabbage is this many times as wide as a new one. */
+export const CABBAGE_MAX_SCALE = 3;
+
+/** How big a cabbage of this age is, as a multiple of its starting size: 1 when new, CABBAGE_MAX_SCALE when grown. */
+export function cabbageSize(age?: number): number {
+  const t = Math.min(Math.max(age ?? 0, 0) / GROW_TICKS, 1);
+  return 1 + (CABBAGE_MAX_SCALE - 1) * t;
+}
+
+/** The most energy a cabbage of this size holds: it grows with its area. */
+export const cabbageCap = (size: number) => CABBAGE_ENERGY * size * size;
+
+/** How far from its centre a mouth can still reach a giant: grown for cabbages, fixed for slabs. */
+export const cabbageRadius = (f: Food) => (f.giant === 'cabbage' ? GIANT_RADIUS * cabbageSize(f.age) : GIANT_RADIUS);
+
+/** How much wider a cabbage has grown than its starting radius: 0 for a new one. Vision and queries reach this much further. */
+export const cabbageExtra = (f: Food) => cabbageRadius(f) - GIANT_RADIUS;
 
 export const GIANT_ENERGY: Record<Giant, number> = { slab: SLAB_ENERGY, cabbage: CABBAGE_ENERGY };
 
@@ -99,7 +119,9 @@ export function updateFood(world: World): void {
     } else if (f.giant === 'cabbage') {
       // A cabbage does not wither; it regrows until somebody eats the last of it.
       if (f.energy <= 0 || terrainAt(world.terrain, f.x, f.y) === 'rock') continue;
-      f.energy = Math.min(CABBAGE_ENERGY, f.energy + CABBAGE_REGROW);
+      const size = cabbageSize(f.age);
+      const cap = cabbageCap(size);
+      if (f.energy < cap) f.energy = Math.min(cap, f.energy + CABBAGE_REGROW / size);
     } else {
       if (f.energy <= 0 || terrainAt(world.terrain, f.x, f.y) === 'rock') continue;
       if (f.age > PLANT_LIFE * (0.5 + (f.id % 100) / 100)) continue;

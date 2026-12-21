@@ -12,7 +12,7 @@ import { magpieInstincts } from './magpies';
 import { crewCounts, updateCrew } from './crew';
 import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
-import { seedPlants, updateFood } from './food';
+import { cabbageExtra, seedPlants, updateFood } from './food';
 import {
   addAncestor, addCreature, addStartingForms, applySafetyNet, maxAge, pruneLineage, recordDeath, sampleStats,
   updatePopulationMilestones, updateRecords,
@@ -89,6 +89,8 @@ export function stepWorld(world: World): void {
 
   const foodHash = new SpatialHash<Food>(HASH_CELL);
   for (const f of world.food) foodHash.insert(f);
+  // A grown cabbage is sensed from its edge: any whose edge, but not centre, is in sight join the nearby food.
+  const grown = world.food.filter((f) => f.giant === 'cabbage' && cabbageExtra(f) > 0);
   const callHash = new SpatialHash<Call>(HASH_CELL * 2);
   for (const k of world.calls) callHash.insert(k);
   const tick: Tick = {
@@ -106,6 +108,10 @@ export function stepWorld(world: World): void {
     // Even the shortest sight outreaches every interaction, so one query serves both.
     const range = visionRange(c);
     const nearFood = foodHash.query(c.x, c.y, range);
+    for (const f of grown) {
+      const d = Math.hypot(f.x - c.x, f.y - c.y);
+      if (d > range && d <= range + cabbageExtra(f)) nearFood.push(f);
+    }
     const nearCreatures = tick.creatures.query(c.x, c.y, range);
     c.inputs = sense(world, c, nearFood, nearCreatures, callHash);
     const thought = think(c.brain, c.inputs, c.hidden);

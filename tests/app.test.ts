@@ -279,6 +279,13 @@ describe('pointer tools', () => {
       { type: 'blocks', x: 400, y: 300 },
     ]);
   });
+  it('fertiliser tool sends a fertilise command on click', async () => {
+    const { c, tools, log } = await pointerRig();
+    c.setTool({ type: 'fertiliser' });
+    tools.down(1, 0, 320, 310);
+    tools.up(1);
+    expect(log.applied).toEqual([{ type: 'fertilise', x: 320, y: 310 }]);
+  });
   it('magpies tool sends a magpie spawn', async () => {
     const { c, tools, log } = await pointerRig();
     c.setTool({ type: 'magpies' });

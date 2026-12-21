@@ -2,6 +2,7 @@ import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
 import { carriedScale, shelterRadius } from '../sim/forts';
 import { maxEnergy } from '../sim/lifecycle';
+import { CABBAGE_MAX_SCALE, GIANT_RADIUS } from '../sim/food';
 import type { Creature, World } from '../core/types';
 import {
   clampCamera, panBy, screenToWorld, visibleRect, worldToScreen, zoomAtPoint, type Camera, type View,
@@ -154,7 +155,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.drawImage(ground, 0, 0, WORLD_W, WORLD_H);
 
       drawScent(world, rect);
-      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? 140 : 20)), zoom, view.timeMs);
+      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? GIANT_RADIUS * (CABBAGE_MAX_SCALE + 0.5) : 20)), zoom, view.timeMs);
 
       for (const call of world.calls) {
         const k = call.age / CALL_LIFE;

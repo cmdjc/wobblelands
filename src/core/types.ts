@@ -227,6 +227,7 @@ export interface StatSample {
 export type Command =
   | { type: 'food'; x: number; y: number; meat: boolean; toxic: boolean }
   | { type: 'giant'; x: number; y: number; giant: Giant }
+  | { type: 'fertilise'; x: number; y: number }
   | { type: 'spawn'; x: number; y: number; fromId?: number; form?: Form }
   | { type: 'smite'; creatureId: number }
   | { type: 'meteor'; x: number; y: number; radius: number }
