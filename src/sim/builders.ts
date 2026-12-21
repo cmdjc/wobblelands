@@ -31,13 +31,13 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.
 interface Source { kind: Block; x: number; y: number }
 
 /** The nearest forest (wood) and rock (stone) cells around c, by cell centre. */
-function scanSources(world: World, c: Creature): Record<Block, Source | null> {
+function scanSources(world: World, c: Creature, reach = SCAN_CELLS): Record<Block, Source | null> {
   const t = world.terrain;
   const c0 = Math.floor(c.x / CELL), r0 = Math.floor(c.y / CELL);
   const found: Record<Block, Source | null> = { wood: null, stone: null };
   const best: Record<Block, number> = { wood: Infinity, stone: Infinity };
-  for (let r = Math.max(0, r0 - SCAN_CELLS); r <= Math.min(t.rows - 1, r0 + SCAN_CELLS); r++) {
-    for (let col = Math.max(0, c0 - SCAN_CELLS); col <= Math.min(t.cols - 1, c0 + SCAN_CELLS); col++) {
+  for (let r = Math.max(0, r0 - reach); r <= Math.min(t.rows - 1, r0 + reach); r++) {
+    for (let col = Math.max(0, c0 - reach); col <= Math.min(t.cols - 1, c0 + reach); col++) {
       const x = (col + 0.5) * CELL, y = (r + 0.5) * CELL;
       const kind: TerrainKind = terrainAt(t, x, y);
       const block: Block | null = kind === 'forest' ? 'wood' : kind === 'rock' ? 'stone' : null;
@@ -150,7 +150,9 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
     } else steer(c, pile.x, pile.y);
     return;
   }
-  const sources = scanSources(world, c);
+  let sources = scanSources(world, c);
+  // Nothing in sight: head for the nearest forest or rock anywhere, rather than wander off and perish.
+  if (!sources.wood && !sources.stone) sources = scanSources(world, c, Math.max(world.terrain.cols, world.terrain.rows));
   const source = (wantStone ? sources.stone ?? sources.wood : sources.wood ?? sources.stone);
   if (!source) { c.work = 0; return; } // nothing to do: wander
   if (atSource(world, c, source)) {

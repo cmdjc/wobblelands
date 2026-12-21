@@ -65,6 +65,19 @@ const forest = (w: World, x: number, y: number, r = 40) => paintTerrain(w.terrai
 const rock = (w: World, x: number, y: number, r = 20) => paintTerrain(w.terrain, x, y, r, 'rock');
 const events = (w: World, kind: string) => w.events.filter((e) => e.kind === kind);
 
+describe('builders far from any forest or rock', () => {
+  it('walk to the distant forest and start work instead of wandering', () => {
+    const w = lab();
+    w.terrain.cells.fill(TERRAIN.indexOf('desert'));
+    forest(w, 800, 600, 80); // some 15 cells from the builder, well beyond its scan
+    const b = builder(w, 1400, 600);
+    run(w, 1500);
+    expect(alive(w, b)).toBe(true);
+    expect(Math.hypot(b.x - 800, b.y - 600)).toBeLessThan(200);
+    expect(w.forts.length + (b.carrying ? 1 : 0)).toBeGreaterThan(0);
+  });
+});
+
 describe('builder form', () => {
   it('is tiny, hard-hatted by genome, and has its own species', () => {
     const w = lab();

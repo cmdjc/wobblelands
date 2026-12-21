@@ -36,6 +36,7 @@ Status: all four stages complete (2026-12-21)
   blocks near forest/rock; crew feeds, heals and nudges; obligate rules for both species.
 - Tests: loading happens; aboard creatures take no damage; healing and food; crewless titan weakens; builders off
   titan cannot breed; balance run of several seeds.
+- Fix: a builder with no forest or rock within 8 cells now heads for the nearest one anywhere instead of wandering (seed s1 lost its whole starting crew in the desert).
 
 ## Stage 4: Cannons, toppling, polish
 - Cannon count from size and blocks; fire at brutes and hungry carnivores; killable by a mob; toppling smashes the
