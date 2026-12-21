@@ -10,7 +10,7 @@ import {
 } from './camera';
 import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
 import { drawEffect } from './effects';
-import { drawFood } from './food';
+import { VINE_REACH, drawFood, drawVines } from './food';
 import { drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
 import { PUFF_LIFE, createStepFx } from './steps';
 import { cannonCount } from '../sim/cannons';
@@ -159,6 +159,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.drawImage(ground, 0, 0, WORLD_W, WORLD_H);
 
       drawScent(world, rect);
+      drawVines(ctx, world.food.filter((f) => f.vines !== undefined && f.vines.length > 0 && seen(f.x, f.y, VINE_REACH)), zoom, view.timeMs);
       drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? GIANT_RADIUS * (CABBAGE_MAX_SCALE + 0.5) : 20)), zoom, view.timeMs);
 
       for (const call of world.calls) {

@@ -1,7 +1,7 @@
 /** Save files and replay. Imported files are untrusted, so every field the app reads is checked. */
 import { COLS, HIDDEN, ROWS, WORLD_H, WORLD_W } from '../core/config';
 import { BLOCKS, BRAIN_INPUTS, BRAIN_OUTPUTS, FORMS, GIANTS, TERRAIN } from '../core/types';
-import type { DeathCause, EventKind, LoggedCommand, Mood, Settings, World } from '../core/types';
+import type { DeathCause, EventKind, LoggedCommand, Mood, Settings, Vine, World } from '../core/types';
 import { randomBrain } from './brain';
 import { CANNON_COOLDOWN } from './cannons';
 import { applyCommand, cleanCommand, SETTING_RANGES } from './commands';
@@ -40,9 +40,10 @@ const oneOf = (options: readonly unknown[]): Check => (v, p) => {
 };
 const nullable = (check: Check): Check => (v, p) => { if (v !== null) check(v, p); };
 const optional = (check: Check): Check => (v, p) => { if (v !== undefined) check(v, p); };
-const list = (item: Check, length?: number): Check => (v, p) => {
+const list = (item: Check, length?: number, max?: number): Check => (v, p) => {
   if (!Array.isArray(v)) fail(p, 'a list');
   if (length !== undefined && v.length !== length) fail(p, `a list of ${length}`);
+  if (max !== undefined && v.length > max) fail(p, `a list of at most ${max}`);
   v.forEach((x, i) => item(x, `${p}[${i}]`));
 };
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -65,7 +66,7 @@ const MOODS = Object.keys({
 } satisfies Record<Mood, 0>);
 const EVENT_KINDS = Object.keys({
   birth: 0, death: 0, kill: 0, 'first-meal': 0, 'first-kill': 0, 'first-sex': 0, speciation: 0, extinction: 0,
-  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0,
+  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0, vine: 0,
 } satisfies Record<EventKind, 0>);
 
 const id = int(0);
@@ -110,6 +111,9 @@ function worldCheck(brainLength: number): Check {
     })),
     food: list(shape<World['food'][number]>({
       id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: optional(tick),
+      vines: optional(list(shape<Vine>({
+        angle: num(-100, 100), length: num(1, 2000), grown: num(0, 2000), sprouted: bool,
+      }), undefined, 3)), parent: optional(id),
     })),
     blocks: optional(list(shape<World['blocks'][number]>({ id, x, y, kind: oneOf(BLOCKS), count: int(0) }))),
     forts: optional(list(shape<World['forts'][number]>({

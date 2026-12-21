@@ -6,7 +6,11 @@ Status: draft, awaiting design approval (2026-12-21)
 
 ## Progress
 - [x] Stage 1: Growing cabbages (age, size, food, bites, regrowth, art detail) and the Fertiliser tool (merged; 532 tests; finding: blobs eat all cabbages before they grow in default worlds, defences in Stage 3b should fix)
-- [ ] Stage 2 (now built after Stage 4): Vines and baby cabbages, separate cabbage cap
+- [x] Stage 2 (now built after Stage 4): Vines and baby cabbages, separate cabbage cap
+  - Stage 2 built: `src/sim/vines.ts` (VINE_GAP 300, creep 150 ticks, length 200..400, spread >= 1 rad, tip clear of other
+    cabbages by 60 and on land), `Food.vines?`/`Food.parent?`, MAX_CABBAGES 60 separate from MAX_GIANTS 12 (slabs), `vine` event,
+    `drawVines`. Balance (3 seeds x 5000 ticks, 4 fertilised cabbages): cabbages peak 11-14, babies 9-12, but herds eat them all by
+    ticks 3000-5000, so spread shows without taking over; patch and mother (Stage 3, 4b) are what should make it last.
 - [ ] Stage 3: Cabbage-patch terrain, seedlings, climate, leaf blocks for builders and magpies
 - [ ] Stage 4 (ORDER: build next, before Stages 2 and 3; user chose defences first): Defences: cabbage guards (new tiny species), thorny leaves scaling with size, titans are friends; and the mother cabbage (12x, names, vines/patch spread from it, landmark for titans and builders). NOTE: consider doing the defences before Stage 2 so cabbages survive long enough to spread
   - Stage 4a (defences) built: new form `guard` (`src/sim/guards.ts`, `FORM_CAP.guard` 24), thorns, `Creature.home`, death cause

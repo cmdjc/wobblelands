@@ -115,6 +115,17 @@ export interface Fort {
 export const GIANTS = ['slab', 'cabbage'] as const;
 export type Giant = (typeof GIANTS)[number];
 
+/** A runner a mature cabbage sends out. A baby cabbage sprouts at its tip once `grown` reaches `length`. */
+export interface Vine {
+  /** Direction from the cabbage's centre, radians. */
+  angle: number;
+  /** Units from the cabbage's rim to the tip, fixed when the vine starts. */
+  length: number;
+  /** How far the tip has crept, 0..length. */
+  grown: number;
+  sprouted: boolean;
+}
+
 export interface Food {
   id: number;
   kind: 'plant' | 'meat';
@@ -125,6 +136,10 @@ export interface Food {
   energy: number;
   toxicity: number;      // 0..1
   age: number;
+  /** Cabbages only: up to 3 vines. Absent when none. */
+  vines?: Vine[];
+  /** A baby cabbage: id of the cabbage whose vine it grew from. */
+  parent?: number;
 }
 
 export interface Call { x: number; y: number; from: number; age: number }
@@ -158,7 +173,7 @@ export interface Ancestor {
 export type EventKind =
   | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
   | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
-  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard';
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard' | 'vine';
 
 export interface SimEvent {
   id: number;

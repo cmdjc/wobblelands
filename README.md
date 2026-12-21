@@ -56,6 +56,11 @@ extra leaf layers, dew and visitors on the way. A bigger cabbage holds more food
 grown), gives bigger bites and regrows more slowly. The **Fertiliser** tool jumps a cabbage straight to full size.
 In a crowded world the herds will often eat a cabbage down long before it gets there.
 
+A grown, well-fed cabbage (60% of full size, 70% of its energy cap) sends out a **vine** about once a day, up to three,
+each 200 to 400 units long. The vine creeps along the ground for about half a day and a baby cabbage sprouts at its tip, on
+land and clear of other cabbages. The vine stays drawn until its parent is eaten away. Fertiliser starts two vines at once.
+Cabbages have their own limit of 60 (the ham slabs keep theirs, 12).
+
 Big cabbages now fight back. From size 1.5 a cabbage hatches **cabbage guards**, tiny armoured bugs in green helmets that
 live on it, one every half a day up to four on a full-grown cabbage, and bite any blob that dawdles in its zone. The
 bigger the cabbage, the harder they bite. Its outer leaves grow thorns (from size 1.6 you can see them) that prick

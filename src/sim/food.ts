@@ -22,7 +22,10 @@ export const MEAT_MIN = 1;
 
 /** Giant food. Radius is how far from its centre a mouth can still reach it. */
 export const GIANT_RADIUS = 52;
+/** Giant slabs at most (cabbages have their own, larger limit). */
 export const MAX_GIANTS = 12;
+/** Cabbages at most, however they came: placed, planted or sprouted from a vine. */
+export const MAX_CABBAGES = 60;
 export const SLAB_ENERGY = 1800;
 /** Energy a slab loses per tick whether or not anyone eats it: gone after about two days (600 ticks). */
 export const SLAB_ROT = SLAB_ENERGY / 600;
@@ -54,11 +57,14 @@ export const cabbageExtra = (f: Food) => cabbageRadius(f) - GIANT_RADIUS;
 
 export const GIANT_ENERGY: Record<Giant, number> = { slab: SLAB_ENERGY, cabbage: CABBAGE_ENERGY };
 
-export const countGiants = (world: World) => world.food.reduce((n, f) => n + (f.giant ? 1 : 0), 0);
+/** How many giants of this kind there are. */
+export const countGiants = (world: World, giant: Giant) => world.food.reduce((n, f) => n + (f.giant === giant ? 1 : 0), 0);
 
-/** A giant slab or cabbage. Returns false (and does nothing) if the world already has MAX_GIANTS. */
+export const GIANT_CAP: Record<Giant, number> = { slab: MAX_GIANTS, cabbage: MAX_CABBAGES };
+
+/** A giant slab or cabbage. Returns false (and does nothing) if the world already has the most of that kind. */
 export function addGiant(world: World, giant: Giant, x: number, y: number): boolean {
-  if (countGiants(world) >= MAX_GIANTS) return false;
+  if (countGiants(world, giant) >= GIANT_CAP[giant]) return false;
   addFood(world, giant === 'slab' ? 'meat' : 'plant', x, y, GIANT_ENERGY[giant], 0);
   world.food[world.food.length - 1].giant = giant;
   return true;

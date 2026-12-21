@@ -245,7 +245,7 @@ describe('giant food', () => {
 
   it('there is a limit to how many exist', () => {
     const w = lab();
-    for (let i = 0; i < MAX_GIANTS; i++) expect(addGiant(w, 'cabbage', 100 + i * 50, 100)).toBe(true);
+    for (let i = 0; i < MAX_GIANTS; i++) expect(addGiant(w, 'slab', 100 + i * 50, 100)).toBe(true);
     expect(addGiant(w, 'slab', 100, 300)).toBe(false);
     expect(w.food).toHaveLength(MAX_GIANTS);
   });
