@@ -77,6 +77,17 @@ collect wood and stone wherever the titan stands on or beside forest or rock. Th
 - **Toppling**: if a titan carrying a fort dies, from anything, the fort comes apart into loose piles of blocks, the
   crew tumble out hurt (but never killed by the fall), and the builders start collecting the pieces to build again.
 
+## Magpies
+
+**Magpies** are small blue-black birds with a white belly, a long tail and an orange beak, and they are thieves. A magpie
+lifts one block at a time from a loose pile or from a fort left standing on the ground (never from one a titan is
+carrying or loading, and not from a fort with fewer than three blocks), flies it to a **nest** within about 300 units and
+sets it down there as a new pile. A magpie with nothing in sight to steal drifts towards the nearest robbable pile or fort anywhere on the map. The builders will notice sooner or later, and carry it back. A fort that is robbed down
+to nothing stays where it is as an empty site. Magpies never bite, they flee from carnivores and brutes, and a hungry one
+eats plants and nothing else. Three start in a new world (at most 12), and they split when fed. The **Magpies** tool
+releases a pair, and a pair may wander in when there are none. They are small enough for a brute or a carnivore to eat,
+but cannons never fire on them.
+
 ## Saving
 
 The world autosaves in the browser about every 20 seconds and when you leave the page, and is

@@ -46,8 +46,8 @@ export const BRAIN_OUTPUTS = [
 export type DeathCause =
   | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose' | 'mobbed';
 
-/** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes; builders are tiny hard-hatted creatures that raise forts. */
-export const FORMS = ['blob', 'brute', 'dart', 'titan', 'builder'] as const;
+/** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes; builders are tiny hard-hatted creatures that raise forts; magpies are small blue-black thieves that carry blocks off to a nest. */
+export const FORMS = ['blob', 'brute', 'dart', 'titan', 'builder', 'magpie'] as const;
 export type Form = (typeof FORMS)[number];
 
 export type Mood = 'idle' | 'eating' | 'attacking' | 'hurt' | 'love' | 'calling' | 'sharing';
@@ -79,12 +79,16 @@ export interface Creature {
   attackCooldown: number;
   mood: Mood;
   protected: boolean;    // god-protected: cannot die
-  /** A builder's load; absent or null when empty. */
+  /** A builder's or magpie's load; absent or null when empty. */
   carrying?: Block | null;
-  /** Builders only: ticks spent quarrying; negative while setting a block down. */
+  /** Builders: ticks spent quarrying; negative while setting a block down. Magpies: ticks left before the next theft. */
   work?: number;
   /** Builders only: the titan this builder is riding on, if any. */
   rideOn?: number | null;
+  /** Magpies only: where stolen blocks are dropped. Chosen on the first theft; children inherit it. */
+  nest?: { x: number; y: number };
+  /** Magpies only: the tick of the last theft that was announced. */
+  stoleAt?: number;
 }
 
 /** What builders carry. */
@@ -152,7 +156,7 @@ export interface Ancestor {
 export type EventKind =
   | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
   | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
-  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build';
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal';
 
 export interface SimEvent {
   id: number;

@@ -8,7 +8,7 @@ import { mutateBrain, randomBrain } from './brain';
 import { emit } from './events';
 import { addFood } from './food';
 import { mutateGenome, randomGenome } from './genome';
-import { FORM_CAP, builderGenome, bruteGenome, dartGenome, pinGenome, titanGenome } from './forms';
+import { FORM_CAP, builderGenome, bruteGenome, dartGenome, magpieGenome, pinGenome, titanGenome } from './forms';
 import { assignSpecies } from './species';
 import { terrainAt } from './terrain';
 
@@ -89,6 +89,7 @@ export function addCreature(world: World, init: NewCreature): Creature {
   world.lineage[id] = {
     id, name: c.name, speciesId, parents: [...c.parents], born: world.tick, died: null, cause: null,
   };
+  if (form === 'magpie' && parents[0]?.nest) c.nest = { ...parents[0].nest };
   for (const p of parents) p.children++;
   const [parent] = parents;
   if (parent) {
@@ -157,6 +158,8 @@ export const START_DART_PACKS = 2;
 export const PACK_SPREAD = 14;
 export const START_BUILDERS = 5;
 export const BUILDER_CREW = 3;
+export const START_MAGPIES = 3;
+export const MAGPIE_FLOCK = 2;
 
 const founderGenome = (world: World): Genome =>
   world.species[0]?.founder ?? randomGenome(world);
@@ -186,6 +189,21 @@ export function addBuilderCrew(world: World, x: number, y: number, n = BUILDER_C
   return crew;
 }
 
+/** A flock of magpies close together. Stops at the magpie cap and at maxCreatures; returns who was added. */
+export function addMagpies(world: World, x: number, y: number, n = MAGPIE_FLOCK): Creature[] {
+  const have = world.creatures.filter((c) => c.form === 'magpie').length;
+  const room = Math.min(n, FORM_CAP.magpie - have, world.settings.maxCreatures - world.creatures.length);
+  const flock: Creature[] = [];
+  for (let i = 0; i < room; i++) {
+    const angle = (i / Math.max(1, room)) * Math.PI * 2;
+    flock.push(addCreature(world, {
+      x: x + Math.cos(angle) * PACK_SPREAD, y: y + Math.sin(angle) * PACK_SPREAD,
+      form: 'magpie', genome: magpieGenome(founderGenome(world)), brain: ancestorBrain(world),
+    }));
+  }
+  return flock;
+}
+
 /** Three darts, close together, which is the whole point of them. */
 export function addDartPack(world: World, x: number, y: number): Creature[] {
   const pack: Creature[] = [];
@@ -205,6 +223,7 @@ export function addStartingForms(world: World): void {
   for (let i = 0; i < START_DART_PACKS; i++) addDartPack(world, ...spot(world));
   addBuilderCrew(world, ...spot(world), START_BUILDERS);
   addTitan(world, ...spot(world));
+  addMagpies(world, ...spot(world), START_MAGPIES);
 }
 const spot = (world: World): [number, number] => {
   const { x, y } = openSpot(world);

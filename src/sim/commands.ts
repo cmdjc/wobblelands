@@ -10,7 +10,7 @@ import { crossoverBrain, mutateBrain } from './brain';
 import { GOD_EVENT_GAP, impact, mutationBoost } from './disasters';
 import { emit } from './events';
 import { addFood, addGiant, MAX_PLANTS, PLANT_ENERGY } from './food';
-import { addAncestor, addBrute, addBuilderCrew, addCreature, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
+import { addAncestor, addBrute, addBuilderCrew, addCreature, addMagpies, MAGPIE_FLOCK, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
 import { isBlocked, paintTerrain, terrainAt } from './terrain';
 
 type NumericSetting = Exclude<keyof Settings, 'randomEvents'>;
@@ -173,6 +173,12 @@ function perform(world: World, command: Command): boolean {
         if (world.creatures.length + BUILDER_CREW > world.settings.maxCreatures) return false;
         if (addBuilderCrew(world, command.x, command.y).length === 0) return false;
         announce(world, 'builders');
+        return true;
+      }
+      if (command.form === 'magpie') {
+        if (world.creatures.length + MAGPIE_FLOCK > world.settings.maxCreatures) return false;
+        if (addMagpies(world, command.x, command.y).length === 0) return false;
+        announce(world, 'magpies');
         return true;
       }
       if (command.form === 'brute' || command.form === 'dart') {

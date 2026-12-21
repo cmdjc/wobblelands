@@ -11,6 +11,7 @@ export type Tool =
   | { type: 'darts' }
   | { type: 'builders' }
   | { type: 'blocks' }
+  | { type: 'magpies' }
   | { type: 'smite' }
   | { type: 'meteor' }
   | { type: 'paint'; terrain: TerrainKind };
