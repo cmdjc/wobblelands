@@ -44,10 +44,10 @@ export const BRAIN_OUTPUTS = [
 ] as const;
 
 export type DeathCause =
-  | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose' | 'mobbed';
+  | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose' | 'mobbed' | 'pricked';
 
-/** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes; builders are tiny hard-hatted creatures that raise forts; magpies are small blue-black thieves that carry blocks off to a nest. */
-export const FORMS = ['blob', 'brute', 'dart', 'titan', 'builder', 'magpie'] as const;
+/** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes; builders are tiny hard-hatted creatures that raise forts; magpies are small blue-black thieves that carry blocks off to a nest; guards are tiny armoured bugs that hatch from big cabbages and bite whoever overgrazes them. */
+export const FORMS = ['blob', 'brute', 'dart', 'titan', 'builder', 'magpie', 'guard'] as const;
 export type Form = (typeof FORMS)[number];
 
 export type Mood = 'idle' | 'eating' | 'attacking' | 'hurt' | 'love' | 'calling' | 'sharing';
@@ -89,6 +89,8 @@ export interface Creature {
   nest?: { x: number; y: number };
   /** Magpies only: the tick of the last theft that was announced. */
   stoleAt?: number;
+  /** Guards only: the id of the cabbage they live on and defend. Absent for guards the gods dropped far from any cabbage. */
+  home?: number;
 }
 
 /** What builders carry. */
@@ -156,7 +158,7 @@ export interface Ancestor {
 export type EventKind =
   | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
   | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
-  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal';
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard';
 
 export interface SimEvent {
   id: number;

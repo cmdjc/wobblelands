@@ -56,6 +56,13 @@ extra leaf layers, dew and visitors on the way. A bigger cabbage holds more food
 grown), gives bigger bites and regrows more slowly. The **Fertiliser** tool jumps a cabbage straight to full size.
 In a crowded world the herds will often eat a cabbage down long before it gets there.
 
+Big cabbages now fight back. From size 1.5 a cabbage hatches **cabbage guards**, tiny armoured bugs in green helmets that
+live on it, one every half a day up to four on a full-grown cabbage, and bite any blob that dawdles in its zone. The
+bigger the cabbage, the harder they bite. Its outer leaves grow thorns (from size 1.6 you can see them) that prick
+whoever eats from it, a little more the bigger it gets. A badly hurt blob stops eating and backs away. Baby cabbages have
+neither, titans are friends and get neither bites nor pricks, and builders and magpies are left alone. A guard dies if its cabbage is eaten away.
+The **Guards** tool drops two of them by the nearest cabbage. Even so a hungry herd can still eat a cabbage down, given a few days.
+
 The **Titan** is a giant, gentle blob with too many eyes, a mossy back and warts. It grazes (giant cabbages first),
 and stomps any brute that comes near, so brutes keep their distance. Ordinary bites do nothing to it: only a **mob**
 of about ten hungry carnivores, brutes and other desperate creatures biting at once will wear it down. Titans do not

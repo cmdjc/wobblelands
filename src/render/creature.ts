@@ -752,6 +752,97 @@ function magpie(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   }
 }
 
+/** A cabbage guard, spear to the right: a round shell with a pale ridge, a green helmet over a dark face, a little spear. */
+function guard(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
+  const full = p.lod === 2;
+  const h = Math.round(g.hue);
+  const lit = 18 + 14 * clamp(p.health, 0, 1);
+  const shell = `hsl(${h}, 50%, ${lit + 12}%)`;
+  const helm = `hsl(${h}, 70%, ${lit + 30}%)`;
+  const edge = `hsl(${h}, 55%, 10%)`;
+  const rim = '#eaf7bf'; // a pale outline so it shows against dark leaves
+  // a thrust of the spear when it bites
+  const jab = full && p.mood === 'attacking' ? 0.35 * (0.5 + 0.5 * Math.sin(p.phase * 3)) : 0;
+  if (full) {
+    // six little legs
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 0.1;
+    for (let i = 0; i < 3; i++) {
+      const x = -0.5 + i * 0.5;
+      const kick = Math.sin(p.phase * 1.8 + i * 2.1) * 0.15 * (0.3 + p.gait);
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(x, side * 0.6);
+        ctx.lineTo(x + kick, side * 1.05);
+        ctx.stroke();
+      }
+    }
+  }
+  // the spear: a thin shaft and a pale point
+  ctx.strokeStyle = '#5b4a2a';
+  ctx.lineWidth = 0.1;
+  ctx.beginPath();
+  ctx.moveTo(0.4, 0);
+  ctx.lineTo(1.75 + jab, 0);
+  ctx.stroke();
+  ctx.fillStyle = '#e8eef2';
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 0.06;
+  poly(ctx, [1.7 + jab, -0.16, 2.35 + jab, 0, 1.7 + jab, 0.16]);
+  // the body: a round shell
+  ctx.fillStyle = shell;
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 0.16;
+  ctx.beginPath();
+  ctx.ellipse(-0.25, 0, 1.05, 0.9, 0, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  if (p.lod > 0) {
+    // a pale ridge along the back, and the plates either side of it
+    ctx.strokeStyle = '#cfe8a6';
+    ctx.lineWidth = 0.1;
+    ctx.beginPath();
+    ctx.moveTo(-1.2, 0);
+    ctx.lineTo(0.2, 0);
+    ctx.stroke();
+    if (full) {
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 0.07;
+      for (const x of [-0.85, -0.4, 0.05]) {
+        ctx.beginPath();
+        ctx.moveTo(x, -0.78 + Math.abs(x) * 0.2);
+        ctx.lineTo(x, 0.78 - Math.abs(x) * 0.2);
+        ctx.stroke();
+      }
+    }
+  }
+  // the helmet, with a dark face under it
+  ctx.fillStyle = '#1c2a1a';
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 0.12;
+  ctx.beginPath();
+  ctx.arc(0.5, 0, 0.55, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = helm;
+  ctx.strokeStyle = edge;
+  ctx.beginPath();
+  ctx.arc(0.42, 0, 0.55, -Math.PI * 0.62, Math.PI * 0.62);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  if (full) {
+    ctx.fillStyle = '#fff';
+    for (const side of [-1, 1]) {
+      disc(ctx, 0.86, side * 0.2, 0.12);
+    }
+    ctx.fillStyle = '#05060c';
+    for (const side of [-1, 1]) {
+      disc(ctx, 0.9, side * 0.2, 0.06);
+    }
+  }
+}
+
 /** A huge, calm blob with too many eyes. It is the ordinary body, drawn again with a second and third pair. */
 function titan(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   if (p.lod === 2) return titanDetailed(ctx, g, p);
@@ -776,6 +867,7 @@ function body(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, patch: boolean)
   if (p.form === 'titan') return titan(ctx, g, p);
   if (p.form === 'builder') return builder(ctx, g, p);
   if (p.form === 'magpie') return magpie(ctx, g, p);
+  if (p.form === 'guard') return guard(ctx, g, p);
   const c = colours(g, p.health);
   const full = p.lod === 2;
   if (full) {
@@ -974,6 +1066,12 @@ export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, 
       ring(ctx, 0, 0, 1.08);
       ctx.fillStyle = '#ff9a1f';
       disc(ctx, Math.cos(p.heading) * 0.9, Math.sin(p.heading) * 0.9, 0.35);
+    } else if (p.form === 'guard') {
+      ctx.fillStyle = `hsl(${Math.round(g.hue)}, 50%, 38%)`;
+      ctx.strokeStyle = '#eaf7bf';
+      ring(ctx, 0, 0, 1.08);
+      ctx.fillStyle = `hsl(${Math.round(g.hue)}, 70%, 62%)`;
+      disc(ctx, Math.cos(p.heading) * 0.55, Math.sin(p.heading) * 0.55, 0.5);
     } else if (p.form === 'builder') {
       ring(ctx, 0, 0, 1.08);
       ctx.fillStyle = '#ffd21f';

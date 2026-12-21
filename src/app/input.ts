@@ -42,6 +42,7 @@ export function createPointerTools(c: Controller, view: PointerView, now: () => 
     else if (tool.type === 'brute') c.send({ type: 'spawn', x, y, form: 'brute' });
     else if (tool.type === 'builders') c.send({ type: 'spawn', x, y, form: 'builder' });
     else if (tool.type === 'magpies') c.send({ type: 'spawn', x, y, form: 'magpie' });
+    else if (tool.type === 'guards') c.send({ type: 'spawn', x, y, form: 'guard' });
     else if (tool.type === 'blocks') c.send({ type: 'blocks', x, y });
     else if (tool.type === 'darts') c.send({ type: 'spawn', x, y, form: 'dart' });
     else if (tool.type === 'meteor') c.send({ type: 'meteor', x, y, radius: c.brushRadius() });

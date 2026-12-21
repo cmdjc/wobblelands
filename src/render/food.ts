@@ -2,7 +2,7 @@
 import { clamp } from '../core/rng';
 import type { Food } from '../core/types';
 import { TAU } from './creature';
-import { GIANT_RADIUS, SLAB_ENERGY, cabbageCap, cabbageRadius, cabbageSize } from '../sim/food';
+import { CABBAGE_MAX_SCALE, GIANT_RADIUS, SLAB_ENERGY, cabbageCap, cabbageRadius, cabbageSize } from '../sim/food';
 import type { SpriteCache } from './sprites';
 
 export const TOXIC = 0.25;
@@ -374,8 +374,33 @@ function cabbage(ctx: CanvasRenderingContext2D, f: Food, timeMs: number, fine: b
     ctx.fill();
   }
   ctx.restore();
+  if (fine && size > THORNS_FROM) thorns(ctx, f, r, size, eaten);
   if (fine && left > 0.45) visitors(ctx, f, r, timeMs, 1 + Math.round(2 * grown));
   ctx.restore();
+}
+
+/** Cabbages bigger than this grow thorns on their outer leaves. */
+const THORNS_FROM = 1.6;
+
+/** Small pale thorns along the outer leaf edge: more of them on a bigger cabbage, always in the same places. */
+function thorns(ctx: CanvasRenderingContext2D, f: Food, r: number, size: number, eaten: number): void {
+  const n = Math.round(10 + 22 * clamp((size - THORNS_FROM) / (CABBAGE_MAX_SCALE - THORNS_FROM), 0, 1));
+  ctx.fillStyle = '#eef3c8';
+  ctx.strokeStyle = '#7d8c43';
+  ctx.lineWidth = Math.max(0.8, r * 0.012);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + f.id * 0.37 + Math.sin(i * 12.9898 + f.id) * 0.08;
+    const len = r * (0.05 + 0.025 * ((i * 7 + f.id) % 3)), half = r * 0.022;
+    const base = r * (0.97 - 0.04 * eaten);
+    const ux = Math.cos(a), uy = Math.sin(a);
+    ctx.beginPath();
+    ctx.moveTo(ux * base - uy * half, uy * base + ux * half);
+    ctx.lineTo(ux * (base + len), uy * (base + len));
+    ctx.lineTo(ux * base + uy * half, uy * base - ux * half);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
 }
 
 /** A ladybird that sits still and a caterpillar that has all the time in the world. */

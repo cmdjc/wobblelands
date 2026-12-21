@@ -9,6 +9,12 @@ Status: draft, awaiting design approval (2026-12-21)
 - [ ] Stage 2 (now built after Stage 4): Vines and baby cabbages, separate cabbage cap
 - [ ] Stage 3: Cabbage-patch terrain, seedlings, climate, leaf blocks for builders and magpies
 - [ ] Stage 4 (ORDER: build next, before Stages 2 and 3; user chose defences first): Defences: cabbage guards (new tiny species), thorny leaves scaling with size, titans are friends; and the mother cabbage (12x, names, vines/patch spread from it, landmark for titans and builders). NOTE: consider doing the defences before Stage 2 so cabbages survive long enough to spread
+  - Stage 4a (defences) built: new form `guard` (`src/sim/guards.ts`, `FORM_CAP.guard` 24), thorns, `Creature.home`, death cause
+    `pricked`, event kind `guard`, god tool Guards. Mother cabbage is NOT built yet (still Stage 4b, after patch). Numbers
+    changed from the (call) values: GUARD_BITE 0.1 -> 0.25 and THORN_DAMAGE 0.01 -> 0.03 (full-size cabbages with the originals
+    lasted 146-1734 ticks; now 183-3479, 9 of 12 beyond 1500). Builders and magpies are neutral (they can still eat a defended
+    cabbage down quickly; two of twelve died within 200 ticks that way). Babies (age 0) still last only 185-759 ticks.
+    Thorns cannot kill blobs on their own: a blob below 40% health stops eating, so guards do the killing.
 
 ## Global constraints
 `src/sim` pure and deterministic; plain JSON; old saves load; `npm test`, `npx tsc --noEmit` and the build pass before every merge.

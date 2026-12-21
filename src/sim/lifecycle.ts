@@ -8,7 +8,7 @@ import { mutateBrain, randomBrain } from './brain';
 import { emit } from './events';
 import { addFood } from './food';
 import { mutateGenome, randomGenome } from './genome';
-import { FORM_CAP, builderGenome, bruteGenome, dartGenome, magpieGenome, pinGenome, titanGenome } from './forms';
+import { FORM_CAP, builderGenome, bruteGenome, dartGenome, guardGenome, magpieGenome, pinGenome, titanGenome } from './forms';
 import { assignSpecies } from './species';
 import { terrainAt } from './terrain';
 
@@ -202,6 +202,23 @@ export function addMagpies(world: World, x: number, y: number, n = MAGPIE_FLOCK)
     }));
   }
   return flock;
+}
+
+/** Guards close together, living on the cabbage with this food id (if any). Stops at the guard cap and at maxCreatures; returns who was added. */
+export function addGuards(world: World, x: number, y: number, n: number, home?: number): Creature[] {
+  const have = world.creatures.filter((c) => c.form === 'guard').length;
+  const room = Math.min(n, FORM_CAP.guard - have, world.settings.maxCreatures - world.creatures.length);
+  const out: Creature[] = [];
+  for (let i = 0; i < room; i++) {
+    const angle = (i / Math.max(1, room)) * Math.PI * 2;
+    const c = addCreature(world, {
+      x: x + Math.cos(angle) * (room > 1 ? PACK_SPREAD / 2 : 0), y: y + Math.sin(angle) * (room > 1 ? PACK_SPREAD / 2 : 0),
+      form: 'guard', genome: guardGenome(founderGenome(world)), brain: ancestorBrain(world),
+    });
+    if (home !== undefined) c.home = home;
+    out.push(c);
+  }
+  return out;
 }
 
 /** Three darts, close together, which is the whole point of them. */

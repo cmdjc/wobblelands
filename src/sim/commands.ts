@@ -4,13 +4,13 @@ import { clamp } from '../core/rng';
 import { FORMS, GIANTS, TERRAIN } from '../core/types';
 import type { Command, Creature, GeneName, Settings, World } from '../core/types';
 import { MAX_PILES } from './forts';
-import { FORM_CAP, pinGenome, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from './forms';
+import { FORM_CAP, nearest, pinGenome, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from './forms';
 import { crossover, GENE_RANGES, mutateGenome } from './genome';
 import { crossoverBrain, mutateBrain } from './brain';
 import { GOD_EVENT_GAP, launchMeteor, mutationBoost } from './disasters';
 import { emit } from './events';
 import { addFood, addGiant, cabbageCap, cabbageRadius, CABBAGE_MAX_SCALE, GROW_TICKS, MAX_PLANTS, PLANT_ENERGY } from './food';
-import { addAncestor, addBrute, addBuilderCrew, addCreature, addMagpies, MAGPIE_FLOCK, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
+import { addAncestor, addBrute, addBuilderCrew, addCreature, addGuards, addMagpies, MAGPIE_FLOCK, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
 import { isBlocked, paintTerrain, terrainAt } from './terrain';
 
 type NumericSetting = Exclude<keyof Settings, 'randomEvents'>;
@@ -32,6 +32,9 @@ const MAX_MEAT = 1500;
 const SCRAMBLE_RATE = 4;
 /** How far outside a cabbage's edge a click still counts as on it. */
 const FERTILISE_SLOP = 20;
+/** Guards a god drops at a time, and how far from the click a cabbage still becomes their home. */
+const GUARD_DROP = 2;
+const GUARD_HOME_RANGE = 200;
 const LIGHTNING = { radius: 30, duration: 20 };
 
 const has = <T extends object>(table: T, key: unknown): key is keyof T =>
@@ -199,6 +202,15 @@ function perform(world: World, command: Command): boolean {
         if (world.creatures.length + MAGPIE_FLOCK > world.settings.maxCreatures) return false;
         if (addMagpies(world, command.x, command.y).length === 0) return false;
         announce(world, 'magpies');
+        return true;
+      }
+      if (command.form === 'guard') {
+        if (world.creatures.length + GUARD_DROP > world.settings.maxCreatures) return false;
+        // They live on the nearest cabbage within reach of the click; without one they soon wander off.
+        const home = nearest(command as unknown as Creature, world.food.filter((f) => f.giant === 'cabbage' && f.energy > 0
+          && Math.hypot(f.x - command.x, f.y - command.y) <= GUARD_HOME_RANGE));
+        if (addGuards(world, command.x, command.y, GUARD_DROP, home?.id).length === 0) return false;
+        announce(world, 'guards');
         return true;
       }
       if (command.form === 'brute' || command.form === 'dart') {

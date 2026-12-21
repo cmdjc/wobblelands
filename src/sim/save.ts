@@ -58,14 +58,14 @@ const shape = <T>(fields: { [K in keyof Required<T>]: Check }): Check => (v, p) 
 };
 
 const CAUSES = Object.keys({
-  starved: 0, 'old age': 0, eaten: 0, poisoned: 0, exposure: 0, smitten: 0, meteor: 0, goose: 0, mobbed: 0,
+  starved: 0, 'old age': 0, eaten: 0, poisoned: 0, exposure: 0, smitten: 0, meteor: 0, goose: 0, mobbed: 0, pricked: 0,
 } satisfies Record<DeathCause, 0>);
 const MOODS = Object.keys({
   idle: 0, eating: 0, attacking: 0, hurt: 0, love: 0, calling: 0, sharing: 0,
 } satisfies Record<Mood, 0>);
 const EVENT_KINDS = Object.keys({
   birth: 0, death: 0, kill: 0, 'first-meal': 0, 'first-kill': 0, 'first-sex': 0, speciation: 0, extinction: 0,
-  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0,
+  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0,
 } satisfies Record<EventKind, 0>);
 
 const id = int(0);
@@ -106,7 +106,7 @@ function worldCheck(brainLength: number): Check {
       inputs: list(num(), BRAIN_INPUTS.length), outputs: list(num(), BRAIN_OUTPUTS.length),
       breedCooldown: num(), attackCooldown: num(), mood: oneOf(MOODS), protected: bool,
       carrying: optional(nullable(oneOf(BLOCKS))), work: optional(num()), rideOn: optional(nullable(id)),
-      nest: optional(shape<{ x: number; y: number }>({ x, y })), stoleAt: optional(tick),
+      nest: optional(shape<{ x: number; y: number }>({ x, y })), stoleAt: optional(tick), home: optional(id),
     })),
     food: list(shape<World['food'][number]>({
       id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: optional(tick),
