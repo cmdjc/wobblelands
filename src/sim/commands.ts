@@ -159,13 +159,15 @@ function perform(world: World, command: Command): boolean {
       return true;
     }
     case 'fertilise': {
-      // The nearest cabbage whose grown circle holds the click, or that the click just misses.
+      // The cabbage whose centre is nearest the click, among those whose grown circle holds it or that it just misses
+      // (so in a crowded cluster the click goes to the cabbage under the cursor, not to a bigger neighbour).
       let target: World['food'][number] | null = null;
       let best = Infinity;
       for (const f of world.food) {
         if (f.giant !== 'cabbage') continue;
         const gap = Math.hypot(f.x - command.x, f.y - command.y) - cabbageRadius(f);
-        if (gap <= FERTILISE_SLOP && gap < best) [target, best] = [f, gap];
+        const d = Math.hypot(f.x - command.x, f.y - command.y);
+        if (gap <= FERTILISE_SLOP && d < best) [target, best] = [f, d];
       }
       if (!target) return false;
       // A cabbage that is already full size, fertilised again, becomes a mother if the world has room for one.

@@ -23,17 +23,27 @@ export function pieceKind(f: Fort, k: number): Block {
   return (f.leaf ?? 0) > 0 ? 'leaf' : f.stone > 0 ? 'stone' : 'wood';
 }
 const PALETTE: Record<Block, string[]> = { wood: WOOD, stone: STONE, leaf: LEAF };
+/** The kind a fort has most of (stone on a tie with wood, so the usual towers stay stone). */
+function dominant(f: Fort): Block {
+  const leaf = f.leaf ?? 0;
+  return leaf > f.stone && leaf > f.wood ? 'leaf' : f.wood > f.stone ? 'wood' : 'stone';
+}
 
 /** A green leafy slab: two overlapping leaves with a vein, in the box (x, y, w, h). */
 function leafSlab(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, variant: number): void {
+  // a dark green bed fills the whole cell so a wall of leaves reads as green, then two leaves lie on it
   ctx.fillStyle = LEAF[2];
   ctx.beginPath();
-  ctx.ellipse(x + w * 0.5, y + h * 0.58, w * 0.5, h * 0.46, 0, 0, TAU);
+  ctx.rect(x, y, w, h);
   ctx.fill();
   ctx.stroke();
+  ctx.fillStyle = LEAF[(variant + 1) % 2];
+  ctx.beginPath();
+  ctx.ellipse(x + w * 0.5, y + h * 0.66, w * 0.46, h * 0.3, 0.1, 0, TAU);
+  ctx.fill();
   ctx.fillStyle = LEAF[variant % 2];
   ctx.beginPath();
-  ctx.ellipse(x + w * 0.46, y + h * 0.44, w * 0.46, h * 0.4, variant % 2 ? 0.12 : -0.12, 0, TAU);
+  ctx.ellipse(x + w * 0.5, y + h * 0.4, w * 0.46, h * 0.34, variant % 2 ? 0.12 : -0.12, 0, TAU);
   ctx.fill();
   ctx.stroke();
   ctx.strokeStyle = LEAF[2];
@@ -192,12 +202,12 @@ function wallRing(ctx: CanvasRenderingContext2D, f: Fort, h: number, n: number, 
 }
 
 /** A round corner tower seen from above: a ring of stone with notched crenellations and a floor in the middle. */
-function tower(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, crenellated: boolean): void {
+function tower(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, crenellated: boolean, pal: string[] = STONE): void {
   ctx.lineWidth = 1.4;
   ctx.strokeStyle = INK;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, TAU);
-  paint(ctx, STONE[0]);
+  paint(ctx, pal[0]);
   if (crenellated) {
     const m = r * 0.34;
     for (let k = 0; k < 8; k++) {
@@ -207,15 +217,15 @@ function tower(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, c
       ctx.rotate(a);
       ctx.lineWidth = 1;
       rectPath(ctx, -m / 2, -m * 0.55, m, m * 1.1);
-      paint(ctx, STONE[1]);
+      paint(ctx, pal[1]);
       ctx.restore();
     }
   }
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.arc(x, y, r * 0.58, 0, TAU);
-  paint(ctx, STONE[1]);
-  ctx.strokeStyle = STONE[2];
+  paint(ctx, pal[1]);
+  ctx.strokeStyle = pal[2];
   ctx.lineWidth = 0.9;
   ctx.beginPath();
   ctx.arc(x, y, r * 0.3, 0, TAU);
@@ -223,7 +233,7 @@ function tower(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, c
 }
 
 /** Small merlon squares round the rim of the walls, leaving the gate gap. */
-function crenellations(ctx: CanvasRenderingContext2D, h: number, n: number, gate: number): void {
+function crenellations(ctx: CanvasRenderingContext2D, f: Fort, h: number, n: number, gate: number): void {
   const t = (2 * h) / n;
   const m = t * 0.5;
   ctx.lineWidth = 1;
@@ -235,7 +245,7 @@ function crenellations(ctx: CanvasRenderingContext2D, h: number, n: number, gate
       const x = -h + k * t + (t - m) / 2;
       if (side === 2 && gate > 0 && Math.abs(x + m / 2) < gate) continue; // side 2 is the gate side
       rectPath(ctx, x, -h + m * 0.1, m, m);
-      paint(ctx, STONE[1]);
+      paint(ctx, PALETTE[pieceKind(f, side * n + k)][1]);
     }
     ctx.restore();
   }
@@ -416,18 +426,18 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
     wallRing(ctx, f, h, n, gate);
     if (ready) {
       drawbridge(ctx, h, t, gate);
-      crenellations(ctx, h, n, gate);
+      crenellations(ctx, f, h, n, gate);
     }
     if (b >= 18) {
       const rt = h * 0.27;
       const spots: [number, number][] = [[-1, -1], [1, 1], [1, -1], [-1, 1]];
       const count = b >= 21 ? 4 : 2;
-      for (let k = 0; k < count; k++) tower(ctx, spots[k][0] * (h - rt), spots[k][1] * (h - rt), rt, true);
+      for (let k = 0; k < count; k++) tower(ctx, spots[k][0] * (h - rt), spots[k][1] * (h - rt), rt, true, PALETTE[dominant(f)]);
     }
     // extra blocks stack up: more towers along the walls (not on the gate side)
     if (tall > 0.2) {
       const rm = h * 0.17;
-      for (const [x, y] of [[-1, 0], [1, 0], [0, -1]]) tower(ctx, x * (h - rm), y * (h - rm), rm, tall > 0.5);
+      for (const [x, y] of [[-1, 0], [1, 0], [0, -1]]) tower(ctx, x * (h - rm), y * (h - rm), rm, tall > 0.5, PALETTE[dominant(f)]);
     }
     if (b >= 9) {
       const k = h * 0.42;

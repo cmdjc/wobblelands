@@ -455,3 +455,13 @@ describe('cost', () => {
     expect(withMothers).toBeLessThan(plain * 1.35 + 30);
   });
 });
+
+describe('fertilising in a crowd', () => {
+  it('a click lands on the cabbage under the cursor, not a bigger neighbour', () => {
+    const w = lab();
+    for (let i = 0; i < 3; i++) addGiant(w, 'cabbage', 600 + i * 100, 600);
+    for (let i = 0; i < 3; i++) applyCommand(w, { type: 'fertilise', x: 600 + i * 100, y: 600 });
+    expect(w.food.map((f) => f.age)).toEqual([GROW_TICKS, GROW_TICKS, GROW_TICKS]);
+    expect(mothersOf(w)).toHaveLength(0);
+  });
+});
