@@ -11,7 +11,7 @@ import { GOD_EVENT_GAP, launchMeteor, mutationBoost } from './disasters';
 import { emit } from './events';
 import { startVines, vineMax } from './vines';
 import { MAX_MOTHERS, mothersOf, promote } from './mother';
-import { addFood, addGiant, sizeOf, cabbageCap, cabbageRadius, CABBAGE_MAX_SCALE, GROW_TICKS, MAX_PLANTS, PLANT_ENERGY } from './food';
+import { addFood, clearPlantsUnder, insideCabbage, addGiant, sizeOf, cabbageCap, cabbageRadius, CABBAGE_MAX_SCALE, GROW_TICKS, MAX_PLANTS, PLANT_ENERGY } from './food';
 import { addAncestor, addBrute, addBuilderCrew, addCreature, addGuards, addMagpies, MAGPIE_FLOCK, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, lifespanTicks, maxEnergy, radiusOf } from './lifecycle';
 import { isBlocked, paintTerrain, terrainAt } from './terrain';
 
@@ -127,6 +127,7 @@ function dropFood(world: World, x: number, y: number, meat: boolean, toxic: bool
   const kind = meat ? 'meat' : 'plant';
   const count = world.food.reduce((n, f) => n + (f.kind === kind ? 1 : 0), 0);
   if (count >= (meat ? MAX_MEAT : MAX_PLANTS) || terrainAt(world.terrain, x, y) === 'rock') return;
+  if (!meat && insideCabbage(world, x, y)) return; // no plants on a cabbage
   addFood(world, kind, x, y, meat ? MEAT_ENERGY : PLANT_ENERGY, toxic ? 0.8 : 0);
 }
 
@@ -173,6 +174,7 @@ function perform(world: World, command: Command): boolean {
       // A cabbage that is already full size, fertilised again, becomes a mother if the world has room for one.
       if (target.age >= GROW_TICKS && !target.mother && mothersOf(world).length < MAX_MOTHERS) promote(world, target);
       target.age = Math.max(target.age, GROW_TICKS);
+      clearPlantsUnder(world, [target]); // it just jumped in size: the plants under it go at once
       target.energy = cabbageCap(target.mother ? sizeOf(target) : CABBAGE_MAX_SCALE, target.mother);
       startVines(world, target, Math.min(2, vineMax(target) - (target.vines?.length ?? 0)));
       announce(world, command.type);
