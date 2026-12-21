@@ -37,6 +37,9 @@ const PICK_SLOP_PX = 6;
 const CALL_LIFE = 20;        // ticks over which a call ring fades
 const YOUTH_TICKS = 300;
 
+/** Frames between repaints of the ground when only the sim (not the player) changed it. */
+export const GROUND_GAP = 30;
+
 export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   const ctx = canvas.getContext('2d')!;
   const sprites = createSpriteCache(canvas.ownerDocument);
@@ -45,6 +48,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   ground.height = WORLD_H * TERRAIN_SCALE;
   const groundCtx = ground.getContext('2d')!;
   let groundKey: number | null = null;
+  /** Frames since the ground was last repainted, and the command count then: slow patch spread repaints at most every GROUND_GAP frames, god commands at once. */
+  let groundAge = 0, groundCommands = -1;
   let gooseSeen: { x: number; facing: number }[] = [];
   const stepFx = createStepFx();
 
@@ -143,8 +148,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const seen = (x: number, y: number, m: number) => x > rect.x0 - m && x < rect.x1 + m && y > rect.y0 - m && y < rect.y1 + m;
 
       const key = terrainKey(world.terrain);
-      if (key !== groundKey) {
+      groundAge++;
+      if (key !== groundKey && (groundKey === null || groundAge >= GROUND_GAP || world.commandLog.length !== groundCommands)) {
         groundKey = key;
+        groundAge = 0;
+        groundCommands = world.commandLog.length;
         groundCtx.setTransform(TERRAIN_SCALE, 0, 0, TERRAIN_SCALE, 0, 0);
         paintMap(groundCtx, world.terrain);
       }
@@ -160,7 +168,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
       drawScent(world, rect);
       drawVines(ctx, world.food.filter((f) => f.vines !== undefined && f.vines.length > 0 && seen(f.x, f.y, VINE_REACH)), zoom, view.timeMs);
-      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? GIANT_RADIUS * (CABBAGE_MAX_SCALE + 0.5) : 20)), zoom, view.timeMs);
+      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? GIANT_RADIUS * (CABBAGE_MAX_SCALE + 0.5) : 20)), zoom, view.timeMs, world.terrain);
 
       for (const call of world.calls) {
         const k = call.age / CALL_LIFE;

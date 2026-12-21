@@ -6,7 +6,7 @@ import {
 } from '../src/render/camera';
 import { bodyRadius, pickCreature } from '../src/render/pick';
 import { drawPortrait } from '../src/render/portrait';
-import { createRenderer } from '../src/render/renderer';
+import { GROUND_GAP, createRenderer } from '../src/render/renderer';
 
 const view = { w: 800, h: 600 };
 
@@ -223,9 +223,18 @@ describe('renderer', () => {
     expect(first).toBeGreaterThan(0);
     r.render(w, frame);
     expect(work()).toBe(first);
+    // slow change from the sim (patch spreading): repainted at most once in GROUND_GAP frames
     w.terrain.cells[0] = 5;
+    for (let i = 0; i < GROUND_GAP - 2; i++) r.render(w, frame);
+    expect(work()).toBe(first);
+    for (let i = 0; i < 3; i++) r.render(w, frame);
+    const second = work();
+    expect(second).toBeGreaterThan(first);
+    // a god command repaints at once
+    w.terrain.cells[1] = 5;
+    w.commandLog.push({ tick: 1, command: { type: 'meteor', x: 1, y: 1, radius: 1 } } as never);
     r.render(w, frame);
-    expect(work()).toBeGreaterThan(first);
+    expect(work()).toBeGreaterThan(second);
   });
 
   it('skips off-screen creatures', () => {

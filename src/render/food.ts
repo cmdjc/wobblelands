@@ -1,9 +1,10 @@
 /** Food. Plants are stamped from sprites so thousands stay cheap. */
 import { clamp } from '../core/rng';
-import type { Food } from '../core/types';
+import type { Food, Terrain } from '../core/types';
 import { TAU } from './creature';
 import { VINE_MAX_LENGTH } from '../sim/vines';
 import { CABBAGE_MAX_SCALE, GIANT_RADIUS, SLAB_ENERGY, cabbageCap, cabbageRadius, cabbageSize } from '../sim/food';
+import { terrainAt } from '../sim/terrain';
 import type { SpriteCache } from './sprites';
 
 export const TOXIC = 0.25;
@@ -39,6 +40,15 @@ function paintPlant(ctx: CanvasRenderingContext2D, toxic: boolean, detail: boole
     dot(ctx, 0.55, 0.2, 0.75, '#56b83f', '#1f5a1c');
     dot(ctx, 0, -0.45, 0.6, '#d9f56a', '#4c6b14');
   } else dot(ctx, 0, 0, 0.9, '#2f8a2a', '#c9ee6c');
+}
+
+/** A baby cabbage: a pale ring of outer leaves round a tighter, lighter heart. Plain plant food that sprouted on a patch. */
+function paintSeedling(ctx: CanvasRenderingContext2D, detail: boolean): void {
+  ctx.lineWidth = detail ? 2.5 : 4;
+  if (!detail) { dot(ctx, 0, 0, 0.95, '#7fd18a', '#1c6a4a'); return; }
+  dot(ctx, 0, 0.05, 1, '#58b87a', '#1c6a4a');
+  dot(ctx, 0, 0, 0.66, '#8fdc98', '#2c8458');
+  dot(ctx, 0.05, -0.05, 0.3, '#d3f5b8');
 }
 
 function drumstick(ctx: CanvasRenderingContext2D, f: Food, detail: boolean): void {
@@ -458,7 +468,7 @@ function caterpillar(ctx: CanvasRenderingContext2D, f: Food, r: number, timeMs: 
   }
 }
 
-export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, food: Food[], zoom: number, timeMs = 0): void {
+export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, food: Food[], zoom: number, timeMs = 0, terrain?: Terrain): void {
   const detail = zoom >= 0.9;
   for (const f of food) {
     if (f.giant === 'slab') {
@@ -474,7 +484,9 @@ export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, fo
       continue;
     }
     const toxic = f.toxicity > TOXIC;
-    const sprite = sprites(`p${toxic}|${detail}`, PLANT_EDGE, (s) => paintPlant(s, toxic, detail));
+    // On cabbage patch two plants in three show as baby cabbages (look only; they are ordinary plant food).
+    const seedling = !toxic && terrain !== undefined && f.id % 3 !== 0 && terrainAt(terrain, f.x, f.y) === 'patch';
+    const sprite = seedling ? sprites(`seedling|${detail}`, PLANT_EDGE, (s) => paintSeedling(s, detail)) : sprites(`p${toxic}|${detail}`, PLANT_EDGE, (s) => paintPlant(s, toxic, detail));
     const half = foodRadius(f) * 2;
     ctx.drawImage(sprite, f.x - half, f.y - half, half * 2, half * 2);
   }

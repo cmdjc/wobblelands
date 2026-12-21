@@ -141,6 +141,12 @@ const VINE_SPROUTED = pool(`
   Somewhere past the leaves, a baby cabbage has sprouted on the end of a vine. It is already planning its own.
   The cabbage has expanded by one cabbage, using a rope of its own leaf. This is how it gets everywhere.`);
 
+const PATCH_FORMED = pool(`
+  The first cabbage patch has formed. The grass around the big cabbages has gone a darker, lusher green and is not taking questions.
+  Around the largest cabbages the ground has turned thick and bluish. This is now a patch, and it intends to stay one.
+  Grass has given up and become cabbage patch. The cabbages are, in their way, delighted.
+  A cabbage patch has appeared. It is cooler under the leaves, and everything grows a little faster. The cabbages did this on purpose.`);
+
 const CANNONED = pool(`
   A cannon on {actor} has fired and {target} is no longer a problem.
   {target} was in range of {actor}'s crew. This was, briefly, a mistake.
@@ -614,6 +620,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
     case 'guard': return [GUARD_HATCHED, 1];
     case 'vine': return [VINE_SPROUTED, 1];
+    case 'patch': return [PATCH_FORMED, 1];
     case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
     case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }

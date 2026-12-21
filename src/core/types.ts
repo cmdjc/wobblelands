@@ -3,7 +3,7 @@
  * typed arrays, Infinity or NaN) so that save/load and replay are trivial.
  */
 
-export const TERRAIN = ['grass', 'forest', 'desert', 'tundra', 'swamp', 'water', 'rock'] as const;
+export const TERRAIN = ['grass', 'forest', 'desert', 'tundra', 'swamp', 'water', 'rock', 'patch'] as const;
 export type TerrainKind = (typeof TERRAIN)[number];
 
 export interface Terrain {
@@ -173,7 +173,7 @@ export interface Ancestor {
 export type EventKind =
   | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
   | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
-  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard' | 'vine';
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard' | 'vine' | 'patch';
 
 export interface SimEvent {
   id: number;

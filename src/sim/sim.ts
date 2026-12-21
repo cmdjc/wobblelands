@@ -11,6 +11,7 @@ import { builderInstincts, riderInstincts } from './builders';
 import { magpieInstincts } from './magpies';
 import { guardInstincts, hatchGuards, weakBlobsBackAway } from './guards';
 import { growVines } from './vines';
+import { updatePatch } from './patch';
 import { crewCounts, updateCrew } from './crew';
 import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
@@ -83,6 +84,7 @@ export function stepWorld(world: World): void {
   updateFood(world);
   hatchGuards(world);
   growVines(world);
+  updatePatch(world);
   decayScent(world);
   updateSignals(world);
   if (world.settings.randomEvents) {

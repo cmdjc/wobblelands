@@ -38,3 +38,7 @@ Vines data + creep + sprouting, MAX_CABBAGES = 60 (separate from MAX_GIANTS), vi
 ## Stage 3
 'patch' terrain (types, save, painter palette, renderer), spread/revert rules, plant growth and temperature effects,
 seedlings, 'leaf' block (builders gather on patch cells, fort art, magpies), tests, balance runs.
+
+> Stage 3a note (patch terrain, done in its own branch): `patch` terrain, spread/revert (`src/sim/patch.ts`), growth x1.6,
+> seedling look, climate and stress, paint tool entry, narrator `patch` event are built. Still to come: leaf blocks for
+> builders and magpies, the mother cabbage, seasons.

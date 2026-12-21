@@ -17,7 +17,7 @@ const RIDGE_GAP = 7;
 /** Climate: west-to-east gradient amplitude plus a per-region offset. */
 const GRADIENT = 0.8;
 const TEMP_OFFSET: Record<TerrainKind, number> = {
-  grass: 0, forest: -0.05, desert: 0.2, tundra: -0.2, swamp: 0.1, water: -0.05, rock: 0,
+  grass: 0, forest: -0.05, desert: 0.2, tundra: -0.2, swamp: 0.1, water: -0.05, rock: 0, patch: -0.05,
 };
 
 /** Biome choices per site column, cold (west) to hot (east). */
