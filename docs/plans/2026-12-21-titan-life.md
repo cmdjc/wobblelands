@@ -12,3 +12,8 @@ Status: draft awaiting design approval (2026-12-21). Spec: docs/specs/2026-12-21
 ## Global constraints
 `src/sim` deterministic; plain JSON; old saves load; tests, tsc and build pass before each merge; balance runs of 3 seeds
 x 12000 ticks after each stage.
+
+## Added after the titan stages (queued)
+- [ ] Stage 5: Builder crews with jobs (maintain, farm, haul) in teams of 3 to 5 with a foreman
+- [ ] Stage 6: Long forts that fit the titan's body (rectangle along the spine, tapered, many keeps, sway with the gait)
+See docs/specs/2026-12-21-builder-crews-long-forts-design.md.
