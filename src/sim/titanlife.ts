@@ -9,7 +9,7 @@ export const GROW_INTERVAL = 50;
 /** A titan is checked for a baby this often (a multiple of GROW_INTERVAL). */
 export const BREED_CHECK = 150;
 /** Conditions for a baby (all must hold). */
-export const BREED_SIZE = 8;
+export const BREED_SIZE = 6;
 export const BREED_AGE = 0.3;   // share of its lifespan
 export const BREED_SHARE = 0.8; // energy and health
 export const BREED_CREW = 5;
