@@ -4,8 +4,9 @@ import type { BlockPile, Fort } from '../core/types';
 import { CANNON_COOLDOWN, MUZZLE_REACH, cannonLayout } from '../sim/cannons';
 import { fortCapacity } from '../sim/crew';
 import {
-  BODY_PER_SIZE, FORT_GROUND_CAP, FORT_WIDTH, READY_BLOCKS, carriedScale, fortBlocks, fortHalf, shelterRadius,
+  BODY_PER_SIZE, FORT_GROUND_CAP, FORT_WIDTH, READY_BLOCKS, fortBlocks, fortHalf, shelterRadius,
 } from '../sim/forts';
+import { FOOTPRINT_FULL, carriedHalfPx, walkways } from '../sim/titanbody';
 import { TAU } from './creature';
 
 const INK = '#3a2a1c';
@@ -269,23 +270,85 @@ export interface FortLook {
   cap?: number;
   /** Draw at the origin instead of at the fort's position (the caller has already moved there). */
   at?: { x: number; y: number };
+  /** Turn the fort to this heading (a fort on a titan's back lines up with its body). */
+  heading?: number;
+  /** Blocks the footprint is full at; more blocks stack taller instead (a carried fort). Defaults to `cap`. */
+  capacity?: number;
 }
 
-export { FORT_WIDTH };
+/** How much taller than its footprint a fort is, 0..1: blocks past the footprint cap, over the rest of the capacity. */
+export function towerHeight(blocks: number, footprintCap: number, capacity: number): number {
+  if (capacity <= footprintCap) return 0;
+  return clamp((blocks - footprintCap) / (capacity - footprintCap), 0, 1);
+}
+
+/** Planks laid along the titan's spine from the fort toward the head and the tail, with a rail on each side. */
+export function drawWalkways(ctx: CanvasRenderingContext2D, blocks: number, capacity: number, tr: number): void {
+  const w = walkways(blocks, capacity, tr);
+  if (!w) return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'butt';
+  for (const [x0, x1] of [[w.from * 0.8, w.head], [-w.from * 0.8, w.tail]]) {
+    const lo = Math.min(x0, x1), len = Math.abs(x1 - x0);
+    ctx.lineWidth = Math.max(0.6, w.half * 0.28);
+    ctx.strokeStyle = INK;
+    rectPath(ctx, lo, -w.half, len, w.half * 2);
+    paint(ctx, WOOD[1]);
+    // plank lines across the strip
+    ctx.strokeStyle = WOOD[2];
+    ctx.lineWidth = Math.max(0.4, w.half * 0.16);
+    ctx.beginPath();
+    const step = Math.max(1.5, w.half * 1.1);
+    for (let x = lo + step; x < lo + len - step * 0.3; x += step) {
+      ctx.moveTo(x, -w.half);
+      ctx.lineTo(x, w.half);
+    }
+    ctx.stroke();
+    // rails along both edges, with a post at each end
+    ctx.strokeStyle = WOOD[2];
+    ctx.lineWidth = Math.max(0.6, w.half * 0.3);
+    ctx.beginPath();
+    for (const side of [-1, 1]) {
+      ctx.moveTo(lo, side * w.half);
+      ctx.lineTo(lo + len, side * w.half);
+    }
+    ctx.stroke();
+    ctx.fillStyle = WOOD[0];
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(0.4, w.half * 0.14);
+    for (const x of [x1, x0]) for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(x, side * w.half, Math.max(0.5, w.half * 0.28), 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+export { FORT_WIDTH, FOOTPRINT_FULL };
 
 export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, look: FortLook = {}): void {
   const b = fortBlocks(f);
-  const h = fortHalf(b, look.cap ?? FORT_GROUND_CAP);
+  const cap = look.cap ?? FORT_GROUND_CAP;
+  const h = fortHalf(b, cap);
+  const tall = look.capacity ? towerHeight(b, cap, look.capacity) : 0;
   ctx.save();
   ctx.translate(look.at?.x ?? f.x, look.at?.y ?? f.y);
   if (look.scale && look.scale !== 1) ctx.scale(look.scale, look.scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  // soft drop shadow, down and to the right
+  // soft drop shadow, down and to the right of the (turned) fort
   ctx.fillStyle = 'rgba(30,25,15,0.22)';
+  ctx.save();
+  ctx.translate(h * 0.14, h * 0.18);
+  ctx.rotate(look.heading ?? 0);
   ctx.beginPath();
-  ctx.rect(-h + h * 0.14, -h + h * 0.18, h * 2, h * 2);
+  ctx.rect(-h, -h, h * 2, h * 2);
   ctx.fill();
+  ctx.restore();
+  ctx.rotate(look.heading ?? 0);
   if (b === 0) foundation(ctx);
   else if (b < 5) laidBlocks(ctx, f, h * 0.6);
   else {
@@ -317,6 +380,11 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
       const count = b >= 21 ? 4 : 2;
       for (let k = 0; k < count; k++) tower(ctx, spots[k][0] * (h - rt), spots[k][1] * (h - rt), rt, true);
     }
+    // extra blocks stack up: more towers along the walls (not on the gate side)
+    if (tall > 0.2) {
+      const rm = h * 0.17;
+      for (const [x, y] of [[-1, 0], [1, 0], [0, -1]]) tower(ctx, x * (h - rm), y * (h - rm), rm, tall > 0.5);
+    }
     if (b >= 9) {
       const k = h * 0.42;
       ctx.lineWidth = 1.4;
@@ -324,6 +392,18 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
       rectPath(ctx, -k - 2, -k - 2, (k + 2) * 2, (k + 2) * 2);
       paint(ctx, STONE[0]);
       pyramidRoof(ctx, k);
+      if (tall > 0.45) {
+        // a second keep tier above the first, paler where it catches the light
+        const k2 = k * (0.7 - 0.2 * tall);
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = INK;
+        rectPath(ctx, -k2 - 1.5, -k2 - 1.5, (k2 + 1.5) * 2, (k2 + 1.5) * 2);
+        paint(ctx, STONE[1]);
+        pyramidRoof(ctx, k2);
+        ctx.fillStyle = `rgba(255,240,200,${0.1 + 0.14 * tall})`;
+        rectPath(ctx, -k2, -k2, k2 * 2, k2);
+        ctx.fill();
+      }
       if (b >= READY_BLOCKS) {
         ctx.save();
         flag(ctx, Math.max(8, h * 0.5), timeMs);
@@ -345,17 +425,18 @@ const RECOIL_TICKS = 8;
  */
 export function drawCannons(
   ctx: CanvasRenderingContext2D, f: Fort, tx: number, ty: number, titanRadius: number, count: number, tick: number,
+  heading = 0,
 ): void {
   const n = Math.min(Math.max(0, Math.floor(count)), MAX_DRAWN_CANNONS);
   if (n === 0) return;
   const size = titanRadius / BODY_PER_SIZE;
-  const half = fortHalf(fortBlocks(f), fortCapacity(size)) * carriedScale(titanRadius);
+  const half = carriedHalfPx(fortBlocks(f), fortCapacity(size), titanRadius);
   ctx.save();
   ctx.translate(tx, ty);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   for (let i = 0; i < n; i++) {
-    const l = cannonLayout(i, titanRadius, half);
+    const l = cannonLayout(i, titanRadius, half, heading);
     const u = l.unit;
     const since = tick - (f.shots?.[i] ?? -CANNON_COOLDOWN);
     const kick = since >= 0 && since < RECOIL_TICKS ? 1 - since / RECOIL_TICKS : 0;

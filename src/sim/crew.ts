@@ -9,6 +9,7 @@ import { emit } from './events';
 import { MAX_PILES, QUARRY_TICKS, READY_BLOCKS, fortBlocks } from './forts';
 import { maxEnergy, once, radiusOf } from './lifecycle';
 import { isBlocked, terrainAt } from './terrain';
+import { TITAN_HALF_LEN, TITAN_HALF_WID } from './titanbody';
 
 /** A free titan goes for the nearest ready fort within this distance (the whole 2400 x 1600 world). */
 export const TITAN_SEEK_RANGE = 3000;
@@ -89,11 +90,18 @@ export function quarryAround(world: World, t: Creature): { wood: boolean; stone:
   return found;
 }
 
-/** Where on the titan's back a rider sits, as an offset from its centre: fixed by id so it never jitters. */
-export function seat(id: number, r: number): { dx: number; dy: number } {
+/**
+ * Where on the titan's back a rider sits, as an offset from its centre: fixed by id so it never jitters. Riders keep to
+ * the middle band of the oval body (along it within 0.45 of the half-length, across within 0.6 of the half-width),
+ * rotated to the titan's heading, so they never sit on its face or tail.
+ */
+export function seat(id: number, r: number, heading = 0): { dx: number; dy: number } {
   const angle = (id * 2.399963) % TAU;
-  const reach = r * 0.6 * Math.sqrt((id * 0.6180339887) % 1);
-  return { dx: Math.cos(angle) * reach, dy: Math.sin(angle) * reach };
+  const reach = Math.sqrt((id * 0.6180339887) % 1);
+  const lx = Math.cos(angle) * reach * 0.45 * TITAN_HALF_LEN * r;
+  const ly = Math.sin(angle) * reach * 0.6 * TITAN_HALF_WID * r;
+  const c = Math.cos(heading), s = Math.sin(heading);
+  return { dx: lx * c - ly * s, dy: lx * s + ly * c };
 }
 
 const nameOf = (world: World, id: number) => world.lineage[id]?.name;
@@ -237,7 +245,7 @@ export function updateCrew(world: World): void {
     const t = titans.get(id)!;
     const r = radiusOf(t.genome);
     for (const b of list) {
-      const s = seat(b.id, r);
+      const s = seat(b.id, r, t.heading);
       b.x = t.x + s.dx;
       b.y = t.y + s.dy;
       b.speed = 0;

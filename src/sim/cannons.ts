@@ -9,7 +9,8 @@ import type { Tick } from './actions';
 import { emit } from './events';
 import { CARNIVORE_DIET } from './forms';
 import { fortCapacity } from './crew';
-import { BODY_PER_SIZE, carriedScale, fortBlocks, fortHalf } from './forts';
+import { BODY_PER_SIZE, fortBlocks, fortHalf } from './forts';
+import { carriedHalfPx, carriedScale } from './titanbody';
 import { maxEnergy, radiusOf } from './lifecycle';
 
 /** Ticks between shots from one cannon. */
@@ -39,7 +40,7 @@ export interface CannonLayout {
   cx: number; cy: number;
   /** Muzzle tip, where the ball leaves. */
   mx: number; my: number;
-  /** Outward direction, from the fort's centre. */
+  /** Outward direction, from the fort's centre (world angle: slot angle plus the titan's heading). */
   angle: number;
   /** Drawing unit: half the fort's side, in px. */
   unit: number;
@@ -49,36 +50,36 @@ export interface CannonLayout {
 export const MUZZLE_REACH = 0.14;
 
 /**
- * Where cannon i sits on the fort carried by a titan of body radius r, whose footprint has half-side `half` in px.
- * Fixed by number so it never jitters; the fort is drawn a little below the titan's centre.
+ * Where cannon i sits on the fort carried by a titan facing `heading`, whose footprint has half-side `half` in px.
+ * The fort sits at the middle of the back and turns with the titan, so the slots are laid out in the titan's own
+ * frame and then rotated. Fixed by number so it never jitters.
  */
-export function cannonLayout(i: number, r: number, half: number): CannonLayout {
-  const angle = (SLOT_ORDER[i % 12] * 30 + 15) * Math.PI / 180;
-  const c = Math.cos(angle), s = Math.sin(angle);
+export function cannonLayout(i: number, _r: number, half: number, heading = 0): CannonLayout {
+  const slot = (SLOT_ORDER[i % 12] * 30 + 15) * Math.PI / 180;
+  const c = Math.cos(slot), s = Math.sin(slot);
   const edge = half / Math.max(Math.abs(c), Math.abs(s)); // distance from the centre to the outline along this angle
   const d = 0.8 * edge;
-  const oy = r * 0.12;
-  return {
-    cx: c * d, cy: oy + s * d,
-    mx: c * (d + MUZZLE_REACH * half), my: oy + s * (d + MUZZLE_REACH * half),
-    angle, unit: half,
-  };
+  const ch = Math.cos(heading), sh = Math.sin(heading);
+  const at = (dist: number): [number, number] => [(c * dist) * ch - (s * dist) * sh, (c * dist) * sh + (s * dist) * ch];
+  const [cx, cy] = at(d);
+  const [mx, my] = at(d + MUZZLE_REACH * half);
+  return { cx, cy, mx, my, angle: slot + heading, unit: half };
 }
 
 /**
  * Where cannon i's muzzle is, as an offset from the titan's centre. `half` is the fort's half-side in px; without it
  * the fort is taken as fully grown.
  */
-export function cannonSpot(i: number, r: number, half = fortHalf(Infinity, 1) * carriedScale(r)): { dx: number; dy: number; angle: number } {
-  const l = cannonLayout(i, r, half);
+export function cannonSpot(
+  i: number, r: number, half = fortHalf(Infinity, 1) * carriedScale(r), heading = 0,
+): { dx: number; dy: number; angle: number } {
+  const l = cannonLayout(i, r, half, heading);
   return { dx: l.mx, dy: l.my, angle: l.angle };
 }
 
-/** Half-side in px of the fort carried by a titan of this size. */
-export const carriedHalf = (f: Fort, titanSize: number) => {
-  const tr = BODY_PER_SIZE * titanSize;
-  return fortHalf(fortBlocks(f), fortCapacity(titanSize)) * carriedScale(tr);
-};
+/** Half-side in px of the fort carried by a titan of this size (the footprint stops growing at half capacity). */
+export const carriedHalf = (f: Fort, titanSize: number) =>
+  carriedHalfPx(fortBlocks(f), fortCapacity(titanSize), BODY_PER_SIZE * titanSize);
 
 /** Whether the crew would shoot c: a brute, or a carnivore that is hungry or in the middle of a bite. */
 export const isCannonTarget = (c: Creature) =>
@@ -137,7 +138,7 @@ export function updateCannons(tick: Tick): void {
       }
       if (!target) break;
       shots[i] = world.tick;
-      const spot = cannonSpot(i, BODY_PER_SIZE * t.genome.size, carriedHalf(f, t.genome.size));
+      const spot = cannonSpot(i, BODY_PER_SIZE * t.genome.size, carriedHalf(f, t.genome.size), t.heading);
       const mx = t.x + spot.dx, my = t.y + spot.dy;
       const who = gunner(world, t, riders!.get(t.id) ?? []);
       world.effects.push({ kind: 'cannonball', x: mx, y: my, tx: target.x, ty: target.y, radius: 5, age: 0, duration: CANNONBALL_LIFE });
