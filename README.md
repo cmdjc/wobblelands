@@ -51,9 +51,31 @@ The **Ham** tool drops a giant slab of meat (flag included): everyone can feed o
 about two days. A slab also falls from the sky now and then. The **Cabbage** tool plants a giant cabbage that
 herbivores nibble a bite at a time and that grows back. Giants are big (about 100 units across) and rich in food, and at most 12 exist at once.
 
-The **Titan** is a giant, gentle blob with too many eyes. It grazes (giant cabbages first), cannot be hurt by
-anything smaller, and stomps any brute that comes near, so brutes keep their distance. Titans do not breed and
-there are at most two. Use the Titan tool, or wait for one to wander in when there is none.
+The **Titan** is a giant, gentle blob with too many eyes, a mossy back and warts. It grazes (giant cabbages first),
+and stomps any brute that comes near, so brutes keep their distance. Ordinary bites do nothing to it: only a **mob**
+of about ten hungry carnivores, brutes and other desperate creatures biting at once will wear it down. Titans do not
+breed and there are at most two. Use the Titan tool, or wait for one to wander in when there is none. In the
+inspector a **size slider** makes a titan from a little bigger than a brute to five times today's: bigger titans
+are slower, hungrier, tougher (and need a bigger mob), stomp harder, and can carry bigger forts with more cannons.
+
+## Builders, forts and walking castles
+
+The tiny, hard-hatted **builders** fetch wood from forests and stone from rocky ground, or take blocks from loose
+piles, and stack them into a **fort**. A fort grows block by block, and builders inside its shelter ring take
+much less damage and cannot be picked on. Five builders start in a new world (at most 30), and they eat plants and split
+when fed. The **Builders** tool drops a crew of three and the **Blocks** tool drops a pile of wood and stone.
+
+Once a fort has twelve blocks a free titan walks over, stands still for about five seconds and lets the crew heave it
+aboard. From then on the fort is a **walking castle**: it rides on the titan's back and keeps growing as the crew
+collect wood and stone wherever the titan stands on or beside forest or rock. The two need each other.
+
+- The crew feed and mend the titan and make it a fifth faster. A titan with no crew slowly fades.
+- Builders that stray away from a titan or a fort burn energy faster and cannot breed.
+- Creatures, the goose and meteors cannot touch a fort that is aboard, or its crew. God powers still work.
+- **Cannons**: one for every eight blocks, up to one more than the titan's size. Each fires every 1.5 seconds or so at
+  the nearest brute or hungry carnivore near the titan (not ordinary grazers, darts or builders).
+- **Toppling**: if a titan carrying a fort dies, from anything, the fort comes apart into loose piles of blocks, the
+  crew tumble out hurt (but never killed by the fall), and the builders start collecting the pieces to build again.
 
 ## Saving
 

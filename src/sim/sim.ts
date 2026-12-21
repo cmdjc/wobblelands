@@ -5,9 +5,10 @@ import { DEFAULT_SETTINGS } from '../core/types';
 import type { Call, Creature, Food, Settings, World } from '../core/types';
 import { act, type Tick } from './actions';
 import { think } from './brain';
+import { updateCannons } from './cannons';
 import { builderInstincts, riderInstincts } from './builders';
 import { crewCounts, updateCrew } from './crew';
-import { applyInstincts } from './forms';
+import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
 import { seedPlants, updateFood } from './food';
 import {
@@ -89,12 +90,13 @@ export function stepWorld(world: World): void {
   const callHash = new SpatialHash<Call>(HASH_CELL * 2);
   for (const k of world.calls) callHash.insert(k);
   const tick: Tick = {
-    world, creatures: new SpatialHash<Creature>(HASH_CELL), causes: new Map(), births: [], crew: crewCounts(world),
+    world, creatures: new SpatialHash<Creature>(HASH_CELL), causes: new Map(), births: [], crew: crewCounts(world), mob: new Map(),
   };
   for (const c of world.creatures) {
     tick.creatures.insert(c);
     c.mood = 'idle';
   }
+  tick.mob = mobCounts(world, tick.creatures);
 
   for (const c of world.creatures) {
     if (c.health <= 0) continue; // killed earlier this tick
@@ -112,6 +114,7 @@ export function stepWorld(world: World): void {
     act(tick, c, nearFood, nearCreatures);
   }
 
+  updateCannons(tick);
   resolveDeaths(tick);
   for (const birth of tick.births) addCreature(world, birth);
   applySafetyNet(world);

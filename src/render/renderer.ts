@@ -9,7 +9,8 @@ import {
 import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
 import { drawEffect } from './effects';
 import { drawFood } from './food';
-import { FORT_WIDTH, drawBlockPile, drawFort, drawLoadBar, drawShelter } from './fort';
+import { FORT_WIDTH, drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter } from './fort';
+import { cannonCount } from '../sim/cannons';
 import { LOAD_TICKS, fortCapacity } from '../sim/crew';
 import { bodyRadius, pickCreature, visionRange } from './pick';
 import { createSpriteCache } from './sprites';
@@ -228,6 +229,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (!seen(t.x, t.y, 100 + tr * 2)) continue;
         const scale = clamp((tr * 2 * 0.6) / FORT_WIDTH, 0.25, 4);
         drawFort(ctx, f, view.timeMs, { scale, cap: fortCapacity(t.genome.size), at: { x: t.x, y: t.y + tr * 0.12 } });
+        drawCannons(ctx, f, t.x, t.y, tr, cannonCount(f, t.genome.size), world.tick);
       }
       for (const c of riders) drawBody(c);
 

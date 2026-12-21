@@ -1,6 +1,7 @@
 /** Block piles and forts, drawn in the same chunky cartoon style as the giant food. */
 import { clamp } from '../core/rng';
 import type { BlockPile, Fort } from '../core/types';
+import { CANNON_COOLDOWN, cannonSpot } from '../sim/cannons';
 import { FORT_GROUND_CAP, READY_BLOCKS, fortBlocks, shelterRadius } from '../sim/forts';
 import { TAU } from './creature';
 
@@ -217,6 +218,60 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
     wall(ctx, -w / 2, 5, w, baseH, false);
     house(ctx, -w / 2 + w * 0.06, 5 - baseH, w * 0.88, bodyH, b >= 9);
     if (b >= READY_BLOCKS) flag(ctx, -w * 0.05, 5 - baseH - bodyH - (b >= 9 ? Math.max(9, w * 0.88 * 0.42) : 0), timeMs);
+  }
+  ctx.restore();
+}
+
+/** Most cannons that are drawn; a fort may have more. */
+export const MAX_DRAWN_CANNONS = 12;
+/** Ticks a cannon takes to settle back after firing. */
+const RECOIL_TICKS = 8;
+
+/**
+ * The cannons on a carried fort: small barrels poking out of the titan's back, each kicking back when it fires.
+ * Drawn at the titan's centre (tx, ty), after the fort.
+ */
+export function drawCannons(
+  ctx: CanvasRenderingContext2D, f: Fort, tx: number, ty: number, titanRadius: number, count: number, tick: number,
+): void {
+  const n = Math.min(Math.max(0, Math.floor(count)), MAX_DRAWN_CANNONS);
+  if (n === 0) return;
+  const s = clamp(titanRadius / 45, 0.6, 2.6);
+  ctx.save();
+  ctx.translate(tx, ty);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const spot = cannonSpot(i, titanRadius);
+    const since = tick - (f.shots?.[i] ?? -CANNON_COOLDOWN);
+    const kick = since >= 0 && since < RECOIL_TICKS ? 1 - since / RECOIL_TICKS : 0;
+    ctx.save();
+    ctx.translate(spot.dx, spot.dy);
+    ctx.rotate(spot.angle);
+    // carriage and wheel
+    ctx.lineWidth = Math.max(0.8, s * 0.9);
+    ctx.strokeStyle = INK;
+    ctx.fillStyle = WOOD[2];
+    ctx.beginPath();
+    ctx.rect(-3.5 * s, -2.5 * s, 7 * s, 5 * s);
+    ctx.fill();
+    ctx.stroke();
+    // barrel, pulled back while it recoils
+    ctx.translate(-kick * 3.5 * s, 0);
+    ctx.fillStyle = '#4b4b57';
+    ctx.beginPath();
+    ctx.rect(-1 * s, -1.9 * s, 10 * s, 3.8 * s);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#6d6d7c';
+    ctx.fillRect(0, -1.4 * s, 8 * s, 0.9 * s);
+    if (kick > 0.75) {
+      ctx.fillStyle = 'rgba(255,200,80,0.9)';
+      ctx.beginPath();
+      ctx.arc(10.5 * s, 0, 2.6 * s * kick, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
   }
   ctx.restore();
 }

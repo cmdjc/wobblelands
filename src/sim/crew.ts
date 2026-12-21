@@ -3,11 +3,12 @@
  * gathers blocks from the forests and quarries it passes and feeds and heals the titan in return.
  * Deterministic: no random numbers.
  */
-import type { Creature, Fort, World } from '../core/types';
+import { WORLD_H, WORLD_W } from '../core/config';
+import type { Block, Creature, Fort, World } from '../core/types';
 import { emit } from './events';
-import { QUARRY_TICKS, READY_BLOCKS, fortBlocks } from './forts';
+import { MAX_PILES, QUARRY_TICKS, READY_BLOCKS, fortBlocks } from './forts';
 import { maxEnergy, once, radiusOf } from './lifecycle';
-import { terrainAt } from './terrain';
+import { isBlocked, terrainAt } from './terrain';
 
 /** A free titan goes for the nearest ready fort within this distance (the whole 2400 x 1600 world). */
 export const TITAN_SEEK_RANGE = 3000;
@@ -29,6 +30,12 @@ export const RIDER_FEED = 0.045;
 export const CREWLESS_DECAY = 0.00012;
 /** Extra share of basal energy a builder spends per tick away from a titan and every fort. */
 export const STRAY_DRAIN = 0.3;
+/** Health a rider loses when its titan falls. The fall itself never kills. */
+export const TOPPLE_HURT = 0.4;
+/** The lowest a fall leaves a rider. */
+export const TOPPLE_FLOOR = 0.05;
+/** Blocks per loose pile when a fort comes apart. */
+export const TOPPLE_PILE = 5;
 /** A crew of this size or more gives the full effect. */
 const FULL_CREW = 10;
 const FEED_CAP_CREW = 5;
@@ -108,6 +115,70 @@ function complete(world: World, f: Fort, t: Creature): void {
   });
 }
 
+/** A spot near (x, y) that is inside the world and not rock, falling back to (x, y) itself. */
+function dryPlace(world: World, x: number, y: number, ox: number, oy: number): { x: number; y: number } {
+  const px = Math.min(WORLD_W - 5, Math.max(5, ox)), py = Math.min(WORLD_H - 5, Math.max(5, oy));
+  return isBlocked(world.terrain, px, py) ? { x: Math.min(WORLD_W - 5, Math.max(5, x)), y: Math.min(WORLD_H - 5, Math.max(5, y)) } : { x: px, y: py };
+}
+
+/** Drops loose blocks near (x, y): new piles up to the cap, then onto the nearest pile of the same kind. */
+function scatterBlocks(world: World, f: Fort): void {
+  let k = 0;
+  for (const kind of ['wood', 'stone'] as Block[]) {
+    for (let left = f[kind]; left > 0; left -= TOPPLE_PILE, k++) {
+      const count = Math.min(TOPPLE_PILE, left);
+      const angle = k * 2.399963 + f.id;
+      const radius = 40 + ((k * 37) % 81);
+      const at = dryPlace(world, f.x, f.y, f.x + Math.cos(angle) * radius, f.y + Math.sin(angle) * radius);
+      if (world.blocks.length < MAX_PILES) {
+        world.blocks.push({ id: world.nextId++, x: at.x, y: at.y, kind, count });
+        continue;
+      }
+      let near: typeof world.blocks[number] | undefined;
+      let bestD = Infinity;
+      for (const p of world.blocks) {
+        const d = dist(p, at);
+        if (p.kind === kind && d < bestD) [near, bestD] = [p, d];
+      }
+      if (near) near.count += count;
+    }
+  }
+}
+
+/** Forgets the once-only announcements of a fort that no longer exists, so world.firsts does not grow for ever. */
+export function forgetFort(world: World, id: number): void {
+  const keys = [`build:ready:${id}`, `build:toppled:${id}`];
+  world.firsts = world.firsts.filter((k) => !keys.includes(k) && !k.startsWith(`build:loaded:${id}:`));
+}
+
+/** The titan carrying fort f is gone: the fort comes apart, its blocks scatter and the crew fall out, hurt but alive. */
+function topple(world: World, f: Fort, crew: Creature[]): void {
+  const spot = { x: f.x, y: f.y };
+  const actor = nameOf(world, f.carrierId!);
+  scatterBlocks(world, f);
+  crew.forEach((b, i) => {
+    const angle = (i / Math.max(1, crew.length)) * TAU + f.id;
+    const reach = 25 + ((i * 17) % 50);
+    const at = dryPlace(world, spot.x, spot.y, spot.x + Math.cos(angle) * reach, spot.y + Math.sin(angle) * reach);
+    b.rideOn = null;
+    b.x = at.x;
+    b.y = at.y;
+    b.carrying = null;
+    b.work = 0;
+    b.mood = 'hurt';
+    b.health = Math.min(b.health, Math.max(TOPPLE_FLOOR, b.health - TOPPLE_HURT));
+  });
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * TAU;
+    world.effects.push({
+      kind: 'dust', x: spot.x + Math.cos(a) * 40, y: spot.y + Math.sin(a) * 25, radius: 26, age: 0, duration: 20 + (k % 3) * 6,
+    });
+  }
+  once(world, `build:toppled:${f.id}`, { kind: 'build', detail: 'toppled', value: crew.length, actor });
+  forgetFort(world, f.id);
+  world.forts.splice(world.forts.indexOf(f), 1);
+}
+
 /** One tick of loading, carrying, boarding and gathering. Runs at the end of a tick, after everyone has moved. */
 export function updateCrew(world: World): void {
   if (world.forts.length === 0 && !world.creatures.some((c) => c.rideOn != null)) return;
@@ -124,7 +195,13 @@ export function updateCrew(world: World): void {
     if (list) list.push(b); else riders.set(b.rideOn, [b]);
   }
 
-  // A titan that is gone sets its riders down where it stood and leaves its fort as a ground fort.
+  // A titan that is gone takes its fort down with it: the blocks scatter and the crew tumble out.
+  for (const f of [...world.forts]) {
+    if (f.carrierId === null || titans.has(f.carrierId)) continue;
+    topple(world, f, riders.get(f.carrierId) ?? []);
+    riders.delete(f.carrierId);
+  }
+  // A crew with no fort to fall with just climb down.
   for (const [id, list] of riders) {
     if (titans.has(id)) continue;
     for (const b of list) b.rideOn = null;
@@ -135,7 +212,6 @@ export function updateCrew(world: World): void {
 
   const busy = new Set<number>();
   for (const f of world.forts) {
-    if (f.carrierId !== null && !titans.has(f.carrierId)) f.carrierId = null;
     if (f.carrierId !== null) { busy.add(f.carrierId); f.loaderId = null; f.loadStart = null; }
     else if (f.loaderId != null) busy.add(f.loaderId);
   }

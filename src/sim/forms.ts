@@ -10,6 +10,7 @@ import { atFort, loadTarget, TITAN_HUNGRY } from './crew';
 import { inShelter } from './forts';
 import { maxEnergy, radiusOf } from './lifecycle';
 import { relativeAngle, visionRange } from './senses';
+import type { SpatialHash } from './spatial';
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
 const MAX_TURN = 0.25;
@@ -54,6 +55,38 @@ export const titanUpkeep = (size: number) => TITAN_UPKEEP * (TITAN_SIZE / titanS
 export const mobNeeded = (size: number) => Math.max(3, Math.round(10 * size / TITAN_SIZE));
 /** Health a titan's stomp takes from a brute: bigger feet, bigger stomp. */
 export const stompDamage = (size: number) => TITAN_STOMP * clamp(size / TITAN_SIZE, 0.6, 3);
+
+/** Ordinary creatures with at least this diet count as carnivores. */
+export const CARNIVORE_DIET = 0.6;
+/** Hostile creatures this close to a titan's edge are the mob that may gang up on it. */
+export const MOB_RANGE = 80;
+/** Touching distance, as in a bite. */
+const MOB_REACH = 6;
+
+/** Whether c is the sort that would pile on a titan: a brute, a carnivore or anyone starving. */
+export const isHostile = (c: Creature) => c.health > 0 && c.rideOn == null
+  && (c.form === 'brute' || (c.form === 'blob' && (c.genome.diet >= CARNIVORE_DIET || c.energy < SNACK_HUNGER * maxEnergy(c.genome))));
+
+/** Per titan: everyone touching it (the bites that count) and the hostile creatures near it (who may join in). */
+export interface Mob { touching: number; hostile: number }
+
+/** Counts the mob round every titan once per tick: one hash query per titan. */
+export function mobCounts(world: World, hash: SpatialHash<Creature>): Map<number, Mob> {
+  const mobs = new Map<number, Mob>();
+  for (const t of world.creatures) {
+    if (t.form !== 'titan' || t.health <= 0) continue;
+    const r = radiusOf(t.genome);
+    const mob: Mob = { touching: 0, hostile: 0 };
+    for (const o of hash.query(t.x, t.y, r + MOB_RANGE + 30)) {
+      if (o === t || o.form === 'titan' || o.health <= 0 || o.rideOn != null) continue;
+      const d = dist(t, o);
+      if (isHostile(o) && d <= r + radiusOf(o.genome) + MOB_RANGE) mob.hostile++;
+      if (d <= r + radiusOf(o.genome) + MOB_REACH) mob.touching++;
+    }
+    mobs.set(t.id, mob);
+  }
+  return mobs;
+}
 
 /** A brute that has eaten above this share of its energy leaves everyone alone. */
 export const BRUTE_SATED = 0.75;

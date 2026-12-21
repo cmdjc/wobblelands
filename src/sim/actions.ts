@@ -9,7 +9,7 @@ import { crossoverBrain } from './brain';
 import { emit } from './events';
 import { CABBAGE_BITE, GIANT_RADIUS } from './food';
 import {
-  BRUTE_ARMOUR, BRUTE_BITE, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, dartsAround, isPrey,
+  BRUTE_ARMOUR, BRUTE_BITE, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
 } from './forms';
 import { inShelter, SHELTER_DAMAGE } from './forts';
 import { crossover, genomeDistance } from './genome';
@@ -59,6 +59,8 @@ const BITE_BACK = 0.04;
 const BITE_FEED = 0.6;
 const GANG_BONUS = 0.5;
 const GANG_MAX = 2;
+/** Share of a bite's damage that gets through to a titan, once a mob is biting it. */
+export const TITAN_BITE_SCALE = 0.25;
 
 const SHARE_RATE = 2;
 const SHARE_EVENT_CHANCE = 0.02;
@@ -85,6 +87,8 @@ export interface Tick {
   births: NewCreature[];
   /** Builders aboard each titan this tick, by titan id. */
   crew: Map<number, number>;
+  /** The mob around each titan this tick, by titan id. */
+  mob: Map<number, Mob>;
 }
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
@@ -194,9 +198,11 @@ function neighbours(c: Creature, nearCreatures: Creature[]): Creature[] {
 }
 
 /** Whom c may bite: brutes only eat smaller creatures, and darts and brutes spare their own kind. */
-function bitable(world: World, c: Creature, allAdjacent: Creature[]): Creature | undefined {
-  // Builders inside a fort's shelter cannot be picked as a target by anyone.
-  const adjacent = allAdjacent.filter((o) => o.rideOn == null && !inShelter(world, o));
+function bitable(world: World, c: Creature, allAdjacent: Creature[], mob: Map<number, Mob>): Creature | undefined {
+  // Builders inside a fort's shelter cannot be picked as a target by anyone. A titan is only worth biting for a hostile
+  // creature, and only when enough of its kind are around to make a difference.
+  const adjacent = allAdjacent.filter((o) => o.rideOn == null && !inShelter(world, o)
+    && (o.form !== 'titan' || (isHostile(c) && (mob.get(o.id)?.hostile ?? 0) >= mobNeeded(o.genome.size))));
   const wants = c.outputs[OUT.attack] > ATTACK_ABOVE;
   if (c.form === 'brute') return wants ? adjacent.find((o) => isPrey(c, o, world)) : undefined;
   if (c.form === 'dart' || c.form === 'titan') return wants ? adjacent.find((o) => o.form === 'brute') : undefined;
@@ -209,7 +215,7 @@ function bitable(world: World, c: Creature, allAdjacent: Creature[]): Creature |
 
 function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   if (c.attackCooldown > 0) return;
-  const target = bitable(tick.world, c, adjacent);
+  const target = bitable(tick.world, c, adjacent, tick.mob);
   if (!target) return;
   const gang = tick.creatures.query(target.x, target.y, radiusOf(target.genome) + 30)
     .filter((o) => o !== c && o !== target && o.health > 0 && o.speciesId === c.speciesId && inReach(o, target))
@@ -221,7 +227,10 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
     const pack = c.form === 'dart' ? dartsAround(tick.creatures.query(target.x, target.y, radiusOf(target.genome) + 30), target, inReach) : 0;
     damage = c.form === 'titan' ? stompDamage(c.genome.size) : pack >= PACK_SIZE ? PACK_BITE : damage * BRUTE_ARMOUR;
   } else if (target.form === 'titan') {
-    damage = 0; // nothing smaller can hurt a titan
+    // Bites only count once a whole mob is on it, and a bigger titan shrugs them off more.
+    const touching = tick.mob.get(target.id)?.touching ?? 0;
+    damage = touching >= mobNeeded(target.genome.size)
+      ? damage * TITAN_BITE_SCALE * (TITAN_SIZE / Math.max(TITAN_SIZE, target.genome.size)) : 0;
   } else if (target.form === 'dart') {
     damage = c.form === 'brute' ? BRUTE_BITE : c.form === 'blob' ? damage * DART_FRAGILE : damage;
   }
@@ -229,7 +238,7 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   c.energy -= ATTACK_COST;
   c.mood = 'attacking';
   const wound = Math.min(damage, target.health);
-  hurt(tick, target, damage, 'eaten');
+  hurt(tick, target, damage, target.form === 'titan' ? 'mobbed' : 'eaten');
   // A transfer, not new energy: what the biter gains the bitten loses.
   // Brutes and darts are proper meals for whoever manages to catch them, whatever the biter's usual diet.
   const appetite = c.form === 'titan' ? 0 : target.form === 'blob' ? c.genome.diet : Math.max(c.genome.diet, 0.5);

@@ -1,6 +1,6 @@
 # Forts, builders and bigger titans Implementation Plan
 
-Status: draft, awaiting design approval (2026-12-21)
+Status: all four stages complete (2026-12-21)
 
 > Execution: dev-workflow, in stages; each stage is reviewed and merged before the next starts.
 
@@ -12,7 +12,7 @@ Status: draft, awaiting design approval (2026-12-21)
 - [x] Stage 1: Titan size slider and detailed titan art (merged; 315 tests; balance 16/16 titans survived 8000 ticks at sizes 3, 5, 12, 25). Follow-ups for stage 2: guard `editGene` on titan size; let brutes notice big titans (brute sight can be shorter than a titan's radius)
 - [x] Stage 2: Builders, blocks and ground forts (merged; 366 tests; balance 3/3 seeds builders reach cap 30, forts fill to 40 blocks by tick ~3000, blobs +6..13% vs control). Notes for stage 3: forts fill and builders then idle; lod 2 builder art not yet seen in a browser; `build:ready:<id>` markers accumulate in world.firsts
 - [x] Stage 3: Loading onto a titan, crew effects and dependence
-- [ ] Stage 4: Cannons, killable titan, toppling, narrator and polish
+- [x] Stage 4: Cannons, killable titan (mob), toppling, narrator and polish (mob needs `mobNeeded(size)` creatures touching it; one cannon per 8 blocks, 45-tick cooldown, 0.12 damage; a toppled fort scatters into piles of at most 5 and the crew fall hurt but alive)
 
 ## Global constraints
 - `src/sim` pure and deterministic; plain JSON; old saves load. `npm test`, `npm run typecheck` and the build pass
