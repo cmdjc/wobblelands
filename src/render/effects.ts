@@ -200,6 +200,17 @@ function rain(ctx: CanvasRenderingContext2D, e: Effect, t: number, r: number, ti
   }
 }
 
+/** A little puff of dust where a block lands. */
+function dust(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
+  const fade = 1 - t;
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.1 + 0.4;
+    const d = 4 + t * (10 + (i % 3) * 5);
+    ctx.fillStyle = `rgba(200,185,150,${0.7 * fade})`;
+    disc(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d * 0.6 - t * 8, 2 + (i % 3) + t * 3);
+  }
+}
+
 export function drawEffect(ctx: CanvasRenderingContext2D, e: Effect, facing: number, timeMs: number): void {
   const t = e.duration > 0 ? clamp(e.age / e.duration, 0, 1) : 1;
   const r = Math.max(0, e.radius);
@@ -207,5 +218,6 @@ export function drawEffect(ctx: CanvasRenderingContext2D, e: Effect, facing: num
   else if (e.kind === 'lightning') lightning(ctx, e, t, r, timeMs);
   else if (e.kind === 'goose') goose(ctx, e, r, facing, timeMs);
   else if (e.kind === 'soup') soup(ctx, e, t, r, timeMs);
+  else if (e.kind === 'dust') dust(ctx, e, t);
   else rain(ctx, e, t, r, timeMs);
 }

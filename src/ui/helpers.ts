@@ -169,6 +169,8 @@ export function toolInfo(tool: Tool): ToolInfo {
     case 'cabbage': return { label: 'Cabbage', icon: '🥬', hint: 'Click to plant a giant cabbage. Herbivores nibble it, and it slowly grows back.' };
     case 'brute': return { label: 'Brute', icon: '🟫', hint: 'Click to drop a boxy hunter that eats anything smaller. Only three darts can stop it.' };
     case 'darts': return { label: 'Darts', icon: '🔺', hint: 'Click to drop a pack of three tiny triangles. Together they can fell a brute.' };
+    case 'builders': return { label: 'Builders', icon: '👷', hint: 'Click to drop a crew of three hard-hatted builders. They carry wood and stone to a fort, and are safe inside its shelter.' };
+    case 'blocks': return { label: 'Blocks', icon: '🧱', hint: 'Click to drop a pile of wood and stone. Builders will carry it off to a fort.' };
     case 'smite': return { label: 'Smite', icon: '⚡', hint: 'Click a creature. It will not be around to complain.' };
     case 'meteor': return { label: 'Meteor', icon: '☄️', hint: 'Click to drop a space rock the size of your brush.' };
     case 'paint': return { label: `Paint ${tool.terrain}`, icon: '🖌️', hint: 'Click and drag to reshape the land under your brush.' };

@@ -266,6 +266,19 @@ describe('pointer tools', () => {
       { type: 'smite', creatureId: me.id },
     ]);
   });
+  it('builders and blocks tools send their own commands', async () => {
+    const { c, tools, log } = await pointerRig();
+    c.setTool({ type: 'builders' });
+    tools.down(1, 0, 300, 300);
+    tools.up(1);
+    c.setTool({ type: 'blocks' });
+    tools.down(1, 0, 400, 300);
+    tools.up(1);
+    expect(log.applied).toEqual([
+      { type: 'spawn', x: 300, y: 300, form: 'builder' },
+      { type: 'blocks', x: 400, y: 300 },
+    ]);
+  });
   it('ignores clicks outside the world', async () => {
     const { c, tools, log } = await pointerRig();
     c.setTool({ type: 'spawn' });

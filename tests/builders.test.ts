@@ -13,6 +13,12 @@ import { addBrute, addCreature, addTitan, maxEnergy, radiusOf } from '../src/sim
 import { deserialize, replay, serialize } from '../src/sim/save';
 import { createWorld, stepWorld } from '../src/sim/sim';
 import { paintTerrain } from '../src/sim/terrain';
+import { narrate, speciesBlurb } from '../src/flavor/narrator';
+import { toolInfo } from '../src/ui/helpers';
+import { drawCreature, stampCreature, type Pose } from '../src/render/creature';
+import { drawEffect } from '../src/render/effects';
+import { drawBlockPile, drawFort, drawShelter } from '../src/render/fort';
+import { createRenderer } from '../src/render/renderer';
 
 type Output = (typeof BRAIN_OUTPUTS)[number];
 
@@ -438,5 +444,122 @@ describe('stage 1 follow-ups', () => {
     const before = gap();
     run(w, 40);
     expect(gap()).toBeGreaterThan(before);
+  });
+});
+
+describe('drawing', () => {
+  function ctxFake() {
+    const state: Record<string | symbol, unknown> = {};
+    let depth = 0;
+    const ctx = new Proxy(state, {
+      get(target, prop) {
+        if (prop in target) return target[prop];
+        return (...args: unknown[]) => {
+          for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) throw new Error(`${String(prop)}: non-finite`);
+          if (prop === 'arc' && (args[2] as number) < 0) throw new Error('negative radius');
+          if (prop === 'ellipse' && ((args[2] as number) < 0 || (args[3] as number) < 0)) throw new Error('negative radius');
+          if (prop === 'save') depth++;
+          if (prop === 'restore') depth--;
+          if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return { addColorStop() {} };
+          return undefined;
+        };
+      },
+    }) as unknown as CanvasRenderingContext2D;
+    return { ctx, depth: () => depth };
+  }
+  const g = builderGenome(GENES);
+  const pose = (over: Partial<Pose> = {}): Pose => ({
+    r: 5, heading: 0.7, phase: 1.3, gait: 0.5, mood: 'idle', lod: 2, youth: 0, health: 1, form: 'builder', ...over,
+  });
+
+  it.each([0, 1, 2] as const)('draws a builder at lod %i, empty, with wood, with stone, and hammering', (lod) => {
+    for (const over of [{}, { carrying: 'wood' as const }, { carrying: 'stone' as const }, { building: true }, { youth: 1 }]) {
+      const { ctx, depth } = ctxFake();
+      expect(() => drawCreature(ctx, g, pose({ lod, ...over }), {})).not.toThrow();
+      expect(depth()).toBe(0);
+      const sprites = (_k: string, _e: number, paint: (c: CanvasRenderingContext2D) => void) => { paint(ctxFake().ctx); return {} as HTMLCanvasElement; };
+      expect(() => stampCreature(ctxFake().ctx, sprites, g, pose({ lod, ...over }), {})).not.toThrow();
+    }
+  });
+
+  it('draws piles of every size and kind', () => {
+    for (const kind of ['wood', 'stone'] as const) {
+      for (const count of [1, 3, 5, 12, 40]) {
+        const { ctx, depth } = ctxFake();
+        expect(() => drawBlockPile(ctx, { id: 1, x: 10, y: 10, kind, count })).not.toThrow();
+        expect(depth()).toBe(0);
+      }
+    }
+  });
+
+  it.each([0, 1, 5, 11, 12, 18, 25, 40])('draws a fort of %i blocks', (blocks) => {
+    for (const stoneShare of [0, 0.4, 1]) {
+      const stone = Math.round(blocks * stoneShare);
+      const f: Fort = { id: 1, x: 100, y: 100, wood: blocks - stone, stone, carrierId: null };
+      const { ctx, depth } = ctxFake();
+      expect(() => drawFort(ctx, f, 1234)).not.toThrow();
+      expect(() => drawShelter(ctx, f, 0.8)).not.toThrow();
+      expect(depth()).toBe(0);
+    }
+  });
+
+  it('draws dust puffs through their whole life', () => {
+    for (const age of [0, 5, 13]) {
+      expect(() => drawEffect(ctxFake().ctx, { kind: 'dust', x: 10, y: 10, radius: 14, age, duration: 14 }, 1, 0)).not.toThrow();
+    }
+  });
+
+  it('renders a world with builders, piles and forts', () => {
+    const w = lab();
+    fort(w, 600, 600, 10, 5);
+    w.blocks.push({ id: 7, x: 700, y: 650, kind: 'wood', count: 3 });
+    const b = builder(w, 640, 600);
+    b.carrying = 'stone';
+    w.effects.push({ kind: 'dust', x: 600, y: 600, radius: 14, age: 2, duration: 14 });
+    const main = ctxFake().ctx;
+    const canvas = {
+      width: 800, height: 600, clientWidth: 800, clientHeight: 600,
+      getContext: () => main,
+      ownerDocument: { createElement: () => ({ width: 0, height: 0, getContext: () => ctxFake().ctx }) },
+    } as unknown as HTMLCanvasElement;
+    const r = createRenderer(canvas);
+    for (const zoom of [0.2, 0.6, 3]) {
+      r.camera.zoom = zoom;
+      r.centerOn(620, 620);
+      expect(() => r.render(w, { selectedId: b.id, showVision: true, timeMs: 500 })).not.toThrow();
+    }
+  });
+});
+
+describe('words and buttons', () => {
+  const voice = (kind: string, detail: string) => {
+    const w = lab();
+    const lines = new Set<string>();
+    for (let i = 1; i <= 80; i++) {
+      const line = narrate({ id: i, tick: 1, kind: kind as never, detail, actor: 'Hob' }, w);
+      if (line) lines.add(line);
+    }
+    return [...lines];
+  };
+
+  it('has lines for the first block, a ready fort, builders arriving and the two god tools', () => {
+    expect(voice('build', 'first').length).toBeGreaterThanOrEqual(4);
+    expect(voice('build', 'ready').length).toBeGreaterThanOrEqual(4);
+    expect(voice('arrival', 'builders').length).toBeGreaterThanOrEqual(4);
+    expect(voice('god', 'builders').length).toBeGreaterThanOrEqual(4);
+    expect(voice('god', 'blocks').length).toBeGreaterThanOrEqual(4);
+    expect(voice('build', 'first').some((l) => l.includes('Hob'))).toBe(true);
+  });
+
+  it('describes the species', () => {
+    const w = lab();
+    builder(w, 100, 100);
+    const text = speciesBlurb(w.species[0], w);
+    expect(text).toMatch(/builder/i);
+  });
+
+  it('names the two tools', () => {
+    expect(toolInfo({ type: 'builders' })).toMatchObject({ label: 'Builders', icon: '👷' });
+    expect(toolInfo({ type: 'blocks' })).toMatchObject({ label: 'Blocks', icon: '🧱' });
   });
 });

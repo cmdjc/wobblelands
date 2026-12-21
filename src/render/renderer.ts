@@ -1,5 +1,6 @@
 import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
+import { shelterRadius } from '../sim/forts';
 import { maxEnergy } from '../sim/lifecycle';
 import type { Creature, World } from '../core/types';
 import {
@@ -8,6 +9,7 @@ import {
 import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
 import { drawEffect } from './effects';
 import { drawFood } from './food';
+import { drawBlockPile, drawFort, drawShelter } from './fort';
 import { bodyRadius, pickCreature, visionRange } from './pick';
 import { createSpriteCache } from './sprites';
 import { noise, paintMap, terrainKey } from './terrain';
@@ -163,6 +165,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         ctx.stroke();
       }
 
+      for (const f of world.forts) {
+        if (!seen(f.x, f.y, shelterRadius(f) + 60)) continue;
+        if (zoom >= 0.3 && zoom <= 3) drawShelter(ctx, f, zoom);
+      }
+      for (const pile of world.blocks) if (seen(pile.x, pile.y, 60)) drawBlockPile(ctx, pile);
+      for (const f of world.forts) if (seen(f.x, f.y, 100)) drawFort(ctx, f, view.timeMs);
+
       const selected = world.creatures.find((c) => c.id === view.selectedId) ?? null;
       if (selected && view.showVision) drawVision(selected, zoom);
 
@@ -181,6 +190,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           gait: clamp(c.speed, 0, 1),
           lod: px < 3.6 ? 0 : px < 12 ? 1 : 2, form: c.form,
           seed: c.id, hunger: 1 - clamp(c.energy / maxEnergy(c.genome), 0, 1),
+          carrying: c.carrying ?? null, building: (c.work ?? 0) < 0 || (c.work ?? 0) > 0,
         };
         const hats: Hats = {
           crown: c.id === oldestId, patch: c.id === deadliestId, party: c.id === parentId, halo: c.protected,
