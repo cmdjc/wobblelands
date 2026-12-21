@@ -18,6 +18,8 @@ export interface Pose {
   youth: number;      // 1 newborn .. 0 adult
   health: number;     // 0..1
   form?: Form;        // body plan; blob when absent
+  seed?: number;      // makes each titan's moss and scars its own; portraits use 0
+  hunger?: number;    // 0 full .. 1 starving; a hungry titan droops
 }
 export interface Hats { crown?: boolean; patch?: boolean; party?: boolean; halo?: boolean }
 

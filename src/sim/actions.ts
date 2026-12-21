@@ -8,7 +8,7 @@ import { crossoverBrain } from './brain';
 import { emit } from './events';
 import { CABBAGE_BITE, GIANT_RADIUS } from './food';
 import {
-  BRUTE_ARMOUR, BRUTE_BITE, TITAN_STOMP, TITAN_UPKEEP, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, dartsAround, isPrey,
+  BRUTE_ARMOUR, BRUTE_BITE, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, dartsAround, isPrey,
 } from './forms';
 import { crossover, genomeDistance } from './genome';
 import { inherit, maxEnergy, once, radiusOf, type NewCreature } from './lifecycle';
@@ -105,7 +105,8 @@ function live(tick: Tick, c: Creature): void {
   const wet = terrainAt(world.terrain, c.x, c.y) === 'water';
   let throttle = (c.outputs[OUT.thrust] + 1) / 2;
   if (throttle < 0.02) throttle = 0;
-  const speed = throttle * MAX_SPEED * g.speed * (wet ? WATER_SLOWDOWN : 1);
+  const speed = throttle * MAX_SPEED * g.speed * (wet ? WATER_SLOWDOWN : 1)
+    * (c.form === 'titan' ? titanSpeedScale(g.size) : 1);
   c.speed = 0;
   if (speed > 0) {
     const x = c.x + Math.cos(c.heading) * speed;
@@ -132,7 +133,7 @@ function live(tick: Tick, c: Creature): void {
     + COST_SENSE * g.sense * (0.5 + g.fov) + COST_RESIST * g.toxinResist
     + COST_LIFESPAN * g.lifespan + COST_BRAIN * brainUse;
   const move = COST_MOVE * g.size * c.speed * c.speed;
-  const upkeep = c.form === 'titan' ? TITAN_UPKEEP : 1;
+  const upkeep = c.form === 'titan' ? titanUpkeep(g.size) : 1;
   c.energy -= (basal + move + stress * STRESS_ENERGY + (wet ? WATER_COST : 0)) * world.settings.metabolism * upkeep;
 
   // A titan is too big to freeze or overheat.
@@ -196,7 +197,7 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   if (target.form === 'brute') {
     // Only a pack of darts, biting together, can hurt a brute.
     const pack = c.form === 'dart' ? dartsAround(tick.creatures.query(target.x, target.y, radiusOf(target.genome) + 30), target, inReach) : 0;
-    damage = c.form === 'titan' ? TITAN_STOMP : pack >= PACK_SIZE ? PACK_BITE : damage * BRUTE_ARMOUR;
+    damage = c.form === 'titan' ? stompDamage(c.genome.size) : pack >= PACK_SIZE ? PACK_BITE : damage * BRUTE_ARMOUR;
   } else if (target.form === 'titan') {
     damage = 0; // nothing smaller can hurt a titan
   } else if (target.form === 'dart') {

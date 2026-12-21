@@ -29,14 +29,28 @@ export const SNACK_HUNGER = 0.45;
 /** World-wide limits, so a lineage cannot take over the map. */
 export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45, titan: 2 };
 
-/** A titan is far bigger than the size gene allows; its body is pinned to this. */
+/** A new titan's size. A titan is far bigger than the size gene allows. */
 export const TITAN_SIZE = 5;
+/** The gods can make a titan anything from this to TITAN_MAX_SIZE. */
+export const TITAN_MIN_SIZE = 3;
+export const TITAN_MAX_SIZE = 25;
 /** Titans spend this share of the usual energy on living, or they could never fill up. */
 export const TITAN_UPKEEP = 0.3;
 /** Health a titan's stomp takes from a brute. */
 export const TITAN_STOMP = 0.45;
 /** A brute keeps at least this far from a titan if it can. */
 export const BRUTE_FLEES_TITAN = 90;
+
+const titanSize = (size: number) => clamp(size, TITAN_MIN_SIZE, TITAN_MAX_SIZE);
+
+/** Bigger titans plod: speed is scaled by this, 1 at the default size. */
+export const titanSpeedScale = (size: number) => Math.sqrt(TITAN_SIZE / titanSize(size));
+/** Share of the usual energy a titan spends on living. Falls with size so the biggest can still graze enough. */
+export const titanUpkeep = (size: number) => TITAN_UPKEEP * (TITAN_SIZE / titanSize(size));
+/** How many creatures must bite a titan at once to hurt it. */
+export const mobNeeded = (size: number) => Math.max(3, Math.round(10 * size / TITAN_SIZE));
+/** Health a titan's stomp takes from a brute: bigger feet, bigger stomp. */
+export const stompDamage = (size: number) => TITAN_STOMP * clamp(size / TITAN_SIZE, 0.6, 3);
 
 /** A brute that has eaten above this share of its energy leaves everyone alone. */
 export const BRUTE_SATED = 0.75;
@@ -53,7 +67,7 @@ const DART_FLEE_RANGE = 45;
 export function pinGenome(form: Form, g: Genome): Genome {
   if (form === 'brute') return { ...g, size: Math.max(g.size, 2), diet: Math.max(g.diet, 0.8) };
   if (form === 'dart') return { ...g, size: Math.min(g.size, 0.6), diet: Math.min(g.diet, 0.4) };
-  if (form === 'titan') return { ...g, size: TITAN_SIZE, diet: Math.min(g.diet, 0.2) };
+  if (form === 'titan') return { ...g, size: titanSize(g.size), diet: Math.min(g.diet, 0.2) };
   return g;
 }
 

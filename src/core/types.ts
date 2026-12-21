@@ -189,7 +189,8 @@ export type Command =
   | { type: 'pair'; a: number; b: number }
   | { type: 'protect'; creatureId: number; value: boolean }
   | { type: 'editGene'; creatureId: number; gene: GeneName; value: number }
-  | { type: 'mutate'; creatureId: number };
+  | { type: 'mutate'; creatureId: number }
+  | { type: 'resize'; creatureId: number; size: number };
 
 export interface LoggedCommand { tick: number; command: Command }
 
