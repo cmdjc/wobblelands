@@ -17,6 +17,8 @@ import { cannonCount } from '../sim/cannons';
 import { LOAD_TICKS, fortCapacity } from '../sim/crew';
 import { bodyRadius, pickCreature, visionRange } from './pick';
 import { createSpriteCache } from './sprites';
+import { drawHaze, drawSeasonalFood, drawSeasonTint, drawSnow } from './season';
+import { climateShift } from '../sim/season';
 import { noise, paintMap, terrainKey } from './terrain';
 
 export interface FrameView { selectedId: number | null; showVision: boolean; timeMs: number }
@@ -167,8 +169,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.drawImage(ground, 0, 0, WORLD_W, WORLD_H);
 
       drawScent(world, rect);
+      drawSnow(ctx, world, rect, zoom, view.timeMs);
+      drawHaze(ctx, world, rect, zoom, view.timeMs);
       drawVines(ctx, world.food.filter((f) => f.vines !== undefined && f.vines.length > 0 && seen(f.x, f.y, f.mother ? MOTHER_VINE_REACH : VINE_REACH)), zoom, view.timeMs);
-      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? (f.mother ? MAX_CABBAGE_RADIUS * 1.15 + 40 : GIANT_RADIUS * (CABBAGE_MAX_SCALE + 0.5)) : 20)), zoom, view.timeMs, world.terrain);
+      const shownFood = world.food.filter((f) => seen(f.x, f.y, f.giant ? (f.mother ? MAX_CABBAGE_RADIUS * 1.15 + 40 : GIANT_RADIUS * (CABBAGE_MAX_SCALE + 0.5)) : 20));
+      drawFood(ctx, sprites, shownFood, zoom, view.timeMs, world.terrain);
+      drawSeasonalFood(ctx, world, shownFood, zoom);
 
       for (const call of world.calls) {
         const k = call.age / CALL_LIFE;
@@ -288,6 +294,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       gooseSeen = geese;
       stepFx.endFrame();
+      // The season washes over everything, in screen space: blue-white in deep winter, warm in high summer.
+      ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+      drawSeasonTint(ctx, v.w, v.h, climateShift(world));
       ctx.restore();
     },
 

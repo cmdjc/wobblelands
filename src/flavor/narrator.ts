@@ -155,6 +155,35 @@ const MOTHER_DESTROYED = pool(`
   The mother cabbage {actor} has been finished off. There is a very large empty space where a cabbage used to be.
   {actor} has fallen, and the ground where she stood has gone strangely flat. Moment of silence, then lunch.`);
 
+const SEASONS: Record<string, string[]> = {
+  winter: pool(`
+  Winter has arrived. The meat is delighted.
+  It has gone cold. Everything that was dead and edible will now stay that way, which the carnivores consider a public service.
+  Winter. The tundra is making plans and the grass is not invited.
+  The year has turned over to winter. Nobody has a coat, and some have never had a thought either.`),
+  spring: pool(`
+  Spring has arrived. The ice is cooling its heels and the meat has resumed going off.
+  It is spring. The frost is retreating with the air of someone who will be back.
+  Spring. Things thaw, things sprout, things get eaten before either has finished.
+  The year has gone mild again. Everyone is pretending they enjoyed the cold.`),
+  summer: pool(`
+  Summer has arrived. Leftovers have a shelf life measured in minutes.
+  It is summer, and hot. The desert is leaning over the fence to see what is on the other side.
+  Summer. The lakes are getting smaller and the creatures are getting grumpier.
+  The heat is on. Anything that was meat is now, briefly, a problem.`),
+  autumn: pool(`
+  Autumn has arrived. The heat has gone and the desert is pretending it was never here.
+  It is autumn. Things cool, things drift, and everyone remembers they should have saved something.
+  Autumn. A lull, and then the cold comes back for its things.
+  The year has tipped towards winter. The cabbages look unbothered, because they are cabbages.`),
+  frost: pool(`
+  The tundra has advanced. Where there was grass there is now a thin, confident layer of frost.
+  Frost has crept out of the tundra and taken some of the meadow. It says it will give it back in spring.`),
+  drought: pool(`
+  A lake has started to evaporate, and the heat has lent the shore some mud. The fish, had there been any, would have been told.
+  The water has retreated from its edge. Where it stood there is now swamp, and swamp is not a place anyone chose.`),
+};
+
 const PATCH_FORMED = pool(`
   The first cabbage patch has formed. The grass around the big cabbages has gone a darker, lusher green and is not taking questions.
   Around the largest cabbages the ground has turned thick and bluish. This is now a patch, and it intends to stay one.
@@ -635,6 +664,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'guard': return [GUARD_HATCHED, 1];
     case 'vine': return [VINE_SPROUTED, 1];
     case 'patch': return [PATCH_FORMED, 1];
+    case 'season': return [event.detail && Object.hasOwn(SEASONS, event.detail) ? SEASONS[event.detail] : SEASONS.spring, 1];
     case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
     case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
     case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];

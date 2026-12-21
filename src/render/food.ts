@@ -10,7 +10,7 @@ import type { SpriteCache } from './sprites';
 
 export const TOXIC = 0.25;
 
-const foodRadius = (f: Food) => clamp(2.5 + Math.sqrt(Math.max(0, f.energy)) * 0.55, 3, 8.5);
+export const foodRadius = (f: Food) => clamp(2.5 + Math.sqrt(Math.max(0, f.energy)) * 0.55, 3, 8.5);
 
 const PLANT_R = 12;   // berry-bush radius in sprite pixels
 const PLANT_EDGE = PLANT_R * 4;

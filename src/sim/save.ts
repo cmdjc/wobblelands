@@ -68,7 +68,7 @@ const MOODS = Object.keys({
 } satisfies Record<Mood, 0>);
 const EVENT_KINDS = Object.keys({
   birth: 0, death: 0, kill: 0, 'first-meal': 0, 'first-kill': 0, 'first-sex': 0, speciation: 0, extinction: 0,
-  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0, vine: 0, patch: 0, mother: 0,
+  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0, vine: 0, patch: 0, mother: 0, season: 0,
 } satisfies Record<EventKind, 0>);
 
 const id = int(0);
@@ -102,6 +102,7 @@ function worldCheck(brainLength: number): Check {
     terrain: shape<World['terrain']>({
       cols: oneOf([COLS]), rows: oneOf([ROWS]), cells: list(int(0, TERRAIN.length - 1), COLS * ROWS),
     }),
+    baseTerrain: optional(list(int(0, TERRAIN.length - 1), COLS * ROWS)),
     creatures: list(shape<World['creatures'][number]>({
       id, name: str, speciesId: id, form: optional(oneOf(FORMS)), x, y, heading: num(), speed: num(0, 100), energy: num(), health: share,
       age: tick, born: tick, generation: int(0), parents: list(id), children: int(0), kills: int(0), meals: int(0),

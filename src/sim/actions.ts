@@ -18,7 +18,8 @@ import { inherit, maxEnergy, once, radiusOf, type NewCreature } from './lifecycl
 import { depositScent } from './scent';
 import type { SpatialHash } from './spatial';
 import { PATCH_STRESS } from './patch';
-import { isBlocked, temperatureAt, terrainAt } from './terrain';
+import { OVERHEAT_ABOVE, OVERHEAT_MULT, localTemperature } from './season';
+import { isBlocked, terrainAt } from './terrain';
 
 // An output counts as "wants to" above its threshold. Basic needs are lenient so
 // that random-brained ancestors eat and breed; aggression has to be meant.
@@ -140,8 +141,8 @@ function live(tick: Tick, c: Creature): void {
   let brainUse = 0;
   for (const h of c.hidden) brainUse += Math.abs(h);
   brainUse /= c.hidden.length;
-  const temperature = temperatureAt(world.terrain, c.x, c.y, world.settings.temperature);
-  const stress = Math.max(0, Math.abs(temperature - g.thermal) - COMFORT) * (terrainAt(world.terrain, c.x, c.y) === 'patch' ? PATCH_STRESS : 1);
+  const temperature = localTemperature(world, c.x, c.y);
+  const stress = Math.max(0, Math.abs(temperature - g.thermal) - COMFORT) * (terrainAt(world.terrain, c.x, c.y) === 'patch' ? PATCH_STRESS : 1) * (temperature > OVERHEAT_ABOVE ? OVERHEAT_MULT : 1);
   const basal = COST_BASE + COST_SIZE * g.size * g.size + COST_SPEED * g.speed
     + COST_SENSE * g.sense * (0.5 + g.fov) + COST_RESIST * g.toxinResist
     + COST_LIFESPAN * g.lifespan + COST_BRAIN * brainUse;

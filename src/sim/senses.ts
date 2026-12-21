@@ -6,7 +6,8 @@ import { cabbageExtra } from './food';
 import { maxAge, maxEnergy, radiusOf } from './lifecycle';
 import { sampleScent } from './scent';
 import type { SpatialHash } from './spatial';
-import { isBlocked, temperatureAt } from './terrain';
+import { localTemperature } from './season';
+import { isBlocked } from './terrain';
 
 const VISION_RANGE = 120;
 const HEARING = 1.5; // calls carry further than sight, and all round
@@ -89,7 +90,7 @@ export function sense(
     clamp(c.energy / maxEnergy(c.genome), 0, 1),
     c.health,
     clamp(c.age / maxAge(c.genome), 0, 1),
-    clamp(temperatureAt(world.terrain, c.x, c.y, world.settings.temperature) - c.genome.thermal, -1, 1),
+    clamp(localTemperature(world, c.x, c.y) - c.genome.thermal, -1, 1),
     near(plant), angle(plant), plant?.item.toxicity ?? 0,
     near(meat), angle(meat),
     near(other), angle(other),

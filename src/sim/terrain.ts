@@ -122,7 +122,8 @@ export function temperatureAt(t: Terrain, x: number, y: number, shift: number): 
 }
 
 /** Sets cells whose centre is within radius, and always the cell under (x, y). */
-export function paintTerrain(t: Terrain, x: number, y: number, radius: number, kind: TerrainKind): void {
+/** If base is given (the world's original biomes), painted cells become the new original there too. */
+export function paintTerrain(t: Terrain, x: number, y: number, radius: number, kind: TerrainKind, base?: number[]): void {
   const value = TERRAIN.indexOf(kind);
   const c0 = Math.max(0, Math.floor((x - radius) / CELL));
   const c1 = Math.min(t.cols - 1, Math.floor((x + radius) / CELL));
@@ -132,7 +133,10 @@ export function paintTerrain(t: Terrain, x: number, y: number, radius: number, k
     for (let c = c0; c <= c1; c++) {
       const inside = ((c + 0.5) * CELL - x) ** 2 + ((r + 0.5) * CELL - y) ** 2 <= radius * radius;
       const under = c === Math.floor(x / CELL) && r === Math.floor(y / CELL);
-      if (inside || under) t.cells[r * t.cols + c] = value;
+      if (inside || under) {
+        t.cells[r * t.cols + c] = value;
+        if (base) base[r * t.cols + c] = value;
+      }
     }
   }
 }

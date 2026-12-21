@@ -10,6 +10,7 @@ import {
   PATCH_REVERT, PATCH_SPREAD_CHANCE, PATCH_NEAR, PATCH_FAR, PATCH_NEED, PATCH_STRESS, DAY_TICKS, updatePatch,
 } from '../src/sim/patch';
 import { deserialize, replay, serialize } from '../src/sim/save';
+import { seasonOffset } from '../src/sim/season';
 import { createWorld, stepWorld } from '../src/sim/sim';
 import { paintTerrain, temperatureAt, terrainAt } from '../src/sim/terrain';
 import { narrate } from '../src/flavor/narrator';
@@ -198,10 +199,10 @@ describe('effects', () => {
       c.energy = maxEnergy(GENE);
       const e0 = c.energy;
       stepWorld(w);
-      return { lost: e0 - c.energy, temp: temperatureAt(w.terrain, c.x, c.y, 0) };
+      return { lost: e0 - c.energy, temp: temperatureAt(w.terrain, c.x, c.y, seasonOffset(w.tick)) };
     };
     const g = loss('grass'), p = loss('patch');
-    const stress = (t: number) => Math.max(0, Math.abs(t + 1) - 0.35);
+    const stress = (t: number) => Math.max(0, Math.abs(t + 1) - 0.35) * (t > 0.4 ? 1.3 : 1); // creatures overheat above 0.4
     expect(PATCH_STRESS).toBe(0.6);
     expect(stress(g.temp)).toBeGreaterThan(0.5);
     expect(g.lost - p.lost).toBeCloseTo(0.04 * (stress(g.temp) - PATCH_STRESS * stress(p.temp)), 6);

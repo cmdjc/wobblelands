@@ -1,7 +1,8 @@
 import { DEFAULT_SETTINGS, type Settings } from '../core/types';
 import type { Controller } from './controller';
 import { button, h, setText } from './dom';
-import { dayNumber, formatCount, SPEEDS } from './helpers';
+import { climateShift, YEAR_TICKS } from '../sim/season';
+import { dayNumber, formatCount, seasonReadout, SPEEDS } from './helpers';
 
 const SYLLABLES = ['blo', 'wob', 'snu', 'gri', 'mo', 'pip', 'zu', 'fen', 'tato', 'quib', 'nork', 'lump'];
 const randomSeed = (): string =>
@@ -66,6 +67,9 @@ export function topbar(c: Controller, toast: (m: string) => void, openNewWorld: 
   };
   const pop = stat('🐾', 'alive');
   const day = stat('🌞', 'day');
+  // The season clock: icon, season and a word for the temperature, with a thin bar for the year.
+  const seasonIcon = h('span'), seasonValue = h('b'), seasonBar = h('i');
+  const season = h('div', { class: 'stat season' }, seasonIcon, h('div', {}, seasonValue, h('small', {}, h('span', { class: 'year' }, seasonBar))));
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
   file.addEventListener('change', async () => {
     const chosen = file.files?.[0];
@@ -98,7 +102,7 @@ export function topbar(c: Controller, toast: (m: string) => void, openNewWorld: 
   const el = h('header', { class: 'topbar' },
     h('h1', {}, 'Wobblelands'),
     h('div', { class: 'speeds' }, ...speeds.map((s) => s.el)),
-    pop.el, day.el,
+    pop.el, day.el, season,
     h('div', { class: 'spacer' }),
     button('✨ New', openNewWorld, 'btn primary', 'New world'),
     button('💾', save, 'btn', 'Save'),
@@ -115,6 +119,13 @@ export function topbar(c: Controller, toast: (m: string) => void, openNewWorld: 
       setText(pop.value, formatCount(w.creatures.length));
       setText(day.value, String(dayNumber(w.tick)));
       day.el.title = `Tick ${w.tick} · seed ${w.seed}`;
+      // The world-wide temperature: the global setting plus the season (regional climate averages out over the map).
+      const s = seasonReadout(w.tick, Math.max(-1, Math.min(1, climateShift(w))));
+      setText(seasonIcon, s.icon);
+      setText(seasonValue, `${s.name} · ${s.label}`);
+      const width = `${(s.progress * 100).toFixed(1)}%`;
+      if (seasonBar.style.width !== width) seasonBar.style.width = width;
+      season.title = `Year ${Math.floor(w.tick / YEAR_TICKS) + 1}, ${Math.round(s.progress * 100)}% through. Seasons swing the whole world's temperature.`;
     },
   };
 }

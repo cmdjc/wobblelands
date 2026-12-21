@@ -173,7 +173,7 @@ describe('hatching', () => {
 
   it('respects the world cap for guards', () => {
     const w = lab();
-    for (let i = 0; i < 8; i++) cabbage(w, 150 + (i % 4) * 700, 300 + Math.floor(i / 4) * 900, 3);
+    for (let i = 0; i < 8; i++) cabbage(w, 700 + (i % 4) * 330, 300 + Math.floor(i / 4) * 900, 3); // mild country: guards left in the far hot east overheat
     run(w, GUARD_HATCH * 6);
     expect(guardsOf(w).length).toBe(FORM_CAP.guard);
   });

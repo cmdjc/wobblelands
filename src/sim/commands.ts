@@ -179,7 +179,7 @@ function perform(world: World, command: Command): boolean {
       return true;
     }
     case 'paint':
-      paintTerrain(world.terrain, command.x, command.y, command.radius, command.terrain);
+      paintTerrain(world.terrain, command.x, command.y, command.radius, command.terrain, world.baseTerrain);
       announce(world, command.type);
       return true;
     case 'setting':
