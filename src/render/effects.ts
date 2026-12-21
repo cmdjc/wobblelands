@@ -211,6 +211,37 @@ function dust(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
   }
 }
 
+/** A cannonball: a dark ball with a streak behind it, and a small burst where it lands. */
+function cannonball(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
+  const tx = e.tx ?? e.x, ty = e.ty ?? e.y;
+  const at = (k: number) => [e.x + (tx - e.x) * k, e.y + (ty - e.y) * k] as const;
+  const [bx, by] = at(t);
+  const [sx, sy] = at(Math.max(0, t - 0.4));
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,230,160,0.8)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(bx, by);
+  ctx.stroke();
+  ctx.fillStyle = '#2a2a32';
+  disc(ctx, bx, by, Math.max(2.5, e.radius * 0.8));
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  disc(ctx, bx - 1, by - 1, 1);
+  if (t > 0.8) {
+    const k = (t - 0.8) / 0.2;
+    ctx.strokeStyle = `rgba(255,190,80,${1 - k})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.047 + 0.3;
+      ctx.moveTo(tx + Math.cos(a) * 4, ty + Math.sin(a) * 4);
+      ctx.lineTo(tx + Math.cos(a) * (8 + k * 8), ty + Math.sin(a) * (8 + k * 8));
+    }
+    ctx.stroke();
+  }
+}
+
 export function drawEffect(ctx: CanvasRenderingContext2D, e: Effect, facing: number, timeMs: number): void {
   const t = e.duration > 0 ? clamp(e.age / e.duration, 0, 1) : 1;
   const r = Math.max(0, e.radius);
@@ -219,5 +250,6 @@ export function drawEffect(ctx: CanvasRenderingContext2D, e: Effect, facing: num
   else if (e.kind === 'goose') goose(ctx, e, r, facing, timeMs);
   else if (e.kind === 'soup') soup(ctx, e, t, r, timeMs);
   else if (e.kind === 'dust') dust(ctx, e, t);
+  else if (e.kind === 'cannonball') cannonball(ctx, e, t);
   else rain(ctx, e, t, r, timeMs);
 }

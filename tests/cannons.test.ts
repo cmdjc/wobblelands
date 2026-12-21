@@ -12,6 +12,8 @@ import { deserialize, serialize } from '../src/sim/save';
 import { createWorld, stepWorld } from '../src/sim/sim';
 import { SpatialHash } from '../src/sim/spatial';
 import { narrate } from '../src/flavor/narrator';
+import { createRenderer } from '../src/render/renderer';
+import { drawCannons } from '../src/render/fort';
 
 type Output = (typeof BRAIN_OUTPUTS)[number];
 function brain(out: Partial<Record<Output, number>> = {}): number[] {
@@ -245,5 +247,53 @@ describe('saving', () => {
     const w = lab();
     w.effects.push({ kind: 'cannonball', x: 10, y: 10, tx: 5000, ty: 10, radius: 4, age: 0, duration: 10 });
     expect(() => deserialize(serialize(w))).toThrow();
+  });
+});
+
+describe('drawing', () => {
+  function ctxFake() {
+    const state: Record<string | symbol, unknown> = {};
+    let depth = 0;
+    const ctx = new Proxy(state, {
+      get(target, prop) {
+        if (prop in target) return target[prop];
+        return (...args: unknown[]) => {
+          for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) throw new Error(`${String(prop)}: non-finite`);
+          if (prop === 'arc' && (args[2] as number) < 0) throw new Error('negative radius');
+          if (prop === 'save') depth++;
+          if (prop === 'restore') depth--;
+          if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return { addColorStop() {} };
+          return undefined;
+        };
+      },
+    }) as unknown as CanvasRenderingContext2D;
+    return { ctx, depth: () => depth };
+  }
+
+  it.each([0, 1, 12, 26])('draws %i cannons without leaking state', (n) => {
+    const f: Fort = { id: 1, x: 0, y: 0, wood: 70, stone: 0, carrierId: 5, shots: [100, 99, 90] };
+    const { ctx, depth } = ctxFake();
+    expect(() => drawCannons(ctx, f, 100, 100, 45, n, 101)).not.toThrow();
+    expect(depth()).toBe(0);
+  });
+
+  it.each([0, 8, 70, 230])('renders a %i-block carried fort with cannonballs flying', (blocks) => {
+    const w = lab();
+    const { t } = crewed(w, blocks, 25);
+    brute(w, 1000, 800).protected = true;
+    run(w, 3);
+    w.effects.push({ kind: 'cannonball', x: t.x, y: t.y, tx: 1000, ty: 800, radius: 5, age: 9, duration: 10 });
+    const main = ctxFake().ctx;
+    const canvas = {
+      width: 800, height: 600, clientWidth: 800, clientHeight: 600,
+      getContext: () => main,
+      ownerDocument: { createElement: () => ({ width: 0, height: 0, getContext: () => ctxFake().ctx }) },
+    } as unknown as HTMLCanvasElement;
+    const r = createRenderer(canvas);
+    for (const zoom of [0.2, 0.8, 3]) {
+      r.camera.zoom = zoom;
+      r.centerOn(850, 800);
+      expect(() => r.render(w, { selectedId: null, showVision: false, timeMs: 700 })).not.toThrow();
+    }
   });
 });
