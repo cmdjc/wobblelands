@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { HIDDEN } from '../src/core/config';
+import { HIDDEN, METEOR_FALL } from '../src/core/config';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
 import type { Creature, Fort, Genome, World } from '../src/core/types';
 import { applyCommand } from '../src/sim/commands';
 import { TOPPLE_HURT } from '../src/sim/crew';
-import { impact } from '../src/sim/disasters';
+import { launchMeteor } from '../src/sim/disasters';
 import { MAX_PILES, fortBlocks } from '../src/sim/forts';
 import { builderGenome } from '../src/sim/forms';
 import { addCreature, addTitan, maxAge, maxEnergy } from '../src/sim/lifecycle';
@@ -58,7 +58,7 @@ const toppled = (w: World) => w.events.filter((e) => e.kind === 'build' && e.det
 describe('a titan carrying a fort dies', () => {
   const ways: [string, (w: World, t: Creature) => void][] = [
     ['is smitten', (w, t) => { applyCommand(w, { type: 'smite', creatureId: t.id }); }],
-    ['is hit by a meteor', (w, t) => { impact(w, t.x, t.y, 60); }],
+    ['is hit by a meteor', (w, t) => { launchMeteor(w, t.x, t.y, 60); run(w, METEOR_FALL); }],
     ['dies of old age', (_w, t) => { t.age = maxAge(t.genome); }],
     ['is killed by its health running out', (_w, t) => { t.health = 0; }],
   ];

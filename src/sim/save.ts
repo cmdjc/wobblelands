@@ -119,6 +119,10 @@ function worldCheck(brainLength: number): Check {
     }))),
     scent: list(share, COLS * ROWS),
     calls: list(shape<World['calls'][number]>({ x, y, from: id, age: tick })),
+    strikes: optional(list(shape<NonNullable<World['strikes']>[number]>({
+      kind: oneOf(['meteor', 'cannon']), x, y, radius: optional(num(0, 1000)),
+      targetId: optional(id), gunnerId: optional(id), shooterId: optional(id), due: tick,
+    }))),
     effects: list(shape<World['effects'][number]>({
       kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain', 'dust', 'cannonball']), x, y,
       tx: optional(x), ty: optional(y), radius: num(0, 1000), age: tick, duration: tick,
@@ -184,6 +188,7 @@ export function deserialize(json: string): World {
   // Saves from before forts have no blocks or forts.
   world.blocks ??= [];
   world.forts ??= [];
+  world.strikes ??= [];
   // A carrier, loader or rider that points at a titan that is not there is let go.
   const titans = new Set(world.creatures.filter((c) => c.form === 'titan').map((c) => c.id));
   const carried = new Set<number>();
