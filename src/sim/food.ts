@@ -2,6 +2,7 @@ import { TICKS_PER_SECOND, WORLD_H, WORLD_W } from '../core/config';
 import { chance, clamp, rand, randInt, randRange } from '../core/rng';
 import type { Food, Giant, TerrainKind, World } from '../core/types';
 import { emit } from './events';
+import { localTemperature, plantHeatFactor, rotRate } from './season';
 import { terrainAt } from './terrain';
 
 export const PLANT_ENERGY = 20;
@@ -113,7 +114,7 @@ export function addFood(world: World, kind: Food['kind'], x: number, y: number, 
 }
 
 /** One attempt at a new plant: near an existing one or anywhere, kept by terrain weight. */
-function sprout(world: World): boolean {
+function sprout(world: World, wilts = true): boolean {
   let x: number, y: number;
   const parent = world.food.length > 0 && chance(world, PATCH_CHANCE)
     ? world.food[randInt(world, world.food.length)]
@@ -127,7 +128,8 @@ function sprout(world: World): boolean {
   }
   // Out of bounds reads as rock, which has weight 0.
   const terrain = terrainAt(world.terrain, x, y);
-  if (!chance(world, GROWTH_WEIGHT[terrain])) return false;
+  // Heat wilts plants and deep cold slows them; at mild temperatures the factor is exactly 1.
+  if (!chance(world, GROWTH_WEIGHT[terrain] * (wilts ? plantHeatFactor(localTemperature(world, x, y)) : 1))) return false;
   const toxic = chance(world, terrain === 'swamp' ? 0.7 : 0.01);
   addFood(world, 'plant', x, y, PLANT_ENERGY, toxic ? randRange(world, 0.3, 1) : 0);
   return true;
@@ -147,10 +149,10 @@ export function updateFood(world: World): void {
   for (const f of food) {
     f.age++;
     if (f.giant === 'slab') {
-      f.energy -= SLAB_ROT;
+      f.energy -= SLAB_ROT * rotRate(localTemperature(world, f.x, f.y));
       if (f.energy < MEAT_MIN) continue;
     } else if (f.kind === 'meat') {
-      f.energy -= f.energy * MEAT_ROT_RATE + MEAT_ROT_FLAT;
+      f.energy -= (f.energy * MEAT_ROT_RATE + MEAT_ROT_FLAT) * rotRate(localTemperature(world, f.x, f.y));
       if (f.energy < MEAT_MIN) continue;
     } else if (f.giant === 'cabbage') {
       // A cabbage does not wither; it regrows until somebody eats the last of it.
@@ -182,11 +184,11 @@ export function updateFood(world: World): void {
   }
 }
 
-/** Scatters up to count plants (fewer at the cap or when there is nowhere to grow). */
+/** Scatters up to count plants (fewer at the cap or when there is nowhere to grow). The first meadow ignores wilting. */
 export function seedPlants(world: World, count: number): void {
   const target = Math.min(count, MAX_PLANTS - countPlants(world));
   let placed = 0;
   for (let i = 0; placed < target && i < target * 30; i++) {
-    if (sprout(world)) placed++;
+    if (sprout(world, false)) placed++;
   }
 }

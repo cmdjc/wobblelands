@@ -68,7 +68,7 @@ const MOODS = Object.keys({
 } satisfies Record<Mood, 0>);
 const EVENT_KINDS = Object.keys({
   birth: 0, death: 0, kill: 0, 'first-meal': 0, 'first-kill': 0, 'first-sex': 0, speciation: 0, extinction: 0,
-  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0, vine: 0, patch: 0, mother: 0,
+  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0, vine: 0, patch: 0, mother: 0, season: 0,
 } satisfies Record<EventKind, 0>);
 
 const id = int(0);

@@ -12,6 +12,8 @@ import { magpieInstincts } from './magpies';
 import { guardInstincts, hatchGuards, weakBlobsBackAway } from './guards';
 import { growVines } from './vines';
 import { updatePatch } from './patch';
+import { emit } from './events';
+import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
 import { crewCounts, updateCrew } from './crew';
 import { applyInstincts, mobCounts } from './forms';
@@ -82,6 +84,7 @@ function resolveDeaths(tick: Tick): void {
 
 export function stepWorld(world: World): void {
   world.tick++;
+  if (seasonChanges(world.tick)) emit(world, { kind: 'season', detail: seasonName(world.tick) });
   updateFood(world);
   hatchGuards(world);
   growVines(world);

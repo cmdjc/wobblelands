@@ -1,9 +1,18 @@
 /** Pure helpers for the panels: formatting, chart scaling, tree layout, keys. No DOM. */
 import { HIDDEN } from '../core/config';
 import { BRAIN_INPUTS, type Ancestor, type GeneName, type Species, type StatSample } from '../core/types';
+import { seasonName, temperatureLabel, yearProgress, type SeasonName } from '../sim/season';
 import type { Speed, Tool } from './controller';
 
 export const TICKS_PER_DAY = 300;
+
+const SEASON_ICONS: Record<SeasonName, string> = { spring: '🌸', summer: '☀️', autumn: '🍂', winter: '❄️' };
+
+/** What the top bar's season clock shows: icon, season, a word for the temperature and how far through the year we are. */
+export function seasonReadout(tick: number, temp: number): { icon: string; name: SeasonName; label: string; progress: number } {
+  const name = seasonName(tick);
+  return { icon: SEASON_ICONS[name], name, label: temperatureLabel(temp), progress: yearProgress(tick) };
+}
 
 export const dayNumber = (tick: number): number => Math.floor(tick / TICKS_PER_DAY) + 1;
 

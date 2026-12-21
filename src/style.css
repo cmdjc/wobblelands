@@ -57,6 +57,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid #2f7fc1; outline-
 .stat { display: flex; align-items: center; gap: 5px; background: var(--paper); border: var(--line); border-radius: 12px; padding: 0 10px; min-width: 76px; }
 .stat b { display: block; font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat small { display: block; font-size: 10px; line-height: 1; padding-bottom: 2px; color: var(--muted); }
+.stat.season { min-width: 128px; }
+.stat.season b { text-transform: capitalize; font-size: 14px; white-space: nowrap; }
+.stat.season .year { display: block; height: 4px; margin: 2px 0 3px; border-radius: 3px; background: rgba(0,0,0,0.14); overflow: hidden; }
+.stat.season .year i { display: block; height: 100%; width: 0; background: #f2b42a; border-radius: 3px; }
 
 /* god toolbar */
 .toolbar { grid-area: tools; background: var(--panel); overflow-y: auto; padding: 0 10px 14px; }

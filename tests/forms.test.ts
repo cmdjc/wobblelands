@@ -115,7 +115,8 @@ describe('darts', () => {
     const pack = addDartPack(w, 1290, 800);
     while (pack.length > darts) w.creatures.splice(w.creatures.indexOf(pack.pop()!), 1);
     for (let t = 0; t < 900 && alive(w, brute); t++) stepWorld(w);
-    return !alive(w, brute);
+    // The seasons can wear a brute down in the hot east; only a dart kill counts.
+    return !alive(w, brute) && w.lineage[brute.id]?.cause !== 'exposure';
   };
 
   it('three together bring a brute down most of the time', () => {

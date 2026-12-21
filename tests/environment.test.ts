@@ -215,7 +215,7 @@ describe('food', () => {
   it('rots meat until it disappears, while plants keep their energy', () => {
     const w = makeWorld();
     w.settings.plantGrowth = 0;
-    addFood(w, 'meat', 100, 100, 40, 0);
+    addFood(w, 'meat', 1200, 100, 40, 0); // mild middle of the map: meat keeps for ever in the cold west
     addFood(w, 'plant', 200, 200, 20, 0);
     grow(w, 100);
     expect(w.food[0].energy).toBeLessThan(40);
