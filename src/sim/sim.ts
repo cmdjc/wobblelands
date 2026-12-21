@@ -6,6 +6,7 @@ import type { Call, Creature, Food, Settings, World } from '../core/types';
 import { act, type Tick } from './actions';
 import { think } from './brain';
 import { updateCannons } from './cannons';
+import { processStrikes } from './strikes';
 import { builderInstincts, riderInstincts } from './builders';
 import { magpieInstincts } from './magpies';
 import { crewCounts, updateCrew } from './crew';
@@ -35,7 +36,7 @@ export function createWorld(seed: string, settings: Partial<Settings> = {}): Wor
     settings: { ...merged }, initialSettings: { ...merged },
     terrain: { cols: COLS, rows: ROWS, cells: [] },
     creatures: [], food: [], blocks: [], forts: [], scent: new Array(COLS * ROWS).fill(0),
-    calls: [], effects: [], species: [], lineage: {}, events: [], stats: [],
+    calls: [], effects: [], strikes: [], species: [], lineage: {}, events: [], stats: [],
     records: { oldestId: null, deadliestId: null, parentId: null },
     commandLog: [], firsts: [], visitors: { goose: null, souped: [] },
   };
@@ -117,6 +118,7 @@ export function stepWorld(world: World): void {
   }
 
   updateCannons(tick);
+  processStrikes(tick);
   resolveDeaths(tick);
   for (const birth of tick.births) addCreature(world, birth);
   applySafetyNet(world);

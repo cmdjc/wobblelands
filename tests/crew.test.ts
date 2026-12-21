@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { HIDDEN, WORLD_W } from '../src/core/config';
+import { HIDDEN, METEOR_FALL, WORLD_W } from '../src/core/config';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
 import type { Creature, Fort, Genome, World } from '../src/core/types';
 import { applyCommand } from '../src/sim/commands';
 import {
   CREWLESS_DECAY, LOAD_TICKS, MARKET_TICKS, TITAN_SEEK_RANGE, crewFeed, crewHeal, crewSpeed, fortCapacity,
 } from '../src/sim/crew';
-import { impact, startGoose } from '../src/sim/disasters';
+import { launchMeteor, startGoose } from '../src/sim/disasters';
 import { QUARRY_TICKS, READY_BLOCKS, fortBlocks, inShelter } from '../src/sim/forts';
 import { builderGenome, isPrey } from '../src/sim/forms';
 import { addBrute, addCreature, addTitan, maxEnergy, radiusOf } from '../src/sim/lifecycle';
@@ -226,8 +226,9 @@ describe('aboard rules', () => {
     run(w, 2);
     const r = riders[0];
     const ground = builder(w, 300, 300);
-    impact(w, r.x, r.y, 12);
-    impact(w, ground.x, ground.y, 12);
+    launchMeteor(w, r.x, r.y, 12);
+    launchMeteor(w, ground.x, ground.y, 12);
+    run(w, METEOR_FALL);
     expect(alive(w, r)).toBe(true);
     expect(alive(w, ground)).toBe(false);
 

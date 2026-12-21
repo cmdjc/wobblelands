@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORLD_H, WORLD_W } from '../src/core/config';
+import { METEOR_FALL, WORLD_H, WORLD_W } from '../src/core/config';
 import { TERRAIN } from '../src/core/types';
 import type { Command, Creature, World } from '../src/core/types';
 import { applyCommand } from '../src/sim/commands';
@@ -118,6 +118,7 @@ describe('applyCommand', () => {
     far.x = X + 500;
     addFood(w, 'plant', X + 10, Y, 20, 0);
     applyCommand(w, { type: 'meteor', x: X, y: Y, radius: 100 });
+    run(w, METEOR_FALL);
     expect(alive(w, near)).toBe(false);
     expect(w.lineage[near.id].cause).toBe('meteor');
     expect(alive(w, saved)).toBe(true);
@@ -243,6 +244,7 @@ describe('absurd events', () => {
     const w = lab(2);
     w.creatures[1].protected = true;
     startMeteor(w, X, Y);
+    run(w, METEOR_FALL);
     expect(w.creatures.map((c) => c.protected)).toEqual([true]);
     expect(w.events.find((e) => e.kind === 'disaster')?.detail).toBe('meteor');
     expect(w.effects[0].kind).toBe('meteor');

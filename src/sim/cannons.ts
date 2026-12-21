@@ -1,8 +1,10 @@
 /**
- * The cannons on a carried fort. Instant hits, no projectiles: every cannon fires on its own cooldown at the nearest
- * brute or hungry carnivore near the titan, and the effect is only for show. Deterministic: no random numbers.
+ * The cannons on a carried fort. Every cannon fires on its own cooldown at the nearest brute or hungry carnivore near
+ * the titan; the ball flies for CANNONBALL_FLIGHT ticks and hurts the target only if it is still near the aimed point
+ * when it lands. Deterministic: no random numbers.
  */
-import type { Creature, Fort, World } from '../core/types';
+import { CANNONBALL_FLIGHT, CANNONBALL_LIFE } from '../core/config';
+import type { Creature, Fort, Strike, World } from '../core/types';
 import type { Tick } from './actions';
 import { emit } from './events';
 import { CARNIVORE_DIET } from './forms';
@@ -18,6 +20,8 @@ export const CANNON_RANGE = 220;
 export const CANNON_DAMAGE = 0.12;
 /** A carnivore below this share of its energy is hungry enough to be shot. */
 export const CANNON_HUNGRY = 0.6;
+/** A ball lands harmlessly unless its target is within this many units of the aimed point. */
+export const CANNON_HIT_RADIUS = 40;
 /** One cannon for this many blocks. */
 export const BLOCKS_PER_CANNON = 8;
 
@@ -135,18 +139,30 @@ export function updateCannons(tick: Tick): void {
       shots[i] = world.tick;
       const spot = cannonSpot(i, BODY_PER_SIZE * t.genome.size, carriedHalf(f, t.genome.size));
       const mx = t.x + spot.dx, my = t.y + spot.dy;
-      world.effects.push({ kind: 'cannonball', x: mx, y: my, tx: target.x, ty: target.y, radius: 5, age: 0, duration: 10 });
-      world.effects.push({ kind: 'dust', x: mx, y: my, radius: 12, age: 0, duration: 16 });
-      target.health = Math.max(target.protected ? 0.1 : 0, target.health - CANNON_DAMAGE);
-      target.mood = 'hurt';
-      if (target.health > 0) continue;
-      tick.causes.set(target.id, 'eaten');
       const who = gunner(world, t, riders!.get(t.id) ?? []);
-      if (who.creature) who.creature.kills++;
-      emit(world, {
-        kind: 'kill', detail: 'cannon', actor: who.name, actorId: who.id, target: target.name, targetId: target.id,
-        speciesId: who.creature?.speciesId,
+      world.effects.push({ kind: 'cannonball', x: mx, y: my, tx: target.x, ty: target.y, radius: 5, age: 0, duration: CANNONBALL_LIFE });
+      world.effects.push({ kind: 'dust', x: mx, y: my, radius: 12, age: 0, duration: 16 });
+      (world.strikes ??= []).push({
+        kind: 'cannon', x: target.x, y: target.y, targetId: target.id, gunnerId: who.id, shooterId: t.id,
+        due: world.tick + CANNONBALL_FLIGHT,
       });
     }
   }
+}
+
+/** A cannonball lands: it hurts its target if the target is still close to where it was aimed. */
+export function strikeCannon(tick: Tick, s: Strike): void {
+  const { world } = tick;
+  const target = world.creatures.find((c) => c.id === s.targetId);
+  if (!target || target.health <= 0 || dist(target, s) > CANNON_HIT_RADIUS) return;
+  target.health = Math.max(target.protected ? 0.1 : 0, target.health - CANNON_DAMAGE);
+  target.mood = 'hurt';
+  if (target.health > 0) return;
+  tick.causes.set(target.id, 'eaten');
+  const gunnerCreature = world.creatures.find((c) => c.id === s.gunnerId && c.health > 0);
+  if (gunnerCreature) gunnerCreature.kills++;
+  emit(world, {
+    kind: 'kill', detail: 'cannon', actor: gunnerCreature?.name ?? world.lineage[s.gunnerId ?? -1]?.name ?? 'Someone aboard',
+    actorId: s.gunnerId, target: target.name, targetId: target.id, speciesId: gunnerCreature?.speciesId,
+  });
 }

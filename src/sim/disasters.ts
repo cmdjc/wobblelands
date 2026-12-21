@@ -1,5 +1,5 @@
 /** Absurd events: meteors, a visiting goose, suspicious soup and rain. All randomness is world.rngState. */
-import { STAT_INTERVAL, WORLD_H, WORLD_W } from '../core/config';
+import { METEOR_FALL, METEOR_LIFE, STAT_INTERVAL, WORLD_H, WORLD_W } from '../core/config';
 import { chance, clamp, rand, randNormal, randRange } from '../core/rng';
 import type { Creature, Effect, World } from '../core/types';
 import { emit } from './events';
@@ -17,7 +17,6 @@ const QUIET_TICKS = 900;
 /** Chance per tick of each event. */
 const ODDS = { meteor: 1 / 12000, goose: 1 / 9000, soup: 1 / 8000, rain: 1 / 4000, slab: 1 / 7000 };
 
-const METEOR_LIFE = 60;
 const METEOR_RADIUS = [60, 140] as const;
 
 const GOOSE_LIFE = 900;
@@ -34,20 +33,25 @@ const RAIN_LIFE = 300;
 const RAIN_RADIUS = 260;
 const RAIN_ATTEMPTS = 3; // per tick
 
-/**
- * Kills everyone unprotected inside the circle, destroys the food there and shows the impact.
- * The caller announces it.
- */
-export function impact(world: World, x: number, y: number, radius: number): void {
+/** Kills everyone unprotected inside the circle and destroys the food there, as the meteor lands. */
+export function strikeMeteor(world: World, x: number, y: number, radius: number): void {
   const hit = (o: { x: number; y: number }) => Math.hypot(o.x - x, o.y - y) <= radius;
   world.food = world.food.filter((f) => !hit(f));
   for (const c of world.creatures.filter((o) => !o.protected && o.rideOn == null && hit(o))) killCreature(world, c, 'meteor');
+}
+
+/**
+ * Sends a meteor: its shadow shows where it will land, and it strikes METEOR_FALL ticks later, so whoever is
+ * still there then is hit. The caller announces it.
+ */
+export function launchMeteor(world: World, x: number, y: number, radius: number): void {
+  (world.strikes ??= []).push({ kind: 'meteor', x, y, radius, due: world.tick + METEOR_FALL });
   world.effects.push({ kind: 'meteor', x, y, radius, age: 0, duration: METEOR_LIFE });
 }
 
 export function startMeteor(world: World, x: number, y: number): void {
   emit(world, { kind: 'disaster', detail: 'meteor' });
-  impact(world, x, y, randRange(world, ...METEOR_RADIUS));
+  launchMeteor(world, x, y, randRange(world, ...METEOR_RADIUS));
 }
 
 function show(world: World, kind: 'goose' | 'soup' | 'rain', x: number, y: number, radius: number, duration: number): void {

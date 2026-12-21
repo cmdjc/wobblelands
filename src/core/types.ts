@@ -185,6 +185,22 @@ export interface Effect {
   duration: number;
 }
 
+/** A projectile in flight: it does its damage when `due` comes round, not when it is launched. */
+export interface Strike {
+  kind: 'meteor' | 'cannon';
+  /** Where it lands (a cannonball: where it was aimed). */
+  x: number;
+  y: number;
+  /** Meteor blast radius. */
+  radius?: number;
+  /** Cannonball: the creature aimed at, the one credited with the shot, and the titan that carries the gun. */
+  targetId?: number;
+  gunnerId?: number;
+  shooterId?: number;
+  /** World tick of the landing. */
+  due: number;
+}
+
 export interface Settings {
   mutationRate: number;      // multiplier, default 1
   plantGrowth: number;       // multiplier, default 1
@@ -247,6 +263,8 @@ export interface World {
   scent: number[];             // COLS*ROWS, 0..1
   calls: Call[];
   effects: Effect[];
+  /** Meteors and cannonballs in the air. Absent in older saves. */
+  strikes?: Strike[];
   species: Species[];
   lineage: Record<number, Ancestor>;
   events: SimEvent[];          // oldest first, capped at MAX_EVENTS

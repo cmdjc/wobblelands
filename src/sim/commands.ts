@@ -7,7 +7,7 @@ import { MAX_PILES } from './forts';
 import { FORM_CAP, pinGenome, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from './forms';
 import { crossover, GENE_RANGES, mutateGenome } from './genome';
 import { crossoverBrain, mutateBrain } from './brain';
-import { GOD_EVENT_GAP, impact, mutationBoost } from './disasters';
+import { GOD_EVENT_GAP, launchMeteor, mutationBoost } from './disasters';
 import { emit } from './events';
 import { addFood, addGiant, MAX_PLANTS, PLANT_ENERGY } from './food';
 import { addAncestor, addBrute, addBuilderCrew, addCreature, addMagpies, MAGPIE_FLOCK, BUILDER_CREW, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
@@ -158,7 +158,7 @@ function perform(world: World, command: Command): boolean {
       return true;
     case 'meteor':
       announce(world, command.type);
-      impact(world, command.x, command.y, command.radius);
+      launchMeteor(world, command.x, command.y, command.radius);
       return true;
     case 'spawn': {
       const source = command.fromId === undefined ? undefined : living(world, command.fromId);

@@ -3,6 +3,7 @@ import { HIDDEN } from '../src/core/config';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
 import type { Creature, Fort, Genome, World } from '../src/core/types';
 import type { Tick } from '../src/sim/actions';
+import { CANNONBALL_FLIGHT } from '../src/core/config';
 import { CANNON_COOLDOWN, CANNON_DAMAGE, CANNON_RANGE, cannonCount, updateCannons } from '../src/sim/cannons';
 import { fortCapacity } from '../src/sim/crew';
 import { READY_BLOCKS } from '../src/sim/forts';
@@ -90,7 +91,7 @@ describe('firing', () => {
     const w = lab();
     crewed(w, 24);
     const b = brute(w, 950, 800);
-    run(w, 2);
+    run(w, 2 + CANNONBALL_FLIGHT);
     expect(hit(b)).toBe(true);
     const ball = w.effects.find((e) => e.kind === 'cannonball')!;
     expect(ball).toBeDefined();
@@ -113,7 +114,7 @@ describe('firing', () => {
     const fedKeen = blob(w, 930, 840, { diet: 0.9 }, 1);
     fedKeen.brain = still({ attack: 1 });
     const fedCalm = blob(w, 1000, 800, { diet: 0.9 }, 1);
-    run(w, 3);
+    run(w, 3 + CANNONBALL_FLIGHT);
     expect(hit(hungry)).toBe(true);
     expect(hit(fedCalm)).toBe(false);
     // attacking creatures count, but only if they are carnivores
@@ -166,7 +167,7 @@ describe('firing', () => {
     const { crew } = crewed(w, 24);
     const b = brute(w, 950, 800);
     b.health = 0.05;
-    run(w, 3);
+    run(w, 3 + CANNONBALL_FLIGHT);
     expect(w.creatures.includes(b)).toBe(false);
     const kill = w.events.find((e) => e.kind === 'kill' && e.detail === 'cannon')!;
     expect(kill).toBeDefined();
@@ -186,7 +187,7 @@ describe('firing', () => {
     const { t } = crewed(w, 24, 5, 0);
     const b = brute(w, 950, 800);
     b.health = 0.05;
-    run(w, 3);
+    run(w, 3 + CANNONBALL_FLIGHT);
     expect(w.events.find((e) => e.kind === 'kill' && e.detail === 'cannon')?.actor).toBe(t.name);
   });
 

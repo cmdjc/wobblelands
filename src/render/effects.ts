@@ -1,4 +1,5 @@
 /** God powers and absurd events. All progress comes from the effect's own age/duration. */
+import { CANNONBALL_FLIGHT, CANNONBALL_LIFE, METEOR_FALL, METEOR_LIFE } from '../core/config';
 import { clamp } from '../core/rng';
 import type { Effect } from '../core/types';
 import { TAU, disc } from './creature';
@@ -11,14 +12,19 @@ function outlined(ctx: CanvasRenderingContext2D, x: number, y: number, rx: numbe
 }
 
 function meteor(ctx: CanvasRenderingContext2D, e: Effect, t: number, r: number): void {
-  const impact = 0.3;
+  const impact = METEOR_FALL / METEOR_LIFE; // the strike lands exactly here
   if (t < impact) {
     const k = t / impact;
     // warning shadow, then the rock
     ctx.fillStyle = `rgba(20,10,10,${0.15 + 0.3 * k})`;
     disc(ctx, e.x, e.y, r * (0.3 + 0.7 * k));
+    ctx.strokeStyle = `rgba(255,90,60,${0.25 + 0.5 * k})`; // the warning ring: this is where it lands
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, r, 0, TAU);
+    ctx.stroke();
     const x = e.x - (1 - k) * 320, y = e.y - (1 - k) * 420;
-    const size = Math.max(14, r * 0.45);
+    const size = Math.max(14, r * 0.45) * (0.45 + 0.55 * k); // grows as it nears the ground
     ctx.fillStyle = 'rgba(255,140,30,0.75)';
     ctx.beginPath();
     ctx.moveTo(x - size, y);
@@ -215,21 +221,25 @@ function dust(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
 function cannonball(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
   const tx = e.tx ?? e.x, ty = e.ty ?? e.y;
   const at = (k: number) => [e.x + (tx - e.x) * k, e.y + (ty - e.y) * k] as const;
-  const [bx, by] = at(t);
-  const [sx, sy] = at(Math.max(0, t - 0.4));
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(255,230,160,0.8)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.lineTo(bx, by);
-  ctx.stroke();
-  ctx.fillStyle = '#2a2a32';
-  disc(ctx, bx, by, Math.max(2.5, e.radius * 0.8));
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  disc(ctx, bx - 1, by - 1, 1);
-  if (t > 0.8) {
-    const k = (t - 0.8) / 0.2;
+  const flight = CANNONBALL_FLIGHT / CANNONBALL_LIFE; // it lands here, and the burst follows
+  const f = Math.min(1, t / flight);
+  const [bx, by] = at(f);
+  const [sx, sy] = at(Math.max(0, f - 0.4));
+  if (t < flight) {
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,230,160,0.8)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    ctx.fillStyle = '#2a2a32';
+    disc(ctx, bx, by, Math.max(2.5, e.radius * 0.8));
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    disc(ctx, bx - 1, by - 1, 1);
+  }
+  if (t >= flight) {
+    const k = (t - flight) / (1 - flight);
     ctx.strokeStyle = `rgba(255,190,80,${1 - k})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
