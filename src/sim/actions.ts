@@ -9,7 +9,7 @@ import { crossoverBrain } from './brain';
 import { emit } from './events';
 import { CABBAGE_BITE, MOTHER_BITE_CAP, cabbageRadius, cabbageSize } from './food';
 import {
-  BRUTE_ARMOUR, BRUTE_BITE, MAX_SPEED, maxTurn, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
+  BRUTE_ARMOUR, BRUTE_BITE, MAX_SPEED, maxTurn, moveCostFactor, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
 } from './forms';
 import { inShelter, SHELTER_DAMAGE } from './forts';
 import { biteOf, isThorned, thornDamage } from './guards';
@@ -160,7 +160,7 @@ function live(tick: Tick, c: Creature): void {
   const basal = COST_BASE + COST_SIZE * g.size * g.size + COST_SPEED * g.speed
     + COST_SENSE * g.sense * (0.5 + g.fov) + COST_RESIST * g.toxinResist
     + COST_LIFESPAN * g.lifespan + COST_BRAIN * brainUse;
-  const move = COST_MOVE * g.size * c.speed * c.speed;
+  const move = COST_MOVE * g.size * c.speed * c.speed * moveCostFactor(c.form);
   const upkeep = c.form === 'titan' ? titanUpkeep(g.size) : 1;
   // Builders are lost without a titan or a fort to call home.
   const stray = c.form === 'builder' && !riding && !inShelter(world, c) ? 1 + STRAY_DRAIN : 1;
@@ -226,6 +226,9 @@ function bitable(world: World, c: Creature, allAdjacent: Creature[], mob: Map<nu
     && (o.form !== 'titan' || (isHostile(c) && (mob.get(o.id)?.hostile ?? 0) >= mobNeeded(o.genome.size))));
   const wants = c.outputs[OUT.attack] > ATTACK_ABOVE;
   if (c.form === 'guard') return wants ? adjacent.find((o) => o.form === 'blob') : undefined;
+  // A pack member goes for the titan its pack hunts, whoever else is in reach.
+  const hunted = c.packTarget === undefined ? undefined : adjacent.find((o) => o.id === c.packTarget);
+  if (hunted && wants) return hunted;
   if (c.form === 'brute') return wants ? adjacent.find((o) => isPrey(c, o, world)) : undefined;
   if (c.form === 'dart' || c.form === 'titan') return wants ? adjacent.find((o) => o.form === 'brute') : undefined;
   // A hungry ordinary creature snaps at any dart in reach, whatever its brain says.
@@ -269,6 +272,8 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
     Math.max(0, Math.min(target.energy, maxEnergy(c.genome) - c.energy)));
   target.energy -= torn;
   c.energy += torn;
+  // A titan bitten empty by a mob has been eaten, not starved.
+  if (target.form === 'titan' && target.energy <= 0 && target.health > 0) hurt(tick, target, target.health, 'mobbed');
   if (c.form !== 'titan' && c.form !== 'guard') hurt(tick, c, BITE_BACK * clamp(target.genome.size / c.genome.size, 0.3, 2), 'eaten');
   if (target.health <= 0) {
     c.kills++;
@@ -313,7 +318,7 @@ function signal(tick: Tick, c: Creature): void {
 }
 
 const ready = (c: Creature, energy: number) =>
-  c.health > 0 && c.age >= MATURITY && c.breedCooldown <= 0
+  c.health > 0 && !c.hunter && c.age >= MATURITY && c.breedCooldown <= 0
   && c.energy >= maxEnergy(c.genome) * energy && c.outputs[OUT.breed] > BREED_ABOVE;
 
 /** A willing creature nearby and similar enough for c's taste. */

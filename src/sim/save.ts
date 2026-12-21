@@ -68,7 +68,7 @@ const MOODS = Object.keys({
 } satisfies Record<Mood, 0>);
 const EVENT_KINDS = Object.keys({
   birth: 0, death: 0, kill: 0, 'first-meal': 0, 'first-kill': 0, 'first-sex': 0, speciation: 0, extinction: 0,
-  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0, vine: 0, patch: 0, mother: 0, season: 0,
+  share: 0, record: 0, population: 0, disaster: 0, goose: 0, soup: 0, rain: 0, god: 0, arrival: 0, build: 0, steal: 0, guard: 0, vine: 0, patch: 0, mother: 0, season: 0, pack: 0,
 } satisfies Record<EventKind, 0>);
 
 const id = int(0);
@@ -114,6 +114,7 @@ function worldCheck(brainLength: number): Check {
       turnCmd: optional(num(-1, 1)), thrustCmd: optional(num(-1, 1)), hungry: optional(bool),
       goalX: optional(num()), goalY: optional(num()), goalKind: optional(oneOf(['food', 'wander', 'rest'] as const)), goalUntil: optional(tick),
       baseSize: optional(num(0.1, TITAN_MAX_SIZE)), lastBirth: optional(tick),
+      pack: optional(id), packTarget: optional(id), packUntil: optional(tick), hunter: optional(oneOf([true])), packedAt: optional(tick),
     })),
     food: list(withCheck(shape<World['food'][number]>({
       id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: optional(tick),

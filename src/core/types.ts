@@ -106,6 +106,14 @@ export interface Creature {
   baseSize?: number;
   /** Titans: its age when it last had a baby. Absent means never. */
   lastBirth?: number;
+  /** Carnivores hunting a titan together: the id of the pack's leader, the titan hunted and the tick the hunt ends. Absent when not in a pack. */
+  pack?: number;
+  packTarget?: number;
+  packUntil?: number;
+  /** Titans: the tick a pack last formed against it, so the same titan is not hunted again at once. */
+  packedAt?: number;
+  /** A titan hunter: it arrived to kill a titan, never breeds and lives briefly. */
+  hunter?: true;
 }
 
 /** What builders carry. */
@@ -194,7 +202,7 @@ export interface Ancestor {
 export type EventKind =
   | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
   | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
-  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard' | 'vine' | 'patch' | 'mother' | 'season';
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build' | 'steal' | 'guard' | 'vine' | 'patch' | 'mother' | 'season' | 'pack';
 
 export interface SimEvent {
   id: number;

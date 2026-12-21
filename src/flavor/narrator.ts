@@ -379,7 +379,19 @@ const BUILD_TOPPLED = pool(`
   What was a fort is now a pile of loose blocks and some very firm opinions about titans.
   {actor} is down. The crew stand up slowly, brush themselves off and start looking for blocks.`);
 
-const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan' | 'builders' | 'magpies', string[]> = {
+const PACK_FORMED = pool(`
+  Hungry carnivores have noticed that {target} is very large. {actor} is organising the lunch.
+  A pack is forming around {target}. Nobody has said the word "dinner", but everybody is thinking it.
+  The meat-eaters have counted themselves and {target}, and decided the numbers are in their favour.
+  {actor} has gathered a hungry crowd. They are looking up at {target} in a way that does not bode well.`);
+
+const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan' | 'builders' | 'magpies' | 'hunters', string[]> = {
+  hunters: pool(`
+    A rumour has reached the carnivores that {target} is very large, and very edible. A party has set out.
+    A very serious party of blobs has arrived at the edge of the map. They have brought nothing but appetite, and they know where {target} lives.
+    Word has spread among the meat-eaters. Several of them have turned up with the look of professionals, and {target} on their minds.
+    A hunting party has crossed the border. They are tall for blobs, and they are not here for the cabbage.
+    The carnivores have sent for reinforcements. The reinforcements have heard about {target}.`),
   magpies: pool(`
     A pair of magpies has landed. They are eyeing the nearest shiny thing, and the second-nearest.
     Two blue-black birds have flown in, and everything small and unattended has just become a target.
@@ -667,7 +679,8 @@ function templates(event: SimEvent): [string[], number] {
     case 'goose': return [GOOSE, 1];
     case 'soup': return [SOUP, 1];
     case 'rain': return [RAIN, 1];
-    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' || event.detail === 'magpies' ? event.detail : 'darts'], 1];
+    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' || event.detail === 'magpies' || event.detail === 'hunters' ? event.detail : 'darts'], 1];
+    case 'pack': return [PACK_FORMED, 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
     case 'guard': return [GUARD_HATCHED, 1];
     case 'vine': return [VINE_SPROUTED, 1];

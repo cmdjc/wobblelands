@@ -22,6 +22,8 @@ export const LOAD_REACH = 40;
 export const CREW_RANGE = 250;
 /** A hungry titan (under this share of its energy) thinks about nothing but food. */
 export const TITAN_HUNGRY = 0.35;
+/** A hungry titan with at least this share of its energy still walks to a ready fort: the crew will feed it once aboard. */
+export const TITAN_LOAD_FLOOR = 0.2; // loading also starts at this share (not TITAN_HUNGRY)
 /** Aboard builders gather one block each this often while the titan stands on or beside forest or rock. */
 export const MARKET_TICKS = QUARRY_TICKS * 2;
 /** Ticks a rider stands hammering after adding a block. */
@@ -280,13 +282,13 @@ export function updateCrew(world: World): void {
   for (const f of world.forts) {
     if (f.carrierId !== null || fortBlocks(f) < READY_BLOCKS) continue;
     let t = f.loaderId != null ? titans.get(f.loaderId) : undefined;
-    if (t && (t.energy < TITAN_HUNGRY * maxEnergy(t.genome) || !atFort(f, t, 15))) t = undefined;
+    if (t && (t.energy < TITAN_LOAD_FLOOR * maxEnergy(t.genome) || !atFort(f, t, 15))) t = undefined;
     if (!t) {
       f.loaderId = null;
       f.loadStart = null;
       let bestD = Infinity;
       for (const c of titans.values()) {
-        if (busy.has(c.id) || c.energy < TITAN_HUNGRY * maxEnergy(c.genome) || !atFort(f, c)) continue;
+        if (busy.has(c.id) || c.energy < TITAN_LOAD_FLOOR * maxEnergy(c.genome) || !atFort(f, c)) continue;
         const d = dist(f, c);
         if (d < bestD) [t, bestD] = [c, d];
       }

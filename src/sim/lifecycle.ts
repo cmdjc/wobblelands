@@ -8,7 +8,7 @@ import { mutateBrain, randomBrain } from './brain';
 import { emit } from './events';
 import { addFood } from './food';
 import { mutateGenome, randomGenome } from './genome';
-import { FORM_CAP, builderGenome, bruteGenome, dartGenome, guardGenome, magpieGenome, pinGenome, titanGenome } from './forms';
+import { FORM_CAP, builderGenome, bruteGenome, dartGenome, guardGenome, hunterGenome, magpieGenome, pinGenome, titanGenome } from './forms';
 import { assignSpecies } from './species';
 import { terrainAt } from './terrain';
 
@@ -193,6 +193,23 @@ export function addBuilderCrew(world: World, x: number, y: number, n = BUILDER_C
     }));
   }
   return crew;
+}
+
+/** Titan hunters spread round a spot, flagged and hungry. Stops at maxCreatures; returns who was added. */
+export function addHunters(world: World, x: number, y: number, n: number): Creature[] {
+  const room = Math.min(n, world.settings.maxCreatures - world.creatures.length);
+  const out: Creature[] = [];
+  for (let i = 0; i < room; i++) {
+    const angle = (i / Math.max(1, room)) * Math.PI * 2;
+    const genome = hunterGenome(founderGenome(world));
+    const c = addCreature(world, {
+      x: x + Math.cos(angle) * PACK_SPREAD * 2, y: y + Math.sin(angle) * PACK_SPREAD * 2,
+      genome, brain: ancestorBrain(world), energy: maxEnergy(genome) * 0.5,
+    });
+    c.hunter = true;
+    out.push(c);
+  }
+  return out;
 }
 
 /** A flock of magpies close together. Stops at the magpie cap and at maxCreatures; returns who was added. */
