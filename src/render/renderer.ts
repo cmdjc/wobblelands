@@ -1,6 +1,7 @@
 import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
-import { carriedScale, shelterRadius } from '../sim/forts';
+import { fortBlocks, shelterRadius } from '../sim/forts';
+import { FOOTPRINT_FULL, carriedScale } from '../sim/titanbody';
 import { maxEnergy } from '../sim/lifecycle';
 import { CABBAGE_MAX_SCALE, GIANT_RADIUS } from '../sim/food';
 import type { Creature, World } from '../core/types';
@@ -10,7 +11,8 @@ import {
 import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
 import { drawEffect } from './effects';
 import { drawFood } from './food';
-import { drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter } from './fort';
+import { drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
+import { PUFF_LIFE, createStepFx } from './steps';
 import { cannonCount } from '../sim/cannons';
 import { LOAD_TICKS, fortCapacity } from '../sim/crew';
 import { bodyRadius, pickCreature, visionRange } from './pick';
@@ -44,6 +46,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   const groundCtx = ground.getContext('2d')!;
   let groundKey: number | null = null;
   let gooseSeen: { x: number; facing: number }[] = [];
+  const stepFx = createStepFx();
 
   const size = (): View => ({ w: canvas.clientWidth || canvas.width || 1, h: canvas.clientHeight || canvas.height || 1 });
   const dpr = () => globalThis.devicePixelRatio || 1;
@@ -151,7 +154,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.fillStyle = '#2d2933';
       ctx.fillRect(0, 0, v.w, v.h);
       const origin = worldToScreen(cam, v, 0, 0);
-      ctx.setTransform(dpr() * zoom, 0, 0, dpr() * zoom, dpr() * origin.x, dpr() * origin.y);
+      const shake = stepFx.shake();
+      ctx.setTransform(dpr() * zoom, 0, 0, dpr() * zoom, dpr() * (origin.x + shake.x), dpr() * (origin.y + shake.y));
       ctx.drawImage(ground, 0, 0, WORLD_W, WORLD_H);
 
       drawScent(world, rect);
@@ -190,6 +194,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const selected = world.creatures.find((c) => c.id === view.selectedId) ?? null;
       if (selected && view.showVision) drawVision(selected, zoom);
 
+      // Dust kicked up by the big titans' footfalls lies on the ground, under every body.
+      for (const p of stepFx.puffs) {
+        const k = p.age / PUFF_LIFE;
+        ctx.fillStyle = `rgba(196,170,120,${0.65 * (1 - k)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * (0.5 + 1.4 * k), 0, TAU);
+        ctx.fill();
+      }
+
       const { oldestId, deadliestId, parentId } = world.records;
       const drawBody = (c: Creature) => {
         const youth = clamp(1 - c.age / YOUTH_TICKS, 0, 1);
@@ -212,6 +225,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         const hats: Hats = {
           crown: c.id === oldestId, patch: c.id === deadliestId, party: c.id === parentId, halo: c.protected,
         };
+        if (c.form === 'titan') {
+          const s = worldToScreen(cam, v, c.x, c.y);
+          const centre = Math.min(1, Math.hypot((s.x - v.w / 2) / (v.w / 2), (s.y - v.h / 2) / (v.h / 2)) / Math.SQRT2);
+          stepFx.step({
+            id: c.id, x: c.x, y: c.y, heading: c.heading, size: c.genome.size, phase: pose.phase, gait: pose.gait, centre,
+          }, zoom);
+        }
         if (pose.lod === 2) drawCreature(ctx, c.genome, pose, hats);
         else stampCreature(ctx, sprites, c.genome, pose, hats);
         ctx.restore();
@@ -230,8 +250,17 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         const tr = bodyRadius(t.genome);
         if (!seen(t.x, t.y, 100 + tr * 2)) continue;
         const scale = carriedScale(tr);
-        drawFort(ctx, f, view.timeMs, { scale, cap: fortCapacity(t.genome.size), at: { x: t.x, y: t.y + tr * 0.12 } });
-        drawCannons(ctx, f, t.x, t.y, tr, cannonCount(f, t.genome.size), world.tick);
+        const capacity = fortCapacity(t.genome.size);
+        // The fort sits on the middle of the back and turns with the titan; plank walkways run to the head and the tail.
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        ctx.rotate(t.heading);
+        drawWalkways(ctx, fortBlocks(f), capacity, tr);
+        ctx.restore();
+        drawFort(ctx, f, view.timeMs, {
+          scale, cap: capacity * FOOTPRINT_FULL, capacity, at: { x: t.x, y: t.y }, heading: t.heading,
+        });
+        drawCannons(ctx, f, t.x, t.y, tr, cannonCount(f, t.genome.size), world.tick, t.heading);
       }
       for (const c of riders) drawBody(c);
 
@@ -249,6 +278,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (seen(e.x, e.y, Math.max(0, e.radius) + 450)) drawEffect(ctx, e, facing, view.timeMs);
       }
       gooseSeen = geese;
+      stepFx.endFrame();
       ctx.restore();
     },
 

@@ -3,7 +3,8 @@ import type { Fort } from '../src/core/types';
 import { drawCannons, drawFort, drawLoadBar } from '../src/render/fort';
 import { cannonLayout, cannonSpot } from '../src/sim/cannons';
 import { fortCapacity } from '../src/sim/crew';
-import { BODY_PER_SIZE, carriedScale, fortHalf } from '../src/sim/forts';
+import { BODY_PER_SIZE, fortHalf } from '../src/sim/forts';
+import { carriedHalfPx } from '../src/sim/titanbody';
 
 function ctxFake() {
   const state: Record<string | symbol, unknown> = {};
@@ -28,12 +29,13 @@ const fort = (b: number, shots?: number[]): Fort =>
 
 describe('top-down forts', () => {
   it.each([0, 5, 12, 25, 40, 70])('draws a %i-block fort, ground, carried, loading', (b) => {
-    for (const look of [{}, { scale: 0.4, cap: 70, at: { x: 0, y: 5 } }, { scale: 3, cap: 40 }]) {
+    for (const look of [{}, { scale: 0.4, cap: 70, at: { x: 0, y: 5 } }, { scale: 3, cap: 40 },
+      { scale: 0.5, cap: 35, capacity: 70, heading: 1.2, at: { x: 0, y: 0 } }]) {
       for (const n of [0, 1, 12]) {
         const { ctx, depth } = ctxFake();
         const f = fort(b, [100, 95, 0]);
         expect(() => drawFort(ctx, f, 777, look)).not.toThrow();
-        expect(() => drawCannons(ctx, f, 100, 100, 45, n, 101)).not.toThrow();
+        expect(() => drawCannons(ctx, f, 100, 100, 45, n, 101, 0.8)).not.toThrow();
         expect(() => drawLoadBar(ctx, 0, 0, 0.5)).not.toThrow();
         expect(depth()).toBe(0);
       }
@@ -50,8 +52,9 @@ describe('top-down forts', () => {
   it.each([1, 5, 14])('every cannon of a size-%i titan sits inside the fort outline, muzzle included', (size) => {
     const tr = BODY_PER_SIZE * size;
     for (const blocks of [8, 40, fortCapacity(size)]) {
-      const half = fortHalf(blocks, fortCapacity(size)) * carriedScale(tr);
-      const oy = tr * 0.12;
+      // the fort sits in the middle of the back (the old half-radius offset toward the camera is gone)
+      const half = carriedHalfPx(blocks, fortCapacity(size), tr);
+      const oy = 0;
       for (let i = 0; i < 12; i++) {
         const l = cannonLayout(i, tr, half);
         for (const [x, y] of [[l.cx, l.cy], [l.mx, l.my]]) {
