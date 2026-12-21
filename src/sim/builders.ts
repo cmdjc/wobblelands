@@ -10,7 +10,8 @@ import {
 } from './forts';
 import { nearest, steer } from './forms';
 import { cabbageRadius } from './food';
-import { maxEnergy, once } from './lifecycle';
+import { once } from './lifecycle';
+import { hungryNow } from './motion';
 import { MOTHER_FORT_NEAR, MOTHER_FORT_SEEK, nearestMother } from './mother';
 import { visionRange } from './senses';
 import { terrainAt } from './terrain';
@@ -133,7 +134,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
   const work = c.work ?? 0;
 
   // 1. Hungry builders eat and nothing else.
-  if (c.energy < BUILDER_HUNGRY * maxEnergy(c.genome)) {
+  if (hungryNow(c, BUILDER_HUNGRY)) {
     c.outputs[OUT.eat] = 1;
     c.work = 0;
     const meal = nearest(c, nearFood.filter((f) => f.kind === 'plant' && f.energy > 0));

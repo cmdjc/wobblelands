@@ -91,6 +91,17 @@ export interface Creature {
   stoleAt?: number;
   /** Guards only: the id of the cabbage they live on and defend. Absent for guards the gods dropped far from any cabbage. */
   home?: number;
+  /** Smoothed turn command (momentum): -1..1, see live() in sim/actions.ts. Absent in old saves (0). */
+  turnCmd?: number;
+  /** Smoothed thrust command, -1..1; absent in old saves (starts at the brain's output). */
+  thrustCmd?: number;
+  /** Builders, magpies and titans: true while hungry, entering below 35% and leaving above 50% of max energy. */
+  hungry?: boolean;
+  /** Titans: the committed destination, what it is (food, wander or rest) and the tick it holds until. */
+  goalX?: number;
+  goalY?: number;
+  goalKind?: 'food' | 'wander' | 'rest';
+  goalUntil?: number;
 }
 
 /** What builders carry. */

@@ -9,7 +9,8 @@ import type { Block, Creature, Food, Fort, World } from '../core/types';
 import { emit } from './events';
 import { MAX_PILES, addBlocks, blockCount, fortBlocks } from './forts';
 import { CARNIVORE_DIET, nearest, steer } from './forms';
-import { maxEnergy, once } from './lifecycle';
+import { once } from './lifecycle';
+import { hungryNow } from './motion';
 import { visionRange } from './senses';
 import { terrainAt } from './terrain';
 
@@ -83,7 +84,7 @@ export function magpieInstincts(world: World, c: Creature, nearFood: Food[], nea
   if (c.work !== undefined && c.work > 0) c.work--;
 
   // 1. Hungry magpies eat plants and nothing else.
-  if (c.energy < MAGPIE_HUNGRY * maxEnergy(c.genome)) {
+  if (hungryNow(c, MAGPIE_HUNGRY)) {
     c.outputs[OUT.eat] = 1;
     const meal = nearest(c, nearFood.filter((f) => f.kind === 'plant' && f.energy > 0));
     if (meal) steer(c, meal.x, meal.y);

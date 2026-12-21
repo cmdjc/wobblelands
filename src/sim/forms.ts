@@ -5,17 +5,31 @@
  */
 import { BRAIN_OUTPUTS } from '../core/types';
 import type { Creature, Food, Form, Genome, World } from '../core/types';
-import { clamp } from '../core/rng';
-import { atFort, loadTarget, TITAN_HUNGRY } from './crew';
+import { clamp, rand } from '../core/rng';
+import { atFort, loadTarget, LOAD_REACH, TITAN_HUNGRY } from './crew';
 import { inShelter } from './forts';
 import { cabbageExtra, cabbageRadius } from './food';
-import { MOTHER_LEAN_RANGE, nearestMother } from './mother';
+import { MOTHER_LEAN_RANGE } from './mother';
+import { hungryNow } from './motion';
+import { isBlocked, terrainAt } from './terrain';
+import { WORLD_H, WORLD_W } from '../core/config';
 import { maxEnergy, radiusOf } from './lifecycle';
 import { relativeAngle, visionRange } from './senses';
 import type { SpatialHash } from './spatial';
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
-const MAX_TURN = 0.25;
+/** World units per tick at speed gene 1 and full throttle. */
+export const MAX_SPEED = 1.8;
+/** Steering reaches full turn at this many times the form's turn limit, so approaches ease in without overshoot. */
+const STEER_GAIN = 3;
+/** Titans are majestic: wandering never asks for more than this share of their turn limit. */
+const WANDER_TURN = 0.5;
+/** A titan's cruising throttle when walking to a far destination. */
+export const WANDER_THROTTLE = 0.7;
+const GRAZE_MIN = 200, GRAZE_SPAN = 200;
+const WANDER_MIN = 600, WANDER_SPAN = 900;
+const GOAL_RECHECK = 30;
+const GOAL_FAR = 300;
 
 /** A brute only eats creatures at most this share of its own size. */
 export const PREY_SIZE = 0.85;
@@ -156,6 +170,19 @@ export function titanGenome(base: Genome): Genome {
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** The most a creature can turn in one tick, in radians: heavier forms turn slower, titans slowest. */
+export function maxTurn(c: Pick<Creature, 'form' | 'genome'>): number {
+  switch (c.form) {
+    case 'dart': case 'magpie': return 0.3;
+    case 'brute': return 0.15;
+    case 'titan': return clamp(0.06 * Math.sqrt(TITAN_SIZE / titanSize(c.genome.size)), 0.012, 0.06);
+    default: return 0.25;
+  }
+}
+
+/** Distance covered per tick at full throttle on dry land. */
+const cruiseSpeed = (c: Creature) => MAX_SPEED * c.genome.speed * (c.form === 'titan' ? titanSpeedScale(c.genome.size) : 1);
+
 export function nearest<T extends { x: number; y: number }>(c: Creature, items: T[], measure?: (o: T) => number): T | undefined {
   let best: T | undefined;
   let bestD = Infinity;
@@ -166,12 +193,17 @@ export function nearest<T extends { x: number; y: number }>(c: Creature, items: 
   return best;
 }
 
-/** Steers towards (or, with away, directly away from) a point at full speed. */
+/**
+ * Steers towards (or, with away, directly away from) a point at full speed. It only sets the turn output; live() applies
+ * the turn limit. A creature facing away from a target inside its minimum turning circle slows down so it cannot orbit it.
+ */
 export function steer(c: Creature, x: number, y: number, away = false): void {
+  const m = maxTurn(c);
   const angle = relativeAngle(c, x, y) + (away ? Math.PI : 0);
   const wrapped = Math.atan2(Math.sin(angle), Math.cos(angle));
-  c.outputs[OUT.turn] = clamp(wrapped / MAX_TURN, -1, 1);
-  c.outputs[OUT.thrust] = 1;
+  c.outputs[OUT.turn] = clamp(wrapped / (m * STEER_GAIN), -1, 1);
+  const tight = !away && Math.abs(wrapped) > 1.2 && dist(c, { x, y }) < 3 * cruiseSpeed(c) / m;
+  c.outputs[OUT.thrust] = tight ? -0.2 : 1;
 }
 
 /** Whether `c` is a brute and `o` is small enough to be its meal. */
@@ -184,6 +216,93 @@ export function dartsAround(pool: Creature[], target: Creature, reach: (a: Creat
   let n = 0;
   for (const o of pool) if (o.form === 'dart' && o.health > 0 && reach(o, target)) n++;
   return n;
+}
+
+/** Slows a titan as it closes on its goal, so it comes to a stop at it rather than gliding past. */
+function easeIn(c: Creature, gap: number): void {
+  const throttle = clamp(gap / 120, 0.2, 1);
+  if (throttle < 1) c.outputs[OUT.thrust] = Math.min(c.outputs[OUT.thrust], throttle * 2 - 1);
+}
+const cruise = (c: Creature, throttle: number) => { c.outputs[OUT.thrust] = throttle * 2 - 1; };
+const arrived = (c: Creature, x: number, y: number) => dist(c, { x, y }) <= Math.max(30, radiusOf(c.genome) * 0.5);
+
+/** A far, dry point to walk to. Uses the world's random numbers, but only at the moment a destination is picked. */
+function farPoint(world: World, c: Creature): { x: number; y: number } {
+  for (let k = 0; k < 8; k++) {
+    const a = rand(world) * Math.PI * 2, d = 500 + rand(world) * 900;
+    const x = clamp(c.x + Math.cos(a) * d, 80, WORLD_W - 80), y = clamp(c.y + Math.sin(a) * d, 80, WORLD_H - 80);
+    if (!isBlocked(world.terrain, x, y) && terrainAt(world.terrain, x, y) !== 'water') return { x, y };
+  }
+  return { x: WORLD_W / 2, y: WORLD_H / 2 };
+}
+
+/** Walk-wander-graze for a titan with nothing else to do. Commits to a destination, then rests there. */
+function titanWander(c: Creature, world: World | undefined, now: number): void {
+  if (!world) return;
+  if (c.goalKind === 'rest' && now < (c.goalUntil ?? 0)) { c.outputs[OUT.thrust] = -1; return; }
+  let live = c.goalKind === 'wander' && now < (c.goalUntil ?? 0) && c.goalX !== undefined && c.goalY !== undefined;
+  // Walked into a wall or a lake it cannot cross: choose again.
+  if (live && (now + c.id) % GOAL_RECHECK === 0 && c.speed < cruiseSpeed(c) * 0.3) live = false;
+  if (live && arrived(c, c.goalX!, c.goalY!)) {
+    c.goalKind = 'rest';
+    c.goalUntil = now + GRAZE_MIN + Math.floor(rand(world) * GRAZE_SPAN);
+    c.outputs[OUT.thrust] = -1;
+    return;
+  }
+  if (!live) {
+    // Prefer a cabbage or mother a good walk away; otherwise any far dry spot.
+    const far = world.food.filter((f) => f.giant === 'cabbage' && f.energy > 0 && dist(c, f) > GOAL_FAR && dist(c, f) <= MOTHER_LEAN_RANGE);
+    const target = nearest(c, far) ?? farPoint(world, c);
+    c.goalX = target.x;
+    c.goalY = target.y;
+    c.goalKind = 'wander';
+    c.goalUntil = now + WANDER_MIN + Math.floor(rand(world) * WANDER_SPAN);
+  }
+  steer(c, c.goalX!, c.goalY!);
+  c.outputs[OUT.turn] = clamp(c.outputs[OUT.turn], -WANDER_TURN, WANDER_TURN);
+  cruise(c, WANDER_THROTTLE);
+}
+
+/** A titan's day: stomp or flee brutes, load a ready fort, eat what it can see, otherwise wander and graze at a stately pace. */
+function titanDrive(c: Creature, nearFood: Food[], world: World | undefined, crew: number): void {
+  const now = world ? world.tick : c.age;
+  const was = !!c.hungry;
+  const hungry = hungryNow(c, TITAN_HUNGRY);
+  if (hungry !== was) c.goalUntil = 0; // hunger crossing: think again at once
+  // Walk to a ready fort and stand at it while the crew heave it aboard. Hunger comes first.
+  const fort = world && !hungry ? loadTarget(world, c) : null;
+  if (fort) {
+    c.goalKind = undefined;
+    if (atFort(fort, c)) c.outputs[OUT.thrust] = -1;
+    else { steer(c, fort.x, fort.y); easeIn(c, dist(c, fort) - radiusOf(c.genome) - LOAD_REACH); }
+    return;
+  }
+  if (c.energy < 0.95 * 100 * c.genome.size) {
+    // Keep going for the same meal until it is time to look again, unless it has been eaten up.
+    const at = (f: Food) => f.x === c.goalX && f.y === c.goalY && f.energy > 0;
+    let meal = c.goalKind === 'food' && now < (c.goalUntil ?? 0) ? nearFood.find(at) : undefined;
+    const walking = !meal && c.goalKind === 'food' && now < (c.goalUntil ?? 0) && !arrived(c, c.goalX!, c.goalY!);
+    if (!meal && !walking) {
+      const greens = nearFood.filter((f) => f.kind === 'plant' && f.energy > 0);
+      const edge = (f: Food) => dist(c, f) - (f.giant === 'cabbage' ? cabbageExtra(f) : 0);
+      meal = nearest(c, greens.filter((f) => f.giant), edge) ?? nearest(c, greens);
+      // With a fort aboard, lean towards any cabbage within a good walk.
+      if (crew > 0 && world && !hungry) {
+        const cabbages = world.food.filter((f) => f.giant === 'cabbage' && f.energy > 0 && edge(f) <= 600);
+        meal = nearest(c, cabbages, edge) ?? meal;
+      }
+      if (meal) { c.goalX = meal.x; c.goalY = meal.y; c.goalKind = 'food'; c.goalUntil = now + GOAL_RECHECK; }
+    }
+    if (meal) {
+      const gap = dist(c, meal) - (meal.giant === 'cabbage' ? cabbageRadius(meal) : 0);
+      if (gap <= radiusOf(c.genome) + 4) c.outputs[OUT.thrust] = -1; // at the table: eat
+      else { steer(c, meal.x, meal.y); easeIn(c, gap - radiusOf(c.genome)); }
+      return;
+    }
+    if (walking) { steer(c, c.goalX!, c.goalY!); return; } // the meal has slipped out of sight: finish the walk
+  }
+  if (c.goalKind === 'food') c.goalKind = undefined;
+  titanWander(c, world, now);
 }
 
 /** Overrides this tick's outputs for brutes, darts and titans. Blobs are left to their brains; builders and magpies have their own rules. */
@@ -202,35 +321,7 @@ export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood:
       return;
     }
     c.outputs[OUT.attack] = -1;
-    const hungry = c.energy < TITAN_HUNGRY * maxEnergy(c.genome);
-    // Walk to a ready fort and stand at it while the crew heave it aboard. Hunger comes first.
-    const fort = world && !hungry ? loadTarget(world, c) : null;
-    if (fort) {
-      if (atFort(fort, c)) c.outputs[OUT.thrust] = -1;
-      else steer(c, fort.x, fort.y);
-      return;
-    }
-    let steered = false;
-    if (c.energy < 0.95 * 100 * c.genome.size) {
-      const greens = nearFood.filter((f) => f.kind === 'plant' && f.energy > 0);
-      const edge = (f: Food) => dist(c, f) - (f.giant === 'cabbage' ? cabbageExtra(f) : 0);
-      let meal = nearest(c, greens.filter((f) => f.giant), edge) ?? nearest(c, greens);
-      // With a fort aboard, lean towards any cabbage within a good walk.
-      if (crew > 0 && world && !hungry) {
-        const cabbages = world.food.filter((f) => f.giant === 'cabbage' && f.energy > 0 && edge(f) <= 600);
-        meal = nearest(c, cabbages, edge) ?? meal;
-      }
-      if (meal) { steer(c, meal.x, meal.y); steered = true; }
-    }
-    // A mother cabbage is a landmark: with nothing else to go for, a titan leans (lightly) towards the nearest one.
-    if (world && !hungry && !steered) {
-      const mother = nearestMother(world, c.x, c.y, MOTHER_LEAN_RANGE);
-      if (mother && dist(c, mother) - cabbageRadius(mother) > radiusOf(c.genome) + 20) {
-        const angle = relativeAngle(c, mother.x, mother.y);
-        const want = clamp(Math.atan2(Math.sin(angle), Math.cos(angle)) / MAX_TURN, -1, 1);
-        c.outputs[OUT.turn] = clamp(0.5 * c.outputs[OUT.turn] + 0.5 * want, -1, 1);
-      }
-    }
+    titanDrive(c, nearFood, world, crew);
     return;
   }
   if (c.form === 'brute') {

@@ -9,7 +9,7 @@ import { crossoverBrain } from './brain';
 import { emit } from './events';
 import { CABBAGE_BITE, MOTHER_BITE_CAP, cabbageRadius, cabbageSize } from './food';
 import {
-  BRUTE_ARMOUR, BRUTE_BITE, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
+  BRUTE_ARMOUR, BRUTE_BITE, MAX_SPEED, maxTurn, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
 } from './forms';
 import { inShelter, SHELTER_DAMAGE } from './forts';
 import { biteOf, isThorned, thornDamage } from './guards';
@@ -30,10 +30,14 @@ const SHARE_ABOVE = 0.6;
 const CALL_ABOVE = 0.6;
 const SCENT_ABOVE = 0.5;
 
-const MAX_TURN = 0.25; // radians per tick
-const MAX_SPEED = 1.8; // world units per tick at speed gene 1
+/** The turn command keeps this share of last tick's command (momentum); outputs this small count as no turn at all. */
+const TURN_MOMENTUM = 0.6;
+const TURN_DEADZONE = 0.05;
+/** Thrust command moves towards the brain's output by at most this much a tick, speeding up slower than slowing down. */
+const THRUST_UP = 0.15;
+const THRUST_DOWN = 0.3;
 const BUMPED = 0.2; // share of the intended step below which it counts as a bump
-const BUMP_TURN = 0.2;
+/** A bump sets the turn command to full lock, away from the wall, so nobody stays pressed against it. */
 const WATER_SLOWDOWN = 0.5;
 const WATER_COST = 0.03;
 // Energy per tick.
@@ -115,9 +119,19 @@ function live(tick: Tick, c: Creature): void {
   const g = c.genome;
   const riding = c.rideOn != null;
   const crew = c.form === 'titan' ? tick.crew.get(c.id) ?? 0 : 0;
-  if (!riding) c.heading = (c.heading + c.outputs[OUT.turn] * MAX_TURN) % (Math.PI * 2);
+  const limit = maxTurn(c);
+  // Only the body's response is smoothed: the brain's (or instinct's) outputs still decide. The turn command has momentum
+  // and a dead zone, the thrust command ramps, and no tick turns the creature more than its form's limit.
+  const wanted = c.outputs[OUT.thrust];
+  const thrust = (c.thrustCmd ?? wanted);
+  c.thrustCmd = thrust + clamp(wanted - thrust, -THRUST_DOWN, THRUST_UP);
+  if (!riding) {
+    const raw = Math.abs(c.outputs[OUT.turn]) < TURN_DEADZONE ? 0 : c.outputs[OUT.turn];
+    c.turnCmd = TURN_MOMENTUM * (c.turnCmd ?? 0) + (1 - TURN_MOMENTUM) * raw;
+    c.heading = (c.heading + clamp(c.turnCmd, -1, 1) * limit) % (Math.PI * 2);
+  }
   const wet = terrainAt(world.terrain, c.x, c.y) === 'water';
-  let throttle = (c.outputs[OUT.thrust] + 1) / 2;
+  let throttle = (c.thrustCmd + 1) / 2;
   if (throttle < 0.02) throttle = 0;
   const speed = throttle * MAX_SPEED * g.speed * (wet ? WATER_SLOWDOWN : 1)
     * (c.form === 'titan' ? titanSpeedScale(g.size) * crewSpeed(crew) : 1);
@@ -135,7 +149,7 @@ function live(tick: Tick, c: Creature): void {
       [c.x, c.y] = to;
     }
     // A bump turns the creature, so nobody starves with their nose against a rock.
-    if (c.speed < speed * BUMPED) c.heading += c.id % 2 ? BUMP_TURN : -BUMP_TURN;
+    if (c.speed < speed * BUMPED) c.turnCmd = c.id % 2 ? 1 : -1;
   }
 
   let brainUse = 0;
