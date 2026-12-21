@@ -18,6 +18,8 @@ export interface Pose {
   youth: number;      // 1 newborn .. 0 adult
   health: number;     // 0..1
   form?: Form;        // body plan; blob when absent
+  seed?: number;      // makes each titan's moss and scars its own; portraits use 0
+  hunger?: number;    // 0 full .. 1 starving; a hungry titan droops
 }
 export interface Hats { crown?: boolean; patch?: boolean; party?: boolean; halo?: boolean }
 
@@ -338,8 +340,264 @@ function dart(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   disc(ctx, 0.4 + 0.06 * Math.sin(p.phase), 0, 0.16);
 }
 
+/** Repeatable noise in 0..1, so a titan's moss and scars never change from frame to frame. */
+function noise(seed: number, i: number): number {
+  const v = Math.sin(seed * 127.1 + i * 311.7 + 1.3) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/** A point inside the body ellipse, kept off the very edge. */
+function onBack(seed: number, i: number, xMin = -0.95, xMax = 0.45): [number, number] {
+  const x = xMin + noise(seed, i * 2) * (xMax - xMin);
+  const room = Math.sqrt(Math.max(0, 1 - (x / 1.2) ** 2)) * 0.82;
+  return [x, (noise(seed, i * 2 + 1) * 2 - 1) * room];
+}
+
+const GREENS = ['#5f9a3a', '#78b04a', '#4c8a45'];
+const PETALS = ['#ff7fb0', '#ffe14a', '#ffffff', '#ff9a4a'];
+
+function titanLegs(ctx: CanvasRenderingContext2D, p: Pose, c: ReturnType<typeof colours>): void {
+  let i = 0;
+  for (const along of [0.55, -0.6]) {
+    for (const side of [-1, 1]) {
+      // diagonal pairs step together
+      const swing = Math.sin(p.phase * 1.1 + (i % 3 === 0 ? 0 : Math.PI)) * 0.34 * p.gait;
+      i++;
+      const fx = along + swing, fy = side * 1.2;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = c.line;
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(along * 0.9, side * 0.6);
+      ctx.lineTo(fx, fy);
+      ctx.stroke();
+      ctx.strokeStyle = c.dark;
+      ctx.lineWidth = 0.44;
+      ctx.beginPath();
+      ctx.moveTo(along * 0.9, side * 0.6);
+      ctx.lineTo(fx, fy);
+      ctx.stroke();
+      // a broad foot with three toes
+      ctx.fillStyle = c.dark;
+      ctx.strokeStyle = c.line;
+      ctx.lineWidth = 0.1;
+      ring(ctx, fx + 0.06, fy + side * 0.05, 0.3);
+      ctx.fillStyle = c.pale;
+      for (const t of [-1, 0, 1]) ring(ctx, fx + 0.32, fy + side * 0.05 + t * 0.17, 0.09);
+    }
+  }
+}
+
+function titanTail(ctx: CanvasRenderingContext2D, p: Pose, c: ReturnType<typeof colours>): void {
+  const sway = 0.22 + 0.22 * p.gait;
+  const pts: [number, number][] = [[-1, 0]];
+  let x = -1, y = 0, a = Math.PI;
+  for (let k = 0; k < 5; k++) {
+    a += Math.sin(p.phase * 0.8 - k * 0.8) * sway * 0.5;
+    x += Math.cos(a) * 0.36;
+    y += Math.sin(a) * 0.36;
+    pts.push([x, y]);
+  }
+  ctx.lineCap = 'round';
+  for (const [colour, extra] of [[c.line, 0.12], [c.dark, 0]] as const) {
+    for (let k = 1; k < pts.length; k++) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 0.5 * (1 - k * 0.14) + extra;
+      ctx.beginPath();
+      ctx.moveTo(...pts[k - 1]);
+      ctx.lineTo(...pts[k]);
+      ctx.stroke();
+    }
+  }
+  const [tx, ty] = pts[pts.length - 1];
+  ctx.fillStyle = '#6aa83e';
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.08;
+  ring(ctx, tx, ty, 0.2);
+}
+
+function titanTree(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, sway: number): void {
+  ctx.fillStyle = '#7a5230';
+  ctx.strokeStyle = '#3a2a1a';
+  ctx.lineWidth = 0.05;
+  ctx.beginPath();
+  ctx.rect(x - 0.05 * s, y - 0.05 * s, 0.1 * s, 0.3 * s);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#3f8a3c';
+  for (const [dx, dy, r] of [[0, 0, 0.25], [-0.17, 0.08, 0.17], [0.17, 0.08, 0.17]]) {
+    ring(ctx, x + dx * s + sway * 0.05, y + dy * s, r * s);
+  }
+  ctx.fillStyle = '#5bb04c';
+  disc(ctx, x - 0.06 * s + sway * 0.05, y - 0.07 * s, 0.1 * s);
+}
+
+function titanMoss(ctx: CanvasRenderingContext2D, p: Pose, seed: number): void {
+  const sway = Math.sin(p.phase * 0.6);
+  // patches of moss
+  for (let i = 0; i < 7; i++) {
+    const [x, y] = onBack(seed, i);
+    ctx.fillStyle = GREENS[i % GREENS.length];
+    const r = 0.17 + noise(seed, 40 + i) * 0.17;
+    disc(ctx, x, y, r);
+    disc(ctx, x + r * 0.7, y + r * 0.3, r * 0.6);
+    disc(ctx, x - r * 0.6, y - r * 0.4, r * 0.55);
+  }
+  // grass tufts
+  ctx.lineWidth = 0.05;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const [x, y] = onBack(seed, 20 + i);
+    ctx.strokeStyle = GREENS[(i + 1) % GREENS.length];
+    for (const lean of [-0.12, 0, 0.12]) {
+      ctx.beginPath();
+      ctx.moveTo(x + lean * 0.4, y);
+      ctx.lineTo(x + lean + sway * 0.03, y - 0.17);
+      ctx.stroke();
+    }
+  }
+  // flowers
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = onBack(seed, 60 + i, -0.8, 0.3);
+    ctx.fillStyle = PETALS[Math.floor(noise(seed, 90 + i) * PETALS.length)];
+    for (let k = 0; k < 5; k++) disc(ctx, x + Math.cos((k / 5) * TAU) * 0.065, y + Math.sin((k / 5) * TAU) * 0.065, 0.045);
+    ctx.fillStyle = '#ffb41f';
+    disc(ctx, x, y, 0.035);
+  }
+  // a couple of tiny trees
+  for (let i = 0; i < 2; i++) {
+    const [x, y] = onBack(seed, 100 + i, -0.75 + i * 0.5, -0.3 + i * 0.5);
+    titanTree(ctx, x, y * 0.8, 0.5 + noise(seed, 120 + i) * 0.25, sway);
+  }
+}
+
+/** Wrinkles, a few old scars and warts. */
+function titanSkin(ctx: CanvasRenderingContext2D, c: ReturnType<typeof colours>, seed: number): void {
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = c.dark;
+  ctx.lineWidth = 0.05;
+  for (let i = 0; i < 5; i++) {
+    const [x, y] = onBack(seed, 140 + i, -1, 0.3);
+    ctx.beginPath();
+    ctx.moveTo(x - 0.2, y);
+    ctx.quadraticCurveTo(x, y + (i % 2 ? 0.09 : -0.09), x + 0.2, y);
+    ctx.stroke();
+  }
+  // scars: a pale slash with little stitches
+  for (let i = 0; i < 2; i++) {
+    const [x, y] = onBack(seed, 160 + i, -0.7, 0.2);
+    const a = noise(seed, 170 + i) * Math.PI;
+    const dx = Math.cos(a) * 0.2, dy = Math.sin(a) * 0.2;
+    ctx.strokeStyle = c.pale;
+    ctx.lineWidth = 0.06;
+    ctx.beginPath();
+    ctx.moveTo(x - dx, y - dy);
+    ctx.lineTo(x + dx, y + dy);
+    ctx.stroke();
+    ctx.strokeStyle = c.line;
+    ctx.lineWidth = 0.03;
+    for (const t of [-0.5, 0, 0.5]) {
+      ctx.beginPath();
+      ctx.moveTo(x + dx * t - dy * 0.35, y + dy * t + dx * 0.35);
+      ctx.lineTo(x + dx * t + dy * 0.35, y + dy * t - dx * 0.35);
+      ctx.stroke();
+    }
+  }
+  // warts
+  ctx.fillStyle = c.pale;
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.035;
+  for (let i = 0; i < 5; i++) {
+    const [x, y] = onBack(seed, 180 + i, -1, 0.4);
+    ring(ctx, x, y, 0.045 + noise(seed, 190 + i) * 0.03);
+  }
+}
+
+function titanFace(ctx: CanvasRenderingContext2D, p: Pose, c: ReturnType<typeof colours>, hunger: number): void {
+  // blinks for a moment every few seconds
+  const blink = (p.phase * 0.2) % TAU < 0.22;
+  const droop = clamp((hunger - 0.4) / 0.6, 0, 1);
+  for (const side of [-1, 1]) {
+    const x = 0.6, y = side * 0.4, r = 0.26;
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = c.line;
+    ctx.lineWidth = 0.09;
+    ring(ctx, x, y, r);
+    ctx.fillStyle = '#14141a';
+    disc(ctx, x + 0.1 + 0.03 * Math.sin(p.phase * 0.3), y + side * -0.02, r * 0.52);
+    ctx.fillStyle = '#fff';
+    disc(ctx, x + 0.15, y - 0.07, r * 0.17);
+    if (blink || droop > 0) {
+      // the lid, in body colour, closes from the top
+      const cover = blink ? 1 : droop * 0.65;
+      ctx.fillStyle = c.body;
+      ctx.beginPath();
+      ctx.rect(x - r - 0.04, y - r - 0.02, r * 2 + 0.08, (r * 2 + 0.04) * cover);
+      ctx.save();
+      ctx.clip();
+      ring(ctx, x, y, r + 0.03);
+      ctx.restore();
+      ctx.strokeStyle = c.line;
+      ctx.lineWidth = 0.07;
+      ctx.beginPath();
+      const lidY = y - r - 0.02 + (r * 2 + 0.04) * cover;
+      ctx.moveTo(x - r, lidY);
+      ctx.lineTo(x + r, lidY);
+      ctx.stroke();
+    }
+  }
+  // the old third eye, small and sleepy
+  ctx.fillStyle = '#fff';
+  ctx.lineWidth = 0.06;
+  ring(ctx, 0.2, 0, 0.13);
+  ctx.fillStyle = '#14141a';
+  disc(ctx, 0.23, 0, 0.065);
+  // mouth
+  ctx.strokeStyle = c.line;
+  ctx.fillStyle = '#5a1f2a';
+  ctx.lineWidth = 0.07;
+  if (p.mood === 'eating') {
+    const open = 0.5 + 0.5 * Math.sin(p.phase * 3);
+    ctx.beginPath();
+    ctx.ellipse(1.0, 0, 0.1 + 0.08 * open, 0.12 + 0.2 * open, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    const bend = hunger > 0.6 ? -0.1 : 0.12;
+    ctx.beginPath();
+    ctx.moveTo(0.98, -0.2);
+    ctx.quadraticCurveTo(1.08 + bend, 0, 0.98, 0.2);
+    ctx.stroke();
+  }
+}
+
+/** A huge, calm, mossy giant: chunky legs, a swinging tail and an expressive face. Detailed only up close. */
+function titanDetailed(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
+  const calm: Genome = { ...g, diet: 0.05, thermal: 0, sense: 1, toxinResist: 0, size: 1 };
+  const c = colours(calm, p.health);
+  const seed = p.seed ?? 0;
+  const hunger = clamp(p.hunger ?? 0, 0, 1);
+  titanLegs(ctx, p, c);
+  titanTail(ctx, p, c);
+  ctx.fillStyle = c.body;
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 0.14;
+  blob(ctx, 1.2, 1.05, 0, 0.02);
+  ctx.fill();
+  ctx.stroke();
+  ctx.save();
+  blob(ctx, 1.2, 1.05, 0, 0.02);
+  ctx.clip();
+  markings(ctx, calm, c);
+  titanSkin(ctx, c, seed);
+  ctx.restore();
+  titanMoss(ctx, p, seed);
+  titanFace(ctx, p, c, hunger);
+}
+
 /** A huge, calm blob with too many eyes. It is the ordinary body, drawn again with a second and third pair. */
 function titan(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
+  if (p.lod === 2) return titanDetailed(ctx, g, p);
   const calm: Genome = { ...g, diet: 0.05, thermal: 0, sense: 1, toxinResist: 0, size: 1 };
   body(ctx, calm, { ...p, form: undefined }, false);
   if (p.lod < 2) return;
@@ -559,7 +817,15 @@ export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, 
     }
     marker(ctx, hats);
   } else {
-    if (shadow) {
+    if (shadow && p.form === 'titan' && p.lod === 2) {
+      // a soft, wide pool of shade
+      ctx.fillStyle = 'rgba(30,25,15,0.1)';
+      for (const k of [1.55, 1.35, 1.15]) {
+        ctx.beginPath();
+        ctx.ellipse(0.15, 0.4, 1.3 * k, 1.05 * k, 0, 0, TAU);
+        ctx.fill();
+      }
+    } else if (shadow) {
       ctx.fillStyle = 'rgba(30,25,15,0.22)';
       ctx.beginPath();
       ctx.ellipse(0.12, 0.35, 1.15, 0.95, 0, 0, TAU);

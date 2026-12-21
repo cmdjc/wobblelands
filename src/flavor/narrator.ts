@@ -295,6 +295,13 @@ const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab'
     Fresh provisions materialise, undermining the entire concept of effort.
     A mysterious benefactor has set the table.
     Manna, or something like it, is delivered to the valley.`),
+  resize: pool(`
+    A titan has been resized. It did not consult the titan.
+    You adjust a titan's size. The horizon adjusts with it.
+    The titan is now a different amount of titan. Nobody checked the doorways.
+    A god fiddles with a titan's dimensions. The grass takes notes.
+    The titan is made larger or smaller, depending on who is standing near it.
+    A titan finds itself a new size and carries on grazing, unbothered.`),
   titan: pool(`
     You have set down a titan. It is vast, peaceful, and already thinking about cabbage.
     A giant blob lands softly. The ground does not.

@@ -14,7 +14,8 @@ const SCENT_ANGLE = Math.PI / 4;
 const WALL_NEAR = 20;
 const WALL_FAR = 45;
 
-export const visionRange = (c: Creature) => VISION_RANGE * c.genome.sense;
+/** A titan sees from the edge of its huge body, not from its middle. */
+export const visionRange = (c: Creature) => VISION_RANGE * c.genome.sense + (c.form === 'titan' ? radiusOf(c.genome) : 0);
 
 /** Direction of (x, y) relative to where c is heading, -PI..PI. Positive is clockwise on screen. */
 export function relativeAngle(c: Creature, x: number, y: number): number {

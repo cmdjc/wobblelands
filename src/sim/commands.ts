@@ -3,7 +3,7 @@ import { WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
 import { FORMS, GIANTS, TERRAIN } from '../core/types';
 import type { Command, Creature, GeneName, Settings, World } from '../core/types';
-import { FORM_CAP } from './forms';
+import { FORM_CAP, pinGenome, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from './forms';
 import { crossover, GENE_RANGES, mutateGenome } from './genome';
 import { crossoverBrain, mutateBrain } from './brain';
 import { GOD_EVENT_GAP, impact, mutationBoost } from './disasters';
@@ -81,6 +81,9 @@ export function cleanCommand(input: unknown): Command | null {
     case 'protect':
       return isId(c.creatureId) && typeof c.value === 'boolean'
         ? { type: c.type, creatureId: c.creatureId, value: c.value } : null;
+    case 'resize':
+      if (!isId(c.creatureId) || !finite(c.size)) return null;
+      return { type: c.type, creatureId: c.creatureId, size: clamp(c.size, TITAN_MIN_SIZE, TITAN_MAX_SIZE) };
     case 'editGene': {
       if (!isId(c.creatureId) || !has(GENE_RANGES, c.gene) || !finite(c.value)) return null;
       const gene: GeneName = c.gene;
@@ -188,6 +191,14 @@ function perform(world: World, command: Command): boolean {
       );
       const [x, y] = beside(world, a);
       addCreature(world, { x, y, ...child, parents: [a, b] });
+      return true;
+    }
+    case 'resize': {
+      const c = living(world, command.creatureId);
+      if (!c || c.form !== 'titan') return false;
+      announce(world, command.type, c);
+      c.genome = pinGenome('titan', { ...c.genome, size: command.size });
+      c.energy = Math.min(c.energy, maxEnergy(c.genome));
       return true;
     }
     default: {

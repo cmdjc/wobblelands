@@ -1,5 +1,6 @@
 import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
+import { maxEnergy } from '../sim/lifecycle';
 import type { Creature, World } from '../core/types';
 import {
   clampCamera, panBy, screenToWorld, visibleRect, worldToScreen, zoomAtPoint, type Camera, type View,
@@ -72,7 +73,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   }
 
   function drawVision(c: Creature, zoom: number): void {
-    const range = visionRange(c.genome);
+    // A titan sees from the edge of its body.
+    const range = visionRange(c.genome) + (c.form === 'titan' ? bodyRadius(c.genome) : 0);
     const half = clamp(c.genome.fov, 0, 1) * Math.PI;
     ctx.save();
     ctx.lineWidth = 2 / zoom;
@@ -166,9 +168,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
       const { oldestId, deadliestId, parentId } = world.records;
       for (const c of world.creatures) {
-        if (!seen(c.x, c.y, 80)) continue;
         const youth = clamp(1 - c.age / YOUTH_TICKS, 0, 1);
         const r = bodyRadius(c.genome) * (1 - 0.3 * youth);
+        // Legs, tail and shade reach well past the body of a big creature.
+        if (!seen(c.x, c.y, 80 + r * 2.2)) continue;
         const px = r * zoom;
         ctx.save();
         ctx.translate(c.x, c.y);
@@ -177,6 +180,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           phase: view.timeMs * 0.012 + c.id * 1.7,
           gait: clamp(c.speed, 0, 1),
           lod: px < 3.6 ? 0 : px < 12 ? 1 : 2, form: c.form,
+          seed: c.id, hunger: 1 - clamp(c.energy / maxEnergy(c.genome), 0, 1),
         };
         const hats: Hats = {
           crown: c.id === oldestId, patch: c.id === deadliestId, party: c.id === parentId, halo: c.protected,
