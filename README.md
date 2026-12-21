@@ -85,7 +85,10 @@ spreads the patch further (as three big cabbages) and wears a gold crown and a r
 mother and builders start their forts beside her. When she is eaten away the narrator says so.
 
 The **Titan** is a giant, gentle blob with too many eyes, a mossy back and warts. It grazes (giant cabbages first),
-and stomps any brute that comes near, so brutes keep their distance. Ordinary bites do nothing to it: only a **mob**
+and stomps any brute that comes near, so brutes keep their distance. It moves with slow, steady strides: it picks a far
+destination (a cabbage or mother when there is one), walks there in a wide smooth arc at a cruising pace, then stands and grazes
+for a while before choosing another; heavier titans turn more slowly. Every creature now turns gradually (a turn limit per form, with
+a little momentum) and speeds up and slows down smoothly, while the evolved brains still decide where to go. Ordinary bites do nothing to it: only a **mob**
 of about ten hungry carnivores, brutes and other desperate creatures biting at once will wear it down. Titans do not
 breed and there are at most two. Use the Titan tool, or wait for one to wander in when there is none. In the
 inspector a **size slider** makes a titan from a little bigger than a brute to five times today's: bigger titans

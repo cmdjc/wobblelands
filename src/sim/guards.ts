@@ -120,9 +120,12 @@ export function guardInstincts(c: Creature, home: Food | undefined, creatures: S
     steer(c, home.x, home.y);
     return;
   }
-  // On watch: walk a slow circle.
-  out[OUT.turn] = c.id % 2 ? 0.35 : -0.35;
-  out[OUT.thrust] = 0.2;
+  // On watch: stroll round the cabbage's rim after a point that drifts slowly round it, in one direction per guard.
+  const phase = (c.id % 2 ? 1 : -1) * c.age * 0.004 + c.id;
+  const rim = r + GUARD_ZONE * 0.5;
+  const px = home.x + Math.cos(phase) * rim, py = home.y + Math.sin(phase) * rim;
+  steer(c, px, py);
+  out[OUT.thrust] = dist(c, { x: px, y: py }) < 10 ? -1 : -0.4;
 }
 
 /** A badly hurt blob at a thorny cabbage that is trying to eat it thinks better of it and backs away. */

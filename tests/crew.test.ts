@@ -50,10 +50,12 @@ const builder = (w: World, x: number, y: number, out: Partial<Record<Output, num
   c.age = 400;
   return c;
 };
-/** A titan that stands still unless its instincts say otherwise. */
+/** A titan that stands still unless its instincts say otherwise: it is resting, so it does not wander off. */
 const titan = (w: World, x: number, y: number, size?: number): Creature => {
   const t = addTitan(w, x, y);
   t.brain = still();
+  t.goalKind = 'rest';
+  t.goalUntil = 1e9;
   if (size) { t.genome.size = size; }
   t.energy = maxEnergy(t.genome);
   return t;
@@ -100,7 +102,8 @@ describe('loading a fort', () => {
     for (let i = 0; i < 1200 && completedAt < 0; i++) {
       stepWorld(w);
       if (f.loadStart != null && startedAt < 0) startedAt = w.tick;
-      if (startedAt >= 0 && startedAt < w.tick && completedAt < 0) moved += t.speed;
+      // The titan eases to a halt as it arrives, so count from a few ticks into the loading.
+      if (startedAt >= 0 && startedAt + 8 < w.tick && completedAt < 0) moved += t.speed;
       if (f.carrierId !== null && completedAt < 0) completedAt = w.tick;
     }
     expect(startedAt).toBeGreaterThan(0);
@@ -133,6 +136,7 @@ describe('loading a fort', () => {
     const w = lab();
     const t = titan(w, 500, 500);
     t.energy = maxEnergy(t.genome) * 0.2;
+    t.hungry = true; // already hungry, so nothing makes it think again; it rests
     const f = fort(w, 900, 500);
     run(w, 500);
     expect(Math.hypot(t.x - 500, t.y - 500)).toBeLessThan(1);
@@ -389,7 +393,8 @@ describe('symbiosis', () => {
     const walk = (n: number) => {
       const w = lab();
       const { t } = n ? crewed(w, n, READY_BLOCKS, undefined, 400, 800) : { t: titan(w, 400, 800) };
-      t.brain = brain({ thrust: 1 });
+      // A titan walks by its own instincts now: send it due east on a committed wander.
+      Object.assign(t, { heading: 0, goalKind: 'wander', goalX: 2300, goalY: 800, goalUntil: 1e9 });
       run(w, 50);
       return Math.hypot(t.x - 400, t.y - 800);
     };
