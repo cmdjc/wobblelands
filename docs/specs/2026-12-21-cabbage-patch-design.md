@@ -53,3 +53,23 @@ sprout baby cabbages, and a dense cluster slowly turns the ground into a lush ca
 
 ## Left to the builder
 Exact growth and vine numbers, patch spread probabilities, the vine and leaf-block art, narrator lines.
+
+## Addendum (user answers, 2026-12-21): mother cabbage and defences
+Finding from Stage 1: in a default crowded world (400+ blobs) every cabbage, even fertilised to full size, is eaten
+within ~250 ticks, so growth, vines and patches would rarely appear. The defences below exist partly to fix that.
+
+- **Mother cabbage (user):** each patch grows one "mother" cabbage at its centre, far bigger than the others: 12x today's
+  width (radius about 624), a landmark. It makes vines and patch terrain spread from it (longer, more vines, faster
+  sprouting; the patch grows outward around it); it holds a huge amount of energy and regrows slowly so it feeds a herd
+  for days; titans like to stand beside it and builders put forts near it (landmark attraction); it gets a name and the
+  narrator announces its birth and its destruction. Built in the patch stage. How it is chosen is **(call)**: the oldest,
+  best-fed cabbage with the most big neighbours when a patch forms, and the Fertiliser tool used on a cabbage already at full
+  size promotes it. (The user's answer: "a mother cabbage in the middle of a patch".)
+- **Defences (user):** (1) **cabbage guards**, a new tiny creature form that lives on a mature cabbage and bites eaters, with
+  its own genes, species and narrator lines, like builders and magpies; (2) **thorny outer leaves** that hurt anything biting
+  a big cabbage. Both **scale with cabbage size**: baby cabbages have none, the mother cabbage has serious ones. Enemies
+  are ordinary herbivore blobs that overgraze; **titans are friends**: guards and thorns let titans graze unharmed
+  (and presumably builders, crew and magpies are neutral: **(call)**). Strength: annoying to small eaters, scaled by size.
+- Guards hatch from cabbages with size >= 1.5 **(call)**, cap about 4 per big cabbage and a world cap **(call)**; they stay
+  near their cabbage, chase eaters within its radius, never leave far, die if their cabbage is eaten down.
+- Thorns: damage to a non-titan biter = THORN_DAMAGE * (size - 1)/2 per bite **(call)**, ignored by titans and guards.
