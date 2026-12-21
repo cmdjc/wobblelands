@@ -10,6 +10,7 @@ import { processStrikes } from './strikes';
 import { builderInstincts, riderInstincts } from './builders';
 import { magpieInstincts } from './magpies';
 import { guardInstincts, hatchGuards, weakBlobsBackAway } from './guards';
+import { growVines } from './vines';
 import { crewCounts, updateCrew } from './crew';
 import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
@@ -81,6 +82,7 @@ export function stepWorld(world: World): void {
   world.tick++;
   updateFood(world);
   hatchGuards(world);
+  growVines(world);
   decayScent(world);
   updateSignals(world);
   if (world.settings.randomEvents) {

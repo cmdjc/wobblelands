@@ -2,6 +2,7 @@
 import { clamp } from '../core/rng';
 import type { Food } from '../core/types';
 import { TAU } from './creature';
+import { VINE_MAX_LENGTH } from '../sim/vines';
 import { CABBAGE_MAX_SCALE, GIANT_RADIUS, SLAB_ENERGY, cabbageCap, cabbageRadius, cabbageSize } from '../sim/food';
 import type { SpriteCache } from './sprites';
 
@@ -477,4 +478,112 @@ export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, fo
     const half = foodRadius(f) * 2;
     ctx.drawImage(sprite, f.x - half, f.y - half, half * 2, half * 2);
   }
+}
+
+/** Vines are drawn only this far out; below it they would be a few pixels. */
+export const VINE_MIN_ZOOM = 0.15;
+/** How far from a cabbage's centre its vines can reach, for culling. */
+export const VINE_REACH = GIANT_RADIUS * CABBAGE_MAX_SCALE + VINE_MAX_LENGTH + 60;
+
+const VINE_POINTS = 10;
+
+/** Points along a vine from its start (inside the cabbage) to its creeping tip, wobbling gently, seeded by the cabbage and vine. */
+function vinePoints(f: Food, i: number, from: number, to: number, angle: number): [number, number][] {
+  const ux = Math.cos(angle), uy = Math.sin(angle);
+  const phase = f.id * 1.7 + i * 2.3, waves = 1.3 + ((f.id + i) % 3) * 0.4;
+  const pts: [number, number][] = [];
+  for (let k = 0; k <= VINE_POINTS; k++) {
+    const t = k / VINE_POINTS, d = from + (to - from) * t;
+    const off = Math.sin(phase + t * waves * TAU) * 11 * Math.min(1, t * 4);
+    pts.push([f.x + ux * d - uy * off, f.y + uy * d + ux * off]);
+  }
+  return pts;
+}
+
+/** Draws every vine of these cabbages. Call before drawFood: vines lie under the cabbages and everything else. */
+export function drawVines(ctx: CanvasRenderingContext2D, food: Food[], zoom: number, timeMs = 0): void {
+  if (zoom < VINE_MIN_ZOOM) return;
+  const fine = zoom >= 0.35;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const f of food) {
+    if (f.giant !== 'cabbage' || !f.vines || f.vines.length === 0) continue;
+    const R = cabbageRadius(f);
+    f.vines.forEach((v, i) => {
+      const reach = v.sprouted ? v.length : Math.max(v.grown, 0);
+      if (reach <= 0 && !v.sprouted) return;
+      const pts = vinePoints(f, i, R * 0.8, R + reach, v.angle);
+      const thick = 14 - 3 * (v.length > 0 ? reach / v.length : 0);
+      const thin = thick * 0.4;
+      for (const pass of [0, 1]) {
+        ctx.strokeStyle = pass === 0 ? '#1f4f1a' : '#5db43e';
+        for (let k = 1; k < pts.length; k++) {
+          const t = k / (pts.length - 1);
+          const w = thick + (thin - thick) * t;
+          ctx.lineWidth = pass === 0 ? w + 4 : w;
+          ctx.beginPath();
+          ctx.moveTo(pts[k - 1][0], pts[k - 1][1]);
+          ctx.lineTo(pts[k][0], pts[k][1]);
+          ctx.stroke();
+          if (!fine) break; // far away one straight stroke is plenty
+        }
+        if (!fine) {
+          ctx.lineWidth = pass === 0 ? thick * 0.7 + 3 : thick * 0.7;
+          ctx.beginPath();
+          ctx.moveTo(pts[1][0], pts[1][1]);
+          ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+          ctx.stroke();
+        }
+      }
+      if (!fine) return;
+      // tiny leaves and curly tendrils along the stem, in the same places every frame
+      for (let k = 2; k < pts.length - 1; k++) {
+        const [x, y] = pts[k], [px, py] = pts[k - 1];
+        const a = Math.atan2(y - py, x - px), side = (k + i) % 2 ? 1 : -1;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a + side * 0.9);
+        ctx.fillStyle = '#6fc84a';
+        ctx.strokeStyle = '#1f4f1a';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(13, 0, 14, 6.5, 0, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        if (k % 2 === 0) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(a - side * 1.1);
+          ctx.strokeStyle = '#3f8f30';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(14, side * 8, 22, side * 2);
+          ctx.arc(19, -side * 4, 6, side > 0 ? 0.6 : -0.6, side > 0 ? 4.9 : -4.9, side < 0);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      if (!v.sprouted) {
+        // the bud at the creeping tip, pulsing a little
+        const [x, y] = pts[pts.length - 1];
+        const pulse = 1 + 0.12 * Math.sin(timeMs / 260 + f.id);
+        ctx.fillStyle = '#d9f56a';
+        ctx.strokeStyle = '#4c6b14';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(x, y, 9 * pulse, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#6fc84a';
+        ctx.beginPath();
+        ctx.ellipse(x - 6, y - 8, 8, 3.5, -0.9, 0, TAU);
+        ctx.ellipse(x + 6, y - 8, 8, 3.5, 0.9, 0, TAU);
+        ctx.fill();
+      }
+    });
+  }
+  ctx.restore();
 }

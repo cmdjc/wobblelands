@@ -134,6 +134,13 @@ const GUARD_HATCHED = pool(`
   {actor} has hatched on a big cabbage and taken up a post on the rim. The overgrazers have been warned, in a small way.
   The cabbage has grown a guard. Nobody asked it to; it simply felt that the leaves needed protecting.`);
 
+const VINE_SPROUTED = pool(`
+  A cabbage has sent a vine out across the ground, and a small cabbage now sits at the end of it. The parent is not worried.
+  The cabbage has sent a child out into the world and is not worried about it.
+  A vine has reached its destination and produced a cabbage. Nobody was consulted.
+  Somewhere past the leaves, a baby cabbage has sprouted on the end of a vine. It is already planning its own.
+  The cabbage has expanded by one cabbage, using a rope of its own leaf. This is how it gets everywhere.`);
+
 const CANNONED = pool(`
   A cannon on {actor} has fired and {target} is no longer a problem.
   {target} was in range of {actor}'s crew. This was, briefly, a mistake.
@@ -444,7 +451,8 @@ const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab'
     You have given a cabbage fertiliser. It has been given ideas, and a lot of extra leaf.
     Fertiliser was applied. The cabbage swelled, rustled, and is now a landmark.
     A cabbage has been rushed to full size. Nature has filed a polite complaint.
-    One dose of fertiliser, and a cabbage has skipped the awkward years entirely.`),
+    One dose of fertiliser, and a cabbage has skipped the awkward years entirely.
+    The cabbage is full grown and has already started sending vines out to look at real estate.`),
   cabbage: pool(`
     You have planted a giant cabbage. It is calm, round and clearly in it for the long run.
     A cabbage of unreasonable size has been set down. The herbivores are tearing up.
@@ -605,6 +613,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' || event.detail === 'magpies' ? event.detail : 'darts'], 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
     case 'guard': return [GUARD_HATCHED, 1];
+    case 'vine': return [VINE_SPROUTED, 1];
     case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
     case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
