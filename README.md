@@ -49,7 +49,11 @@ triangular **darts**. They follow fixed instincts layered over the usual brain:
 
 The **Ham** tool drops a giant slab of meat (flag included): everyone can feed on it at once, and it rots away in
 about two days. A slab also falls from the sky now and then. The **Cabbage** tool plants a giant cabbage that
-herbivores nibble a bite at a time and that grows back. At most 12 giants exist at once.
+herbivores nibble a bite at a time and that grows back. Giants are big (about 100 units across) and rich in food, and at most 12 exist at once.
+
+The **Titan** is a giant, gentle blob with too many eyes. It grazes (giant cabbages first), cannot be hurt by
+anything smaller, and stomps any brute that comes near, so brutes keep their distance. Titans do not breed and
+there are at most two. Use the Titan tool, or wait for one to wander in when there is none.
 
 ## Saving
 

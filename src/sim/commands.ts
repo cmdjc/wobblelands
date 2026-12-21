@@ -3,12 +3,13 @@ import { WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
 import { FORMS, GIANTS, TERRAIN } from '../core/types';
 import type { Command, Creature, GeneName, Settings, World } from '../core/types';
+import { FORM_CAP } from './forms';
 import { crossover, GENE_RANGES, mutateGenome } from './genome';
 import { crossoverBrain, mutateBrain } from './brain';
 import { GOD_EVENT_GAP, impact, mutationBoost } from './disasters';
 import { emit } from './events';
 import { addFood, addGiant, MAX_PLANTS, PLANT_ENERGY } from './food';
-import { addAncestor, addBrute, addCreature, addDartPack, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
+import { addAncestor, addBrute, addCreature, addDartPack, addTitan, inherit, killCreature, maxEnergy, radiusOf } from './lifecycle';
 import { isBlocked, paintTerrain, terrainAt } from './terrain';
 
 type NumericSetting = Exclude<keyof Settings, 'randomEvents'>;
@@ -117,6 +118,7 @@ function dropFood(world: World, x: number, y: number, meat: boolean, toxic: bool
 function copy(world: World, source: Creature, x: number, y: number, parents: Creature[]): void {
   addCreature(world, {
     x, y, parents, genome: { ...source.genome }, brain: [...source.brain], speciesId: source.speciesId,
+    form: source.form,
   });
 }
 
@@ -155,6 +157,12 @@ function perform(world: World, command: Command): boolean {
     case 'spawn': {
       const source = command.fromId === undefined ? undefined : living(world, command.fromId);
       if (full(world) || (command.fromId !== undefined && !source)) return false;
+      if (command.form === 'titan') {
+        if (full(world) || world.creatures.filter((o) => o.form === 'titan').length >= FORM_CAP.titan) return false;
+        addTitan(world, command.x, command.y);
+        announce(world, 'titan');
+        return true;
+      }
       if (command.form === 'brute' || command.form === 'dart') {
         const pack = command.form === 'dart';
         if (world.creatures.length + (pack ? 3 : 1) > world.settings.maxCreatures) return false;

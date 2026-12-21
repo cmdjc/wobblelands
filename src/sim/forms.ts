@@ -27,7 +27,16 @@ export const DART_FRAGILE = 3;
 export const SNACK_HUNGER = 0.45;
 
 /** World-wide limits, so a lineage cannot take over the map. */
-export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45 };
+export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45, titan: 2 };
+
+/** A titan is far bigger than the size gene allows; its body is pinned to this. */
+export const TITAN_SIZE = 5;
+/** Titans spend this share of the usual energy on living, or they could never fill up. */
+export const TITAN_UPKEEP = 0.3;
+/** Health a titan's stomp takes from a brute. */
+export const TITAN_STOMP = 0.45;
+/** A brute keeps at least this far from a titan if it can. */
+export const BRUTE_FLEES_TITAN = 90;
 
 /** A brute that has eaten above this share of its energy leaves everyone alone. */
 export const BRUTE_SATED = 0.75;
@@ -44,6 +53,7 @@ const DART_FLEE_RANGE = 45;
 export function pinGenome(form: Form, g: Genome): Genome {
   if (form === 'brute') return { ...g, size: Math.max(g.size, 2), diet: Math.max(g.diet, 0.8) };
   if (form === 'dart') return { ...g, size: Math.min(g.size, 0.6), diet: Math.min(g.diet, 0.4) };
+  if (form === 'titan') return { ...g, size: TITAN_SIZE, diet: Math.min(g.diet, 0.2) };
   return g;
 }
 
@@ -58,6 +68,13 @@ export function dartGenome(base: Genome): Genome {
   return pinGenome('dart', {
     ...base, size: 0.5, speed: 1.9, sense: 1.8, fov: 0.7, diet: 0.15, toxinResist: 0.6, thermal: 0,
     lifespan: 1.2, brood: 0.5, sexuality: 0, hue: 205, pattern: 0.2,
+  });
+}
+
+export function titanGenome(base: Genome): Genome {
+  return pinGenome('titan', {
+    ...base, size: TITAN_SIZE, speed: 0.8, sense: 1.5, fov: 0.8, diet: 0, toxinResist: 0.9, thermal: 0,
+    lifespan: 2, brood: 0.5, sexuality: 0, hue: 285, pattern: 0.6,
   });
 }
 
@@ -97,8 +114,32 @@ export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood:
   if (c.form === 'blob') return;
   const others = nearCreatures.filter((o) => o !== c && o.health > 0);
   const sight = visionRange(c);
+  if (c.form === 'titan') {
+    // A gentle grazer that goes after cabbages, and stomps any brute that comes near.
+    c.outputs[OUT.eat] = 1;
+    const brute = nearest(c, others.filter((o) => o.form === 'brute' && dist(c, o) <= sight));
+    if (brute) {
+      steer(c, brute.x, brute.y);
+      c.outputs[OUT.attack] = 1;
+      return;
+    }
+    c.outputs[OUT.attack] = -1;
+    if (c.energy < 0.95 * 100 * c.genome.size) {
+      const greens = nearFood.filter((f) => f.kind === 'plant' && f.energy > 0);
+      const meal = nearest(c, greens.filter((f) => f.giant)) ?? nearest(c, greens);
+      if (meal) steer(c, meal.x, meal.y);
+    }
+    return;
+  }
   if (c.form === 'brute') {
     c.outputs[OUT.eat] = 1;
+    // Nothing frightens a brute except the titan.
+    const titan = nearest(c, others.filter((o) => o.form === 'titan'));
+    if (titan && dist(c, titan) < BRUTE_FLEES_TITAN + titan.genome.size * 9) {
+      steer(c, titan.x, titan.y, true);
+      c.outputs[OUT.attack] = -1;
+      return;
+    }
     const peckish = c.energy < BRUTE_SATED * 100 * c.genome.size;
     // A full brute lets the healthy go by, but finishes anything it has already bitten.
     const prey = nearest(c, others.filter((o) => isPrey(c, o) && dist(c, o) <= sight && (peckish || o.health < 1)));

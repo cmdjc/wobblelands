@@ -148,7 +148,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       ctx.drawImage(ground, 0, 0, WORLD_W, WORLD_H);
 
       drawScent(world, rect);
-      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? 80 : 20)), zoom, view.timeMs);
+      drawFood(ctx, sprites, world.food.filter((f) => seen(f.x, f.y, f.giant ? 140 : 20)), zoom, view.timeMs);
 
       for (const call of world.calls) {
         const k = call.age / CALL_LIFE;

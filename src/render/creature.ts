@@ -338,9 +338,27 @@ function dart(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   disc(ctx, 0.4 + 0.06 * Math.sin(p.phase), 0, 0.16);
 }
 
+/** A huge, calm blob with too many eyes. It is the ordinary body, drawn again with a second and third pair. */
+function titan(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
+  const calm: Genome = { ...g, diet: 0.05, thermal: 0, sense: 1, toxinResist: 0, size: 1 };
+  body(ctx, calm, { ...p, form: undefined }, false);
+  if (p.lod < 2) return;
+  const c = colours(calm, p.health);
+  for (const [x, y, r] of [[0.1, -0.15, 0.24], [0.1, 0.15, 0.24], [-0.35, 0, 0.2]]) {
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = c.line;
+    ctx.lineWidth = 0.09;
+    ring(ctx, x, y, r);
+    ctx.fillStyle = '#14141a';
+    const j = p.phase * 0.5 + x * 9 + y * 5;
+    disc(ctx, x + r * (0.3 + 0.2 * Math.sin(j)), y + r * 0.25 * Math.cos(j * 1.3), r * 0.5);
+  }
+}
+
 function body(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, patch: boolean): void {
   if (p.form === 'brute') return brute(ctx, g, p);
   if (p.form === 'dart') return dart(ctx, g, p);
+  if (p.form === 'titan') return titan(ctx, g, p);
   const c = colours(g, p.health);
   const full = p.lod === 2;
   if (full) {

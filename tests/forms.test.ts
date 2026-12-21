@@ -3,12 +3,12 @@ import { HIDDEN } from '../src/core/config';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
 import type { Creature, Genome, World } from '../src/core/types';
 import { applyCommand, cleanCommand } from '../src/sim/commands';
-import { startSlab } from '../src/sim/disasters';
+import { maybeArrival, startSlab } from '../src/sim/disasters';
 import { PACK_SIZE } from '../src/sim/forms';
 import {
   CABBAGE_ENERGY, GIANT_RADIUS, MAX_GIANTS, SLAB_ENERGY, addFood, addGiant, updateFood,
 } from '../src/sim/food';
-import { addBrute, addCreature, addDartPack, maxEnergy } from '../src/sim/lifecycle';
+import { addBrute, addCreature, addDartPack, addTitan, maxEnergy } from '../src/sim/lifecycle';
 import { deserialize, serialize } from '../src/sim/save';
 import { createWorld, stepWorld } from '../src/sim/sim';
 
@@ -272,5 +272,111 @@ describe('giant food', () => {
     addFood(w, 'meat', 10, 10, 30, 0);
     expect(w.food[0].giant).toBeUndefined();
     expect('giant' in w.food[0]).toBe(false);
+  });
+});
+
+describe('titan', () => {
+  const titans = (w: World) => w.creatures.filter((c) => c.form === 'titan');
+
+  it('is vastly bigger than any other creature and has its own species', () => {
+    const w = lab();
+    const titan = addTitan(w, 1000, 800);
+    const brute = addBrute(w, 1400, 800);
+    expect(titan.genome.size).toBeGreaterThan(brute.genome.size * 2);
+    expect(titan.speciesId).not.toBe(brute.speciesId);
+    expect(w.species.find((s) => s.id === titan.speciesId)?.form).toBe('titan');
+  });
+
+  it('takes no damage from creatures that attack it', () => {
+    const w = lab();
+    const titan = addTitan(w, 1000, 800);
+    for (let i = 0; i < 5; i++) {
+      blob(w, 1000 + 50 + i * 3, 800 + (i - 2) * 6, { size: 2.4, diet: 1 }, { attack: 1 });
+    }
+    run(w, 200);
+    expect(titan.health).toBe(1);
+  });
+
+  it('stomps a brute that cannot get away', () => {
+    const w = lab();
+    addTitan(w, 1000, 800);
+    const brute = addBrute(w, 1060, 800);
+    brute.genome.speed = 0.05;
+    run(w, 400);
+    expect(alive(w, brute)).toBe(false);
+    expect(w.events.some((e) => e.kind === 'kill' && e.detail === 'stomped')).toBe(true);
+  });
+
+  it('is run from by a brute that has room to run', () => {
+    const w = lab();
+    const titan = addTitan(w, 1000, 800);
+    const brute = addBrute(w, 1100, 800);
+    const gap = () => Math.hypot(brute.x - titan.x, brute.y - titan.y);
+    const before = gap();
+    run(w, 60);
+    expect(gap()).toBeGreaterThan(before);
+  });
+
+  it('walks to a giant cabbage and eats it', () => {
+    const w = lab();
+    const titan = addTitan(w, 1000, 800);
+    titan.energy = 150;
+    addGiant(w, 'cabbage', 1120, 800);
+    run(w, 100);
+    expect(titan.energy).toBeGreaterThan(150);
+    // nibbled, or eaten to the last leaf
+    expect(w.food.every((f) => f.energy < CABBAGE_ENERGY)).toBe(true);
+  });
+
+  it('does not breed, however well fed', () => {
+    const w = lab();
+    const titan = addTitan(w, 1000, 800);
+    titan.age = 5000;
+    for (let i = 0; i < 600; i++) { titan.energy = maxEnergy(titan.genome); titan.breedCooldown = 0; stepWorld(w); }
+    expect(titans(w)).toHaveLength(1);
+  });
+
+  it('can be dropped by the god tool, two at most', () => {
+    const w = lab();
+    for (let i = 0; i < 3; i++) applyCommand(w, { type: 'spawn', x: 400 + i * 300, y: 600, form: 'titan' });
+    expect(titans(w)).toHaveLength(2);
+    expect(w.events.filter((e) => e.kind === 'god' && e.detail === 'titan')).toHaveLength(2);
+    expect(w.commandLog).toHaveLength(2);
+  });
+
+  it('wanders in by itself once the brute and darts are present and no titan is', () => {
+    const w = lab();
+    addBrute(w, 300, 300);
+    addDartPack(w, 400, 300);
+    for (w.tick = 900; w.tick < 900 + 300 * 120 && titans(w).length === 0; w.tick += 300) maybeArrival(w);
+    expect(titans(w)).toHaveLength(1);
+    expect(w.events.at(-1)).toMatchObject({ kind: 'arrival', detail: 'titan' });
+  });
+
+  it('keeps its size through a save and load', () => {
+    const w = lab();
+    addTitan(w, 1000, 800);
+    const copy = deserialize(serialize(w));
+    expect(copy.creatures[0].genome.size).toBeGreaterThan(2.5);
+    expect(copy.species[0].founder.size).toBeGreaterThan(2.5);
+  });
+
+  it('lives a long time among ordinary creatures without starving', () => {
+    const w = createWorld('titan-life', { randomEvents: false });
+    const titan = addTitan(w, 1200, 800);
+    run(w, 3000);
+    expect(alive(w, titan)).toBe(true);
+  });
+});
+
+describe('titan and the weather', () => {
+  it('does not suffer from exposure in the coldest land', () => {
+    const w = lab();
+    w.terrain.cells.fill(TERRAIN.indexOf('tundra'));
+    w.settings.temperature = -1;
+    const titan = addTitan(w, 1000, 800);
+    titan.energy = maxEnergy(titan.genome);
+    run(w, 1500);
+    expect(titan.health).toBe(1);
   });
 });

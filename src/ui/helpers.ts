@@ -164,6 +164,7 @@ export function toolInfo(tool: Tool): ToolInfo {
         ? { label: 'Toxic plant', icon: '🍄', hint: 'Click to plant something regrettable.' }
         : { label: 'Plant', icon: '🌿', hint: 'Click to sprinkle fresh greens for the hungry.' };
     case 'spawn': return { label: 'Spawn', icon: '🥚', hint: 'Click the ground to hatch a brand new creature.' };
+    case 'titan': return { label: 'Titan', icon: '🦣', hint: 'Click to set down a giant, gentle blob. It grazes on cabbage and stomps brutes. Two at most.' };
     case 'slab': return { label: 'Ham', icon: '🍖', hint: 'Click to drop a giant slab of ham. A great feast for everyone, but it rots in about two days.' };
     case 'cabbage': return { label: 'Cabbage', icon: '🥬', hint: 'Click to plant a giant cabbage. Herbivores nibble it, and it slowly grows back.' };
     case 'brute': return { label: 'Brute', icon: '🟫', hint: 'Click to drop a boxy hunter that eats anything smaller. Only three darts can stop it.' };
