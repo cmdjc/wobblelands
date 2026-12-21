@@ -9,6 +9,7 @@ import { updateCannons } from './cannons';
 import { processStrikes } from './strikes';
 import { builderInstincts, riderInstincts } from './builders';
 import { magpieInstincts } from './magpies';
+import { guardInstincts, hatchGuards, weakBlobsBackAway } from './guards';
 import { crewCounts, updateCrew } from './crew';
 import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
@@ -79,6 +80,7 @@ function resolveDeaths(tick: Tick): void {
 export function stepWorld(world: World): void {
   world.tick++;
   updateFood(world);
+  hatchGuards(world);
   decayScent(world);
   updateSignals(world);
   if (world.settings.randomEvents) {
@@ -91,6 +93,8 @@ export function stepWorld(world: World): void {
   for (const f of world.food) foodHash.insert(f);
   // A grown cabbage is sensed from its edge: any whose edge, but not centre, is in sight join the nearby food.
   const grown = world.food.filter((f) => f.giant === 'cabbage' && cabbageExtra(f) > 0);
+  const cabbages = new Map<number, Food>();
+  for (const f of world.food) if (f.giant === 'cabbage') cabbages.set(f.id, f);
   const callHash = new SpatialHash<Call>(HASH_CELL * 2);
   for (const k of world.calls) callHash.insert(k);
   const tick: Tick = {
@@ -119,7 +123,9 @@ export function stepWorld(world: World): void {
     c.outputs = thought.outputs;
     if (c.form === 'builder') (c.rideOn == null ? builderInstincts(world, c, nearFood) : riderInstincts(c));
     else if (c.form === 'magpie') magpieInstincts(world, c, nearFood, nearCreatures);
+    else if (c.form === 'guard') guardInstincts(c, c.home === undefined ? undefined : cabbages.get(c.home), tick.creatures);
     else applyInstincts(c, nearCreatures, nearFood, world, tick.crew.get(c.id) ?? 0);
+    if (c.form === 'blob') weakBlobsBackAway(c, nearFood);
     act(tick, c, nearFood, nearCreatures);
   }
 

@@ -172,6 +172,7 @@ export function toolInfo(tool: Tool): ToolInfo {
     case 'darts': return { label: 'Darts', icon: '🔺', hint: 'Click to drop a pack of three tiny triangles. Together they can fell a brute.' };
     case 'builders': return { label: 'Builders', icon: '👷', hint: 'Click to drop a crew of three hard-hatted builders. They carry wood and stone to a fort, a titan carries the fort about, and they are safe inside its shelter.' };
     case 'magpies': return { label: 'Magpies', icon: '🐦', hint: 'Click to release a pair of magpies. They steal blocks from piles and from forts left on the ground, and hoard them in a nest. They never bite, and they flee from anything that eats meat.' };
+    case 'guards': return { label: 'Guards', icon: '🛡️', hint: 'Click to drop two cabbage guards. They guard the nearest cabbage within a short walk and bite any blob that overgrazes it. Without a cabbage they wander off. Big cabbages hatch their own.' };
     case 'blocks': return { label: 'Blocks', icon: '🧱', hint: 'Click to drop a pile of wood and stone. Builders will carry it off to a fort.' };
     case 'smite': return { label: 'Smite', icon: '⚡', hint: 'Click a creature. It will not be around to complain.' };
     case 'meteor': return { label: 'Meteor', icon: '☄️', hint: 'Click to drop a space rock the size of your brush.' };

@@ -13,6 +13,7 @@ export type Tool =
   | { type: 'builders' }
   | { type: 'blocks' }
   | { type: 'magpies' }
+  | { type: 'guards' }
   | { type: 'smite' }
   | { type: 'meteor' }
   | { type: 'paint'; terrain: TerrainKind };

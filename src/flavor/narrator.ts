@@ -83,6 +83,12 @@ const DEATHS: Record<DeathCause | 'unknown', string[]> = {
     The goose claims {actor} and shows no interest in remorse.
     {actor} has fallen to a bird that does not even live here.
     Honk. That was the last thing {actor} heard.`),
+  pricked: pool(`
+    {actor} ate a cabbage that bit back, in the sense of being all thorns. It was not well thought through.
+    After {age}, {actor} has been pricked to death by a vegetable. The vegetable is unbothered.
+    {actor} went in for lunch and came out as a cautionary tale. The leaves had barbs.
+    The cabbage had thorns. {actor} had an appetite. These two facts did not get along.
+    {actor} has died of a salad. A thorny, determined salad.`),
   mobbed: pool(`
     {actor} has been brought down by a crowd. It took all of them and most of the afternoon.
     After {age}, {actor} is defeated by sheer numbers and a very rude queue.
@@ -101,7 +107,7 @@ const DEATHS: Record<DeathCause | 'unknown', string[]> = {
 
 /** How often a death is worth a line; unlisted causes always are. */
 const DEATH_KEEP: Partial<Record<DeathCause | 'unknown', number>> = {
-  starved: 0.12, 'old age': 0.25, eaten: 0.12, poisoned: 0.3, exposure: 0.2, meteor: 0.35, unknown: 0.2,
+  starved: 0.12, 'old age': 0.25, eaten: 0.12, poisoned: 0.3, exposure: 0.2, meteor: 0.35, pricked: 0.4, unknown: 0.2,
 };
 
 const KILL = pool(`
@@ -113,6 +119,20 @@ const KILL = pool(`
   {target} has been downgraded from neighbour to snack by {actor}.
   {actor} strikes. Somewhere in there was a decision, made by a very small brain.
   {actor} has ended {target}, and will tell no one, lacking the vocabulary.`);
+
+const GUARDED = pool(`
+  {actor}, a cabbage guard no bigger than a pea, has seen off {target}. The cabbage is, as ever, unaware.
+  {target} overgrazed. {actor} had a small spear and a large sense of duty.
+  A cabbage guard has finished {target}. The cabbage rustled approvingly.
+  {actor} bit {target} until {target} was done eating. This took a while, and then it did not.
+  {target} came for the cabbage. {actor}, a bug in a helmet, objected, and won.
+  The cabbage has a guard, the guard has a spear, and {target} has run out of options.`);
+
+const GUARD_HATCHED = pool(`
+  A cabbage has hatched a guard. It is tiny, helmeted and already looking for someone to bite.
+  Something small and green-helmeted has crawled out from under a cabbage leaf. It has a spear. It is on duty.
+  {actor} has hatched on a big cabbage and taken up a post on the rim. The overgrazers have been warned, in a small way.
+  The cabbage has grown a guard. Nobody asked it to; it simply felt that the leaves needed protecting.`);
 
 const CANNONED = pool(`
   A cannon on {actor} has fired and {target} is no longer a problem.
@@ -365,7 +385,14 @@ const RAIN = pool(`
   Water falls from the sky, and the buffet restocks.
   A shower passes over. No creature owns an umbrella.`);
 
-const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab' | 'cabbage' | 'titan' | 'builders' | 'magpies' | 'unknown', string[]> = {
+const GOD: Record<Exclude<Command['type'], 'giant'> | 'brute' | 'darts' | 'slab' | 'cabbage' | 'titan' | 'builders' | 'magpies' | 'guards' | 'unknown', string[]> = {
+  guards: pool(`
+    You have dropped two cabbage guards. They are tiny, helmeted and already looking for a cabbage to be loyal to.
+    A pair of small armoured bugs lands, with spears. Their entire job is a vegetable, and they take it seriously.
+    Cabbage guards have been issued. They have no pension, no rank, and one very important leaf.
+    Two guards arrive, helmets first. Somewhere an overgrazer feels a draught.
+    You have added guards. If there is no cabbage nearby they will wander off, looking dignified and confused.
+    Two bugs in helmets report for duty. The duty is a cabbage, and it is not clear it knows.`),
   magpies: pool(`
     A pair of magpies has been released. Within a minute something small has gone missing.
     You have added magpies. Local jewellery is, as a precaution, being hidden.
@@ -559,7 +586,7 @@ function templates(event: SimEvent): [string[], number] {
     }
     case 'kill':
       return event.detail === 'felled' ? [FELLED, 1] : event.detail === 'stomped' ? [STOMPED, 1]
-        : event.detail === 'crushed' ? [CRUSHED, 0.5] : event.detail === 'cannon' ? [CANNONED, 1] : [KILL, 0.25];
+        : event.detail === 'crushed' ? [CRUSHED, 0.5] : event.detail === 'guarded' ? [GUARDED, 0.4] : event.detail === 'cannon' ? [CANNONED, 1] : [KILL, 0.25];
     case 'share': return [SHARE, 0.25];
     case 'first-meal': return [FIRST_MEAL, 1];
     case 'first-kill': return [FIRST_KILL, 1];
@@ -577,6 +604,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'rain': return [RAIN, 1];
     case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' || event.detail === 'magpies' ? event.detail : 'darts'], 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
+    case 'guard': return [GUARD_HATCHED, 1];
     case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
     case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
@@ -623,6 +651,10 @@ const EPITAPHS: Record<DeathCause | 'unknown', string[]> = {
     A goose was responsible and has declined to comment.
     They were pecked to death by a visiting goose.
     The goose got them.`),
+  pricked: pool(`
+    A cabbage did it, with thorns, which seems unfair on a salad.
+    They were pricked to death by an outer leaf.
+    The cabbage fought back, and for once it won.`),
   mobbed: pool(`
     They were mobbed, by a crowd that could not have done it alone.
     A mob did it, one small bite at a time.
@@ -713,6 +745,10 @@ export function speciesBlurb(s: Species, world: World): string {
   if (s.form === 'builder') {
     return `The ${s.name} is a tiny round builder in a yellow hard hat. It carries wood and stone to a fort, one block at a time, and holds unscheduled tea breaks. `
       + `Inside a fort's shelter it hardly feels a bite, and it is lost without a titan to carry the fort about. ${fate}`;
+  }
+  if (s.form === 'guard') {
+    return `The ${s.name} is a cabbage guard: a tiny armoured bug with a green helmet and a small spear. It hatches from big cabbages, lives on one, and bites any herbivore that overgrazes it. `
+      + `The bigger the cabbage, the harder it bites. It leaves titans, builders and magpies alone, and it fades away if its cabbage is eaten. ${fate}`;
   }
   if (s.form === 'magpie') {
     return `The ${s.name} is a small blue-black magpie with a white belly, a long tail and an orange beak. It never bites. `

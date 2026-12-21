@@ -12,6 +12,7 @@ import {
   BRUTE_ARMOUR, BRUTE_BITE, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
 } from './forms';
 import { inShelter, SHELTER_DAMAGE } from './forts';
+import { biteOf, isThorned, thornDamage } from './guards';
 import { crossover, genomeDistance } from './genome';
 import { inherit, maxEnergy, once, radiusOf, type NewCreature } from './lifecycle';
 import { depositScent } from './scent';
@@ -188,6 +189,8 @@ function eat(tick: Tick, c: Creature, nearFood: Food[]): void {
   c.mood = 'eating';
   once(tick.world, 'first-meal', { kind: 'first-meal', actor: c.name, actorId: c.id, speciesId: c.speciesId });
   hurt(tick, c, POISON * food.toxicity * (1 - c.genome.toxinResist), 'poisoned');
+  // A big cabbage's outer leaves prick whoever eats it, except friends.
+  if (food.giant === 'cabbage' && isThorned(c)) hurt(tick, c, thornDamage(cabbageSize(food.age)), 'pricked');
 }
 
 /** Creatures in touching distance, nearest first. */
@@ -204,6 +207,7 @@ function bitable(world: World, c: Creature, allAdjacent: Creature[], mob: Map<nu
   const adjacent = allAdjacent.filter((o) => o.rideOn == null && !inShelter(world, o)
     && (o.form !== 'titan' || (isHostile(c) && (mob.get(o.id)?.hostile ?? 0) >= mobNeeded(o.genome.size))));
   const wants = c.outputs[OUT.attack] > ATTACK_ABOVE;
+  if (c.form === 'guard') return wants ? adjacent.find((o) => o.form === 'blob') : undefined;
   if (c.form === 'brute') return wants ? adjacent.find((o) => isPrey(c, o, world)) : undefined;
   if (c.form === 'dart' || c.form === 'titan') return wants ? adjacent.find((o) => o.form === 'brute') : undefined;
   // A hungry ordinary creature snaps at any dart in reach, whatever its brain says.
@@ -234,6 +238,7 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   } else if (target.form === 'dart') {
     damage = c.form === 'brute' ? BRUTE_BITE : c.form === 'blob' ? damage * DART_FRAGILE : damage;
   }
+  if (c.form === 'guard') damage = biteOf(tick.world, c);
   c.attackCooldown = ATTACK_COOLDOWN;
   c.energy -= ATTACK_COST;
   c.mood = 'attacking';
@@ -241,18 +246,18 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   hurt(tick, target, damage, target.form === 'titan' ? 'mobbed' : 'eaten');
   // A transfer, not new energy: what the biter gains the bitten loses.
   // Brutes and darts are proper meals for whoever manages to catch them, whatever the biter's usual diet.
-  const appetite = c.form === 'titan' ? 0 : target.form === 'blob' ? c.genome.diet : Math.max(c.genome.diet, 0.5);
+  const appetite = c.form === 'titan' || c.form === 'guard' ? 0 : target.form === 'blob' ? c.genome.diet : Math.max(c.genome.diet, 0.5);
   const torn = clamp(BITE_FEED * wound * maxEnergy(target.genome) * appetite, 0,
     Math.max(0, Math.min(target.energy, maxEnergy(c.genome) - c.energy)));
   target.energy -= torn;
   c.energy += torn;
-  if (c.form !== 'titan') hurt(tick, c, BITE_BACK * clamp(target.genome.size / c.genome.size, 0.3, 2), 'eaten');
+  if (c.form !== 'titan' && c.form !== 'guard') hurt(tick, c, BITE_BACK * clamp(target.genome.size / c.genome.size, 0.3, 2), 'eaten');
   if (target.health <= 0) {
     c.kills++;
     const event = {
       actor: c.name, actorId: c.id, target: target.name, targetId: target.id, speciesId: c.speciesId,
     };
-    const detail = target.form === 'brute' ? (c.form === 'titan' ? 'stomped' : 'felled') : c.form === 'brute' ? 'crushed' : undefined;
+    const detail = target.form === 'brute' ? (c.form === 'titan' ? 'stomped' : 'felled') : c.form === 'brute' ? 'crushed' : c.form === 'guard' ? 'guarded' : undefined;
     emit(tick.world, { kind: 'kill', ...event, ...(detail && { detail }) });
     once(tick.world, 'first-kill', { kind: 'first-kill', ...event });
   }
@@ -303,7 +308,7 @@ function findMate(c: Creature, nearCreatures: Creature[]): Creature | undefined 
 /** Queues a child; it joins the world once everyone has had their turn. */
 function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
   const { world, births } = tick;
-  if (c.form === 'titan') return; // titans are placed or wander in; they do not breed
+  if (c.form === 'titan' || c.form === 'guard') return; // titans are placed or wander in, guards hatch from cabbages
   // Builders only start families at home: aboard a titan, or inside a fort's shelter.
   if (c.form === 'builder' && c.rideOn == null && !inShelter(world, c)) return;
   if (!ready(c, BREED_ENERGY) || world.creatures.length + births.length >= world.settings.maxCreatures) return;

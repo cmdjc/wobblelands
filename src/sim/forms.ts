@@ -32,7 +32,7 @@ export const DART_FRAGILE = 3;
 export const SNACK_HUNGER = 0.45;
 
 /** World-wide limits, so a lineage cannot take over the map. */
-export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45, titan: 2, builder: 30, magpie: 12 };
+export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45, titan: 2, builder: 30, magpie: 12, guard: 24 };
 
 /** A new titan's size. A titan is far bigger than the size gene allows. */
 export const TITAN_SIZE = 5;
@@ -106,6 +106,7 @@ export function pinGenome(form: Form, g: Genome): Genome {
   if (form === 'dart') return { ...g, size: Math.min(g.size, 0.6), diet: Math.min(g.diet, 0.4) };
   if (form === 'titan') return { ...g, size: titanSize(g.size), diet: Math.min(g.diet, 0.2) };
   if (form === 'builder') return { ...g, size: Math.min(g.size, 0.8), diet: Math.min(g.diet, 0.3) };
+  if (form === 'guard') return { ...g, size: Math.min(g.size, 0.5), diet: 0.5, toxinResist: 0.5, sexuality: 0 };
   if (form === 'magpie') return { ...g, size: Math.min(g.size, 0.6), diet: Math.min(g.diet, 0.3) };
   return g;
 }
@@ -135,6 +136,13 @@ export function magpieGenome(base: Genome): Genome {
   return pinGenome('magpie', {
     ...base, size: 0.5, speed: 2, sense: 1.5, diet: 0.1, toxinResist: 0.3, thermal: 0,
     lifespan: 1.2, brood: 0.5, sexuality: 0, hue: 230, pattern: 0.4,
+  });
+}
+
+export function guardGenome(base: Genome): Genome {
+  return pinGenome('guard', {
+    ...base, size: 0.5, speed: 1.4, sense: 1.2, fov: 0.6, diet: 0.5, toxinResist: 0.5, thermal: 0,
+    lifespan: 1.5, brood: 0.5, sexuality: 0, hue: 110, pattern: 0.3,
   });
 }
 
@@ -179,7 +187,7 @@ export function dartsAround(pool: Creature[], target: Creature, reach: (a: Creat
 
 /** Overrides this tick's outputs for brutes, darts and titans. Blobs are left to their brains; builders and magpies have their own rules. */
 export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood: Food[], world?: World, crew = 0): void {
-  if (c.form === 'blob' || c.form === 'builder' || c.form === 'magpie') return;
+  if (c.form === 'blob' || c.form === 'builder' || c.form === 'magpie' || c.form === 'guard') return;
   const others = nearCreatures.filter((o) => o !== c && o.health > 0);
   const sight = visionRange(c);
   if (c.form === 'titan') {

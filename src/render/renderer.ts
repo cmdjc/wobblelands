@@ -194,7 +194,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const drawBody = (c: Creature) => {
         const youth = clamp(1 - c.age / YOUTH_TICKS, 0, 1);
         // Riders are drawn a little bigger than life so a crew can be seen on a big titan's back.
-        const r = Math.max(bodyRadius(c.genome) * (1 - 0.3 * youth), c.rideOn != null ? 7 : 0);
+        // Guards are drawn half as big again, or they would vanish against the leaves they live on.
+        const r = Math.max(bodyRadius(c.genome) * (1 - 0.3 * youth) * (c.form === 'guard' ? 1.5 : 1), c.rideOn != null ? 7 : 0);
         // Legs, tail and shade reach well past the body of a big creature.
         if (!seen(c.x, c.y, 80 + r * 2.2)) return;
         const px = r * zoom;
