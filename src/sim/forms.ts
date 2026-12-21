@@ -4,8 +4,10 @@
  * but who hunts whom, who flees and when a pack charges is decided here.
  */
 import { BRAIN_OUTPUTS } from '../core/types';
-import type { Creature, Food, Form, Genome } from '../core/types';
+import type { Creature, Food, Form, Genome, World } from '../core/types';
 import { clamp } from '../core/rng';
+import { inShelter } from './forts';
+import { radiusOf } from './lifecycle';
 import { relativeAngle, visionRange } from './senses';
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
@@ -27,7 +29,7 @@ export const DART_FRAGILE = 3;
 export const SNACK_HUNGER = 0.45;
 
 /** World-wide limits, so a lineage cannot take over the map. */
-export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45, titan: 2 };
+export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45, titan: 2, builder: 30 };
 
 /** A new titan's size. A titan is far bigger than the size gene allows. */
 export const TITAN_SIZE = 5;
@@ -68,6 +70,7 @@ export function pinGenome(form: Form, g: Genome): Genome {
   if (form === 'brute') return { ...g, size: Math.max(g.size, 2), diet: Math.max(g.diet, 0.8) };
   if (form === 'dart') return { ...g, size: Math.min(g.size, 0.6), diet: Math.min(g.diet, 0.4) };
   if (form === 'titan') return { ...g, size: titanSize(g.size), diet: Math.min(g.diet, 0.2) };
+  if (form === 'builder') return { ...g, size: Math.min(g.size, 0.8), diet: Math.min(g.diet, 0.3) };
   return g;
 }
 
@@ -85,6 +88,13 @@ export function dartGenome(base: Genome): Genome {
   });
 }
 
+export function builderGenome(base: Genome): Genome {
+  return pinGenome('builder', {
+    ...base, size: 0.6, speed: 1.1, sense: 1.3, diet: 0.1, toxinResist: 0.3, thermal: 0,
+    lifespan: 1.3, brood: 0.5, sexuality: 0, hue: 35, pattern: 0.3,
+  });
+}
+
 export function titanGenome(base: Genome): Genome {
   return pinGenome('titan', {
     ...base, size: TITAN_SIZE, speed: 0.8, sense: 1.5, fov: 0.8, diet: 0, toxinResist: 0.9, thermal: 0,
@@ -94,18 +104,18 @@ export function titanGenome(base: Genome): Genome {
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function nearest<T extends { x: number; y: number }>(c: Creature, items: T[]): T | undefined {
+export function nearest<T extends { x: number; y: number }>(c: Creature, items: T[], measure?: (o: T) => number): T | undefined {
   let best: T | undefined;
   let bestD = Infinity;
   for (const o of items) {
-    const d = dist(c, o);
+    const d = measure ? measure(o) : dist(c, o);
     if (d < bestD) [best, bestD] = [o, d];
   }
   return best;
 }
 
 /** Steers towards (or, with away, directly away from) a point at full speed. */
-function steer(c: Creature, x: number, y: number, away = false): void {
+export function steer(c: Creature, x: number, y: number, away = false): void {
   const angle = relativeAngle(c, x, y) + (away ? Math.PI : 0);
   const wrapped = Math.atan2(Math.sin(angle), Math.cos(angle));
   c.outputs[OUT.turn] = clamp(wrapped / MAX_TURN, -1, 1);
@@ -113,8 +123,9 @@ function steer(c: Creature, x: number, y: number, away = false): void {
 }
 
 /** Whether `c` is a brute and `o` is small enough to be its meal. */
-export const isPrey = (c: Creature, o: Creature) =>
-  c.form === 'brute' && o.health > 0 && o.form !== 'brute' && o.genome.size <= c.genome.size * PREY_SIZE;
+export const isPrey = (c: Creature, o: Creature, world?: World) =>
+  c.form === 'brute' && o.health > 0 && o.form !== 'brute' && o.genome.size <= c.genome.size * PREY_SIZE
+  && !(world && inShelter(world, o));
 
 /** Darts alive and within touching distance of the target, c included. */
 export function dartsAround(pool: Creature[], target: Creature, reach: (a: Creature, b: Creature) => boolean): number {
@@ -123,9 +134,9 @@ export function dartsAround(pool: Creature[], target: Creature, reach: (a: Creat
   return n;
 }
 
-/** Overrides this tick's outputs for brutes and darts. Blobs are left to their brains. */
-export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood: Food[]): void {
-  if (c.form === 'blob') return;
+/** Overrides this tick's outputs for brutes, darts and titans. Blobs are left to their brains; builders have their own rules. */
+export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood: Food[], world?: World): void {
+  if (c.form === 'blob' || c.form === 'builder') return;
   const others = nearCreatures.filter((o) => o !== c && o.health > 0);
   const sight = visionRange(c);
   if (c.form === 'titan') {
@@ -148,15 +159,17 @@ export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood:
   if (c.form === 'brute') {
     c.outputs[OUT.eat] = 1;
     // Nothing frightens a brute except the titan.
-    const titan = nearest(c, others.filter((o) => o.form === 'titan'));
-    if (titan && dist(c, titan) < BRUTE_FLEES_TITAN + titan.genome.size * 9) {
+    // A titan's body can be huge: count it by its edge, and look beyond vision for it.
+    const titans = world ? world.creatures.filter((o) => o.form === 'titan' && o.health > 0) : others.filter((o) => o.form === 'titan');
+    const titan = nearest(c, titans, (o) => dist(c, o) - radiusOf(o.genome));
+    if (titan && dist(c, titan) - radiusOf(titan.genome) < BRUTE_FLEES_TITAN) {
       steer(c, titan.x, titan.y, true);
       c.outputs[OUT.attack] = -1;
       return;
     }
     const peckish = c.energy < BRUTE_SATED * 100 * c.genome.size;
     // A full brute lets the healthy go by, but finishes anything it has already bitten.
-    const prey = nearest(c, others.filter((o) => isPrey(c, o) && dist(c, o) <= sight && (peckish || o.health < 1)));
+    const prey = nearest(c, others.filter((o) => isPrey(c, o, world) && dist(c, o) <= sight && (peckish || o.health < 1)));
     if (prey) {
       steer(c, prey.x, prey.y);
       c.outputs[OUT.attack] = 1;

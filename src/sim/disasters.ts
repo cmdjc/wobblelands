@@ -4,7 +4,7 @@ import { chance, clamp, rand, randNormal, randRange } from '../core/rng';
 import type { Creature, Effect, World } from '../core/types';
 import { emit } from './events';
 import { addFood, addGiant, GROWTH_WEIGHT, MAX_PLANTS, PLANT_ENERGY } from './food';
-import { addBrute, addDartPack, addTitan, killCreature, radiusOf } from './lifecycle';
+import { addBrute, addBuilderCrew, addDartPack, addTitan, killCreature, radiusOf } from './lifecycle';
 import { terrainAt } from './terrain';
 
 /** Minimum ticks between narrator events for the same dragged god tool. */
@@ -93,13 +93,14 @@ const MIN_PACK = 3;
 /** If the brute or the darts have died out, they eventually turn up again. */
 export function maybeArrival(world: World): void {
   if (world.tick < QUIET_TICKS || world.tick % ARRIVAL_INTERVAL !== 0) return;
-  let brutes = 0, darts = 0, titans = 0;
+  let brutes = 0, darts = 0, titans = 0, builders = 0;
   for (const c of world.creatures) {
     if (c.form === 'brute') brutes++;
     else if (c.form === 'dart') darts++;
     else if (c.form === 'titan') titans++;
+    else if (c.form === 'builder') builders++;
   }
-  const missing = brutes === 0 ? 'brute' : darts < MIN_PACK ? 'darts' : titans === 0 ? 'titan' : null;
+  const missing = brutes === 0 ? 'brute' : darts < MIN_PACK ? 'darts' : titans === 0 ? 'titan' : builders === 0 ? 'builders' : null;
   if (!missing || !chance(world, ARRIVAL_CHANCE)) return;
   // Newcomers walk in from a random edge of the world.
   const edge = rand(world) < 0.5;
@@ -108,6 +109,7 @@ export function maybeArrival(world: World): void {
   if (terrainAt(world.terrain, x, y) === 'rock' || world.creatures.length + MIN_PACK > world.settings.maxCreatures) return;
   if (missing === 'brute') addBrute(world, x, y);
   else if (missing === 'titan') addTitan(world, x, y);
+  else if (missing === 'builders') addBuilderCrew(world, x, y);
   else addDartPack(world, x, y);
   emit(world, { kind: 'arrival', detail: missing });
 }

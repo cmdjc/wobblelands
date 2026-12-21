@@ -18,7 +18,7 @@ function makeWorld(terrain: Terrain = uniform('grass'), rngState = 1): World {
   return {
     seed: 'test', tick: 0, rngState, nextId: 1,
     settings: { ...DEFAULT_SETTINGS }, initialSettings: { ...DEFAULT_SETTINGS },
-    terrain, creatures: [], food: [], scent: new Array(COLS * ROWS).fill(0),
+    terrain, creatures: [], food: [], blocks: [], forts: [], scent: new Array(COLS * ROWS).fill(0),
     calls: [], effects: [], species: [], lineage: {}, events: [], stats: [],
     records: { oldestId: null, deadliestId: null, parentId: null },
     commandLog: [], firsts: [], visitors: { goose: null, souped: [] },

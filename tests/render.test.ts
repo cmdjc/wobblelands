@@ -147,7 +147,7 @@ function world(over: Partial<World> = {}): World {
     seed: 's', tick: 10, rngState: 1, nextId: 100,
     settings: { ...DEFAULT_SETTINGS }, initialSettings: { ...DEFAULT_SETTINGS },
     terrain: { cols: COLS, rows: ROWS, cells: Array.from({ length: COLS * ROWS }, (_, i) => Math.floor(i / CELL) % 7) },
-    creatures: [], food: [], scent: new Array(COLS * ROWS).fill(0), calls: [], effects: [], species: [],
+    creatures: [], food: [], blocks: [], forts: [], scent: new Array(COLS * ROWS).fill(0), calls: [], effects: [], species: [],
     lineage: {}, events: [], stats: [], records: { oldestId: null, deadliestId: null, parentId: null },
     commandLog: [], firsts: [], visitors: { goose: null, souped: [] }, ...over,
   };

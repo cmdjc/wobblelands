@@ -46,8 +46,8 @@ export const BRAIN_OUTPUTS = [
 export type DeathCause =
   | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose';
 
-/** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes. */
-export const FORMS = ['blob', 'brute', 'dart', 'titan'] as const;
+/** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes; builders are tiny hard-hatted creatures that raise forts. */
+export const FORMS = ['blob', 'brute', 'dart', 'titan', 'builder'] as const;
 export type Form = (typeof FORMS)[number];
 
 export type Mood = 'idle' | 'eating' | 'attacking' | 'hurt' | 'love' | 'calling' | 'sharing';
@@ -79,7 +79,21 @@ export interface Creature {
   attackCooldown: number;
   mood: Mood;
   protected: boolean;    // god-protected: cannot die
+  /** A builder's load; absent or null when empty. */
+  carrying?: Block | null;
+  /** Builders only: ticks spent quarrying; negative while setting a block down. */
+  work?: number;
 }
+
+/** What builders carry. */
+export const BLOCKS = ['wood', 'stone'] as const;
+export type Block = (typeof BLOCKS)[number];
+
+/** Loose blocks lying on the ground. */
+export interface BlockPile { id: number; x: number; y: number; kind: Block; count: number }
+
+/** A growing stack of blocks. carrierId is the titan carrying it, once titans can. */
+export interface Fort { id: number; x: number; y: number; wood: number; stone: number; carrierId: number | null }
 
 /** Giant food: a ham slab (meat) or a cabbage (a plant that regrows). */
 export const GIANTS = ['slab', 'cabbage'] as const;
@@ -128,7 +142,7 @@ export interface Ancestor {
 export type EventKind =
   | 'birth' | 'death' | 'kill' | 'first-meal' | 'first-kill' | 'first-sex'
   | 'speciation' | 'extinction' | 'share' | 'record' | 'population'
-  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival';
+  | 'disaster' | 'goose' | 'soup' | 'rain' | 'god' | 'arrival' | 'build';
 
 export interface SimEvent {
   id: number;
@@ -146,7 +160,7 @@ export interface SimEvent {
 }
 
 export interface Effect {
-  kind: 'meteor' | 'lightning' | 'goose' | 'soup' | 'rain';
+  kind: 'meteor' | 'lightning' | 'goose' | 'soup' | 'rain' | 'dust';
   x: number;
   y: number;
   radius: number;
@@ -190,7 +204,8 @@ export type Command =
   | { type: 'protect'; creatureId: number; value: boolean }
   | { type: 'editGene'; creatureId: number; gene: GeneName; value: number }
   | { type: 'mutate'; creatureId: number }
-  | { type: 'resize'; creatureId: number; size: number };
+  | { type: 'resize'; creatureId: number; size: number }
+  | { type: 'blocks'; x: number; y: number };
 
 export interface LoggedCommand { tick: number; command: Command }
 
@@ -210,6 +225,8 @@ export interface World {
   terrain: Terrain;
   creatures: Creature[];
   food: Food[];
+  blocks: BlockPile[];         // loose building blocks
+  forts: Fort[];
   scent: number[];             // COLS*ROWS, 0..1
   calls: Call[];
   effects: Effect[];

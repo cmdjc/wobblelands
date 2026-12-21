@@ -8,7 +8,7 @@ import { mutateBrain, randomBrain } from './brain';
 import { emit } from './events';
 import { addFood } from './food';
 import { mutateGenome, randomGenome } from './genome';
-import { bruteGenome, dartGenome, pinGenome, titanGenome } from './forms';
+import { FORM_CAP, builderGenome, bruteGenome, dartGenome, pinGenome, titanGenome } from './forms';
 import { assignSpecies } from './species';
 import { terrainAt } from './terrain';
 
@@ -155,6 +155,8 @@ export function addAncestor(world: World): Creature {
 export const START_BRUTES = 1;
 export const START_DART_PACKS = 2;
 export const PACK_SPREAD = 14;
+export const START_BUILDERS = 5;
+export const BUILDER_CREW = 3;
 
 const founderGenome = (world: World): Genome =>
   world.species[0]?.founder ?? randomGenome(world);
@@ -167,6 +169,21 @@ export function addBrute(world: World, x: number, y: number): Creature {
 /** A peaceful giant. */
 export function addTitan(world: World, x: number, y: number): Creature {
   return addCreature(world, { x, y, form: 'titan', genome: titanGenome(founderGenome(world)), brain: ancestorBrain(world) });
+}
+
+/** A crew of builders close together. Stops at the builder cap and at maxCreatures; returns who was added. */
+export function addBuilderCrew(world: World, x: number, y: number, n = BUILDER_CREW): Creature[] {
+  const have = world.creatures.filter((c) => c.form === 'builder').length;
+  const room = Math.min(n, FORM_CAP.builder - have, world.settings.maxCreatures - world.creatures.length);
+  const crew: Creature[] = [];
+  for (let i = 0; i < room; i++) {
+    const angle = (i / Math.max(1, room)) * Math.PI * 2;
+    crew.push(addCreature(world, {
+      x: x + Math.cos(angle) * PACK_SPREAD, y: y + Math.sin(angle) * PACK_SPREAD,
+      form: 'builder', genome: builderGenome(founderGenome(world)), brain: ancestorBrain(world),
+    }));
+  }
+  return crew;
 }
 
 /** Three darts, close together, which is the whole point of them. */
@@ -186,6 +203,7 @@ export function addDartPack(world: World, x: number, y: number): Creature[] {
 export function addStartingForms(world: World): void {
   for (let i = 0; i < START_BRUTES; i++) addBrute(world, ...spot(world));
   for (let i = 0; i < START_DART_PACKS; i++) addDartPack(world, ...spot(world));
+  addBuilderCrew(world, ...spot(world), START_BUILDERS);
 }
 const spot = (world: World): [number, number] => {
   const { x, y } = openSpot(world);

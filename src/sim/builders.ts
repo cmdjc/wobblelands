@@ -1,0 +1,160 @@
+/**
+ * Builders: tiny hard-hatted creatures that fetch wood and stone and stack them into forts.
+ * Like brutes and darts their rules are fixed instincts laid over the brain. Deterministic: no random numbers.
+ */
+import { CELL, WORLD_H, WORLD_W } from '../core/config';
+import { BRAIN_OUTPUTS } from '../core/types';
+import type { Block, BlockPile, Creature, Food, Fort, TerrainKind, World } from '../core/types';
+import { FORT_GROUND_CAP, FORT_SPACING, MAX_FORTS, QUARRY_TICKS, READY_BLOCKS, fortBlocks } from './forts';
+import { nearest, steer } from './forms';
+import { maxEnergy, once } from './lifecycle';
+import { visionRange } from './senses';
+import { terrainAt } from './terrain';
+
+const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
+
+/** Below this share of its energy a builder only thinks about food. */
+export const BUILDER_HUNGRY = 0.35;
+/** A builder this close to a fort can add its block. */
+export const FORT_REACH = 30;
+/** And this close to a pile can take from it. */
+export const PILE_REACH = 14;
+/** Ticks a builder stands hammering after setting a block down. */
+export const PLACE_TICKS = 12;
+/** How far, in cells, a builder looks for forest or rock. */
+export const SCAN_CELLS = 8;
+/** Standing within this of a rock cell's edge counts as being at the quarry. */
+const QUARRY_EDGE = 10;
+
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+interface Source { kind: Block; x: number; y: number }
+
+/** The nearest forest (wood) and rock (stone) cells around c, by cell centre. */
+function scanSources(world: World, c: Creature): Record<Block, Source | null> {
+  const t = world.terrain;
+  const c0 = Math.floor(c.x / CELL), r0 = Math.floor(c.y / CELL);
+  const found: Record<Block, Source | null> = { wood: null, stone: null };
+  const best: Record<Block, number> = { wood: Infinity, stone: Infinity };
+  for (let r = Math.max(0, r0 - SCAN_CELLS); r <= Math.min(t.rows - 1, r0 + SCAN_CELLS); r++) {
+    for (let col = Math.max(0, c0 - SCAN_CELLS); col <= Math.min(t.cols - 1, c0 + SCAN_CELLS); col++) {
+      const x = (col + 0.5) * CELL, y = (r + 0.5) * CELL;
+      const kind: TerrainKind = terrainAt(t, x, y);
+      const block: Block | null = kind === 'forest' ? 'wood' : kind === 'rock' ? 'stone' : null;
+      if (!block) continue;
+      const d = (x - c.x) ** 2 + (y - c.y) ** 2;
+      if (d < best[block]) { best[block] = d; found[block] = { kind: block, x, y }; }
+    }
+  }
+  return found;
+}
+
+/** Whether c is close enough to a source to work it. */
+function atSource(world: World, c: Creature, s: Source): boolean {
+  if (s.kind === 'wood') return terrainAt(world.terrain, c.x, c.y) === 'forest';
+  return Math.max(Math.abs(c.x - s.x), Math.abs(c.y - s.y)) <= CELL / 2 + QUARRY_EDGE;
+}
+
+/** A dry spot near c, away from every other fort; null if there is none. */
+function fortSite(world: World, c: Creature): { x: number; y: number } | null {
+  for (const radius of [0, 40, 80, 120, 160, 200, 240]) {
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const x = c.x + Math.cos(a) * radius, y = c.y + Math.sin(a) * radius;
+      if (x < 30 || y < 30 || x > WORLD_W - 30 || y > WORLD_H - 30) continue;
+      const ground = terrainAt(world.terrain, x, y);
+      if (ground === 'rock' || ground === 'water') continue;
+      if (world.forts.some((f) => dist(f, { x, y }) < FORT_SPACING)) continue;
+      return { x, y };
+    }
+  }
+  return null;
+}
+
+function addBlock(world: World, c: Creature, f: Fort): void {
+  const kind = c.carrying!;
+  f[kind]++;
+  c.carrying = null;
+  c.work = -PLACE_TICKS;
+  world.effects.push({ kind: 'dust', x: f.x, y: f.y, radius: 14, age: 0, duration: 14 });
+  const who = { actor: c.name, actorId: c.id, speciesId: c.speciesId };
+  once(world, 'build:first', { kind: 'build', detail: 'first', ...who });
+  if (fortBlocks(f) === READY_BLOCKS) {
+    once(world, `build:ready:${f.id}`, { kind: 'build', detail: 'ready', value: READY_BLOCKS, ...who });
+  }
+}
+
+/** Takes one block from a pile, removing the pile when it is gone. */
+function takeFromPile(world: World, c: Creature, pile: BlockPile): void {
+  c.carrying = pile.kind;
+  c.work = 0;
+  if (--pile.count <= 0) world.blocks.splice(world.blocks.indexOf(pile), 1);
+}
+
+/** Overrides this tick's outputs for a builder. Builders never attack. */
+export function builderInstincts(world: World, c: Creature, nearFood: Food[]): void {
+  c.outputs[OUT.attack] = -1;
+  const work = c.work ?? 0;
+
+  // 1. Hungry builders eat and nothing else.
+  if (c.energy < BUILDER_HUNGRY * maxEnergy(c.genome)) {
+    c.outputs[OUT.eat] = 1;
+    c.work = 0;
+    const meal = nearest(c, nearFood.filter((f) => f.kind === 'plant' && f.energy > 0));
+    if (meal) steer(c, meal.x, meal.y);
+    return;
+  }
+  // Hammering after setting a block down.
+  if (work < 0) {
+    c.work = work + 1;
+    c.outputs[OUT.thrust] = -1;
+    return;
+  }
+
+  const open = world.forts.filter((f) => fortBlocks(f) < FORT_GROUND_CAP);
+  // 2. Carrying: take it to the nearest fort with room, or start one.
+  if (c.carrying) {
+    let target = nearest(c, open);
+    if (!target) {
+      const site = world.forts.length < MAX_FORTS ? fortSite(world, c) : null;
+      if (!site) return; // nowhere to put it: wander
+      target = { id: world.nextId++, x: site.x, y: site.y, wood: 0, stone: 0, carrierId: null };
+      world.forts.push(target);
+    }
+    if (dist(c, target) <= FORT_REACH) {
+      addBlock(world, c, target);
+      c.outputs[OUT.thrust] = -1;
+    } else steer(c, target.x, target.y);
+    return;
+  }
+
+  // 3. Fetch a block, unless there is no fort that could take it.
+  if (open.length === 0 && world.forts.length >= MAX_FORTS) return;
+  const home = nearest(c, world.forts);
+  const wantStone = !!home && home.stone * 2 < home.wood;
+
+  const pile = nearest(c, world.blocks.filter((p) => dist(c, p) <= visionRange(c)));
+  if (pile) {
+    c.work = 0;
+    if (dist(c, pile) <= PILE_REACH) {
+      takeFromPile(world, c, pile);
+      c.outputs[OUT.thrust] = -1;
+    } else steer(c, pile.x, pile.y);
+    return;
+  }
+  const sources = scanSources(world, c);
+  const source = (wantStone ? sources.stone ?? sources.wood : sources.wood ?? sources.stone);
+  if (!source) { c.work = 0; return; } // nothing to do: wander
+  if (atSource(world, c, source)) {
+    c.outputs[OUT.thrust] = -1;
+    c.work = work + 1;
+    if (c.work >= QUARRY_TICKS) {
+      c.carrying = source.kind;
+      c.work = 0;
+    }
+  } else {
+    c.work = 0;
+    steer(c, source.x, source.y);
+  }
+}
+
