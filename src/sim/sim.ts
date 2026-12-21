@@ -5,7 +5,8 @@ import { DEFAULT_SETTINGS } from '../core/types';
 import type { Call, Creature, Food, Settings, World } from '../core/types';
 import { act, type Tick } from './actions';
 import { think } from './brain';
-import { builderInstincts } from './builders';
+import { builderInstincts, riderInstincts } from './builders';
+import { crewCounts, updateCrew } from './crew';
 import { applyInstincts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
 import { seedPlants, updateFood } from './food';
@@ -88,7 +89,7 @@ export function stepWorld(world: World): void {
   const callHash = new SpatialHash<Call>(HASH_CELL * 2);
   for (const k of world.calls) callHash.insert(k);
   const tick: Tick = {
-    world, creatures: new SpatialHash<Creature>(HASH_CELL), causes: new Map(), births: [],
+    world, creatures: new SpatialHash<Creature>(HASH_CELL), causes: new Map(), births: [], crew: crewCounts(world),
   };
   for (const c of world.creatures) {
     tick.creatures.insert(c);
@@ -106,14 +107,15 @@ export function stepWorld(world: World): void {
     const thought = think(c.brain, c.inputs, c.hidden);
     c.hidden = thought.hidden;
     c.outputs = thought.outputs;
-    if (c.form === 'builder') builderInstincts(world, c, nearFood);
-    else applyInstincts(c, nearCreatures, nearFood, world);
+    if (c.form === 'builder') (c.rideOn == null ? builderInstincts(world, c, nearFood) : riderInstincts(c));
+    else applyInstincts(c, nearCreatures, nearFood, world, tick.crew.get(c.id) ?? 0);
     act(tick, c, nearFood, nearCreatures);
   }
 
   resolveDeaths(tick);
   for (const birth of tick.births) addCreature(world, birth);
   applySafetyNet(world);
+  updateCrew(world);
 
   updateRecords(world);
   updatePopulationMilestones(world);

@@ -9,7 +9,8 @@ import {
 import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
 import { drawEffect } from './effects';
 import { drawFood } from './food';
-import { drawBlockPile, drawFort, drawShelter } from './fort';
+import { FORT_WIDTH, drawBlockPile, drawFort, drawLoadBar, drawShelter } from './fort';
+import { LOAD_TICKS, fortCapacity } from '../sim/crew';
 import { bodyRadius, pickCreature, visionRange } from './pick';
 import { createSpriteCache } from './sprites';
 import { noise, paintMap, terrainKey } from './terrain';
@@ -170,17 +171,29 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (zoom >= 0.3 && zoom <= 3) drawShelter(ctx, f, zoom);
       }
       for (const pile of world.blocks) if (seen(pile.x, pile.y, 60)) drawBlockPile(ctx, pile);
-      for (const f of world.forts) if (seen(f.x, f.y, 100)) drawFort(ctx, f, view.timeMs);
+      for (const f of world.forts) {
+        if (f.carrierId !== null || !seen(f.x, f.y, 100)) continue;
+        const loading = f.loadStart != null;
+        if (loading) {
+          ctx.save();
+          ctx.translate(0, Math.sin(view.timeMs / 70) * 1.4); // the fort wobbles as they heave
+        }
+        drawFort(ctx, f, view.timeMs);
+        if (loading) {
+          drawLoadBar(ctx, f.x, f.y - 62, (world.tick - f.loadStart!) / LOAD_TICKS);
+          ctx.restore();
+        }
+      }
 
       const selected = world.creatures.find((c) => c.id === view.selectedId) ?? null;
       if (selected && view.showVision) drawVision(selected, zoom);
 
       const { oldestId, deadliestId, parentId } = world.records;
-      for (const c of world.creatures) {
+      const drawBody = (c: Creature) => {
         const youth = clamp(1 - c.age / YOUTH_TICKS, 0, 1);
         const r = bodyRadius(c.genome) * (1 - 0.3 * youth);
         // Legs, tail and shade reach well past the body of a big creature.
-        if (!seen(c.x, c.y, 80 + r * 2.2)) continue;
+        if (!seen(c.x, c.y, 80 + r * 2.2)) return;
         const px = r * zoom;
         ctx.save();
         ctx.translate(c.x, c.y);
@@ -198,7 +211,24 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (pose.lod === 2) drawCreature(ctx, c.genome, pose, hats);
         else stampCreature(ctx, sprites, c.genome, pose, hats);
         ctx.restore();
+      };
+      const riders: Creature[] = [];
+      for (const c of world.creatures) {
+        if (c.rideOn != null) riders.push(c);
+        else drawBody(c);
       }
+
+      // A carried fort sits on its titan's back, with its crew on and around it.
+      for (const f of world.forts) {
+        if (f.carrierId === null) continue;
+        const t = world.creatures.find((c) => c.id === f.carrierId);
+        if (!t) continue;
+        const tr = bodyRadius(t.genome);
+        if (!seen(t.x, t.y, 100 + tr * 2)) continue;
+        const scale = clamp((tr * 2 * 0.6) / FORT_WIDTH, 0.25, 4);
+        drawFort(ctx, f, view.timeMs, { scale, cap: fortCapacity(t.genome.size), at: { x: t.x, y: t.y + tr * 0.12 } });
+      }
+      for (const c of riders) drawBody(c);
 
       if (selected) drawSelection(selected, zoom, view.timeMs);
 

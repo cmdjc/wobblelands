@@ -26,6 +26,7 @@ export const shelterRadius = (f: Fort) => SHELTER_BASE + 4 * Math.sqrt(fortBlock
 export function inShelter(world: World, c: Creature): boolean {
   if (c.form !== 'builder') return false;
   for (const f of world.forts) {
+    if (f.carrierId !== null) continue; // a carried fort protects its riders by other means
     if (Math.hypot(c.x - f.x, c.y - f.y) <= shelterRadius(f)) return true;
   }
   return false;

@@ -1,3 +1,4 @@
+import { CREWLESS_DECAY } from '../src/sim/crew';
 import { describe, expect, it } from 'vitest';
 import { TERRAIN } from '../src/core/types';
 import type { Creature, World } from '../src/core/types';
@@ -163,7 +164,7 @@ describe('size effects', () => {
     brute.genome.speed = 0.05;
     run(w, 400);
     expect(alive(w, brute)).toBe(false);
-    expect(titanOf(w).health).toBe(1);
+    expect(titanOf(w).health).toBeCloseTo(1 - 400 * CREWLESS_DECAY, 6);
   });
 });
 

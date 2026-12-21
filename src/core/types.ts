@@ -83,6 +83,8 @@ export interface Creature {
   carrying?: Block | null;
   /** Builders only: ticks spent quarrying; negative while setting a block down. */
   work?: number;
+  /** Builders only: the titan this builder is riding on, if any. */
+  rideOn?: number | null;
 }
 
 /** What builders carry. */
@@ -92,8 +94,14 @@ export type Block = (typeof BLOCKS)[number];
 /** Loose blocks lying on the ground. */
 export interface BlockPile { id: number; x: number; y: number; kind: Block; count: number }
 
-/** A growing stack of blocks. carrierId is the titan carrying it, once titans can. */
-export interface Fort { id: number; x: number; y: number; wood: number; stone: number; carrierId: number | null }
+/**
+ * A growing stack of blocks. carrierId is the titan carrying it. While a titan stands loading it,
+ * loaderId is that titan and loadStart the tick the loading began.
+ */
+export interface Fort {
+  id: number; x: number; y: number; wood: number; stone: number; carrierId: number | null;
+  loaderId?: number | null; loadStart?: number | null;
+}
 
 /** Giant food: a ham slab (meat) or a cabbage (a plant that regrows). */
 export const GIANTS = ['slab', 'cabbage'] as const;

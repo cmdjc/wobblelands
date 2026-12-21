@@ -204,6 +204,7 @@ export function addStartingForms(world: World): void {
   for (let i = 0; i < START_BRUTES; i++) addBrute(world, ...spot(world));
   for (let i = 0; i < START_DART_PACKS; i++) addDartPack(world, ...spot(world));
   addBuilderCrew(world, ...spot(world), START_BUILDERS);
+  addTitan(world, ...spot(world));
 }
 const spot = (world: World): [number, number] => {
   const { x, y } = openSpot(world);

@@ -6,8 +6,9 @@
 import { BRAIN_OUTPUTS } from '../core/types';
 import type { Creature, Food, Form, Genome, World } from '../core/types';
 import { clamp } from '../core/rng';
+import { atFort, loadTarget, TITAN_HUNGRY } from './crew';
 import { inShelter } from './forts';
-import { radiusOf } from './lifecycle';
+import { maxEnergy, radiusOf } from './lifecycle';
 import { relativeAngle, visionRange } from './senses';
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
@@ -124,7 +125,7 @@ export function steer(c: Creature, x: number, y: number, away = false): void {
 
 /** Whether `c` is a brute and `o` is small enough to be its meal. */
 export const isPrey = (c: Creature, o: Creature, world?: World) =>
-  c.form === 'brute' && o.health > 0 && o.form !== 'brute' && o.genome.size <= c.genome.size * PREY_SIZE
+  c.form === 'brute' && o.health > 0 && o.form !== 'brute' && o.rideOn == null && o.genome.size <= c.genome.size * PREY_SIZE
   && !(world && inShelter(world, o));
 
 /** Darts alive and within touching distance of the target, c included. */
@@ -135,7 +136,7 @@ export function dartsAround(pool: Creature[], target: Creature, reach: (a: Creat
 }
 
 /** Overrides this tick's outputs for brutes, darts and titans. Blobs are left to their brains; builders have their own rules. */
-export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood: Food[], world?: World): void {
+export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood: Food[], world?: World, crew = 0): void {
   if (c.form === 'blob' || c.form === 'builder') return;
   const others = nearCreatures.filter((o) => o !== c && o.health > 0);
   const sight = visionRange(c);
@@ -144,14 +145,28 @@ export function applyInstincts(c: Creature, nearCreatures: Creature[], nearFood:
     c.outputs[OUT.eat] = 1;
     const brute = nearest(c, others.filter((o) => o.form === 'brute' && dist(c, o) <= sight));
     if (brute) {
-      steer(c, brute.x, brute.y);
+      // A crewed titan keeps its fort out of harm's way: it leans away, and stomps whatever it can reach.
+      steer(c, brute.x, brute.y, crew > 0 && dist(c, brute) > radiusOf(c.genome) + BRUTE_FLEES_TITAN * 0.5);
       c.outputs[OUT.attack] = 1;
       return;
     }
     c.outputs[OUT.attack] = -1;
+    const hungry = c.energy < TITAN_HUNGRY * maxEnergy(c.genome);
+    // Walk to a ready fort and stand at it while the crew heave it aboard. Hunger comes first.
+    const fort = world && !hungry ? loadTarget(world, c) : null;
+    if (fort) {
+      if (atFort(fort, c)) c.outputs[OUT.thrust] = -1;
+      else steer(c, fort.x, fort.y);
+      return;
+    }
     if (c.energy < 0.95 * 100 * c.genome.size) {
       const greens = nearFood.filter((f) => f.kind === 'plant' && f.energy > 0);
-      const meal = nearest(c, greens.filter((f) => f.giant)) ?? nearest(c, greens);
+      let meal = nearest(c, greens.filter((f) => f.giant)) ?? nearest(c, greens);
+      // With a fort aboard, lean towards any cabbage within a good walk.
+      if (crew > 0 && world && !hungry) {
+        const cabbages = world.food.filter((f) => f.giant === 'cabbage' && f.energy > 0 && dist(c, f) <= 600);
+        meal = nearest(c, cabbages) ?? meal;
+      }
       if (meal) steer(c, meal.x, meal.y);
     }
     return;

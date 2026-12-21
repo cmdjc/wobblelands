@@ -3,6 +3,7 @@ import { WORLD_H, WORLD_W } from '../core/config';
 import { BRAIN_OUTPUTS } from '../core/types';
 import type { Creature, DeathCause, Food, World } from '../core/types';
 import { chance, clamp, rand } from '../core/rng';
+import { CREWLESS_DECAY, RIDER_FEED, STRAY_DRAIN, crewFeed, crewHeal, crewSpeed } from './crew';
 import { mutationBoost } from './disasters';
 import { crossoverBrain } from './brain';
 import { emit } from './events';
@@ -82,6 +83,8 @@ export interface Tick {
   creatures: SpatialHash<Creature>;
   causes: Map<number, DeathCause>;
   births: NewCreature[];
+  /** Builders aboard each titan this tick, by titan id. */
+  crew: Map<number, number>;
 }
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
@@ -92,7 +95,7 @@ const inReach = (a: Creature, b: Creature) =>
   distance(a, b) <= radiusOf(a.genome) + radiusOf(b.genome) + REACH;
 
 function hurt(tick: Tick, c: Creature, amount: number, cause: DeathCause): void {
-  if (amount <= 0) return;
+  if (amount <= 0 || c.rideOn != null) return; // a rider is out of harm's way
   if (c.form === 'builder' && inShelter(tick.world, c)) amount *= SHELTER_DAMAGE;
   c.health = Math.max(c.protected ? 0.1 : 0, c.health - amount);
   c.mood = 'hurt';
@@ -103,14 +106,16 @@ function hurt(tick: Tick, c: Creature, amount: number, cause: DeathCause): void 
 function live(tick: Tick, c: Creature): void {
   const { world } = tick;
   const g = c.genome;
-  c.heading = (c.heading + c.outputs[OUT.turn] * MAX_TURN) % (Math.PI * 2);
+  const riding = c.rideOn != null;
+  const crew = c.form === 'titan' ? tick.crew.get(c.id) ?? 0 : 0;
+  if (!riding) c.heading = (c.heading + c.outputs[OUT.turn] * MAX_TURN) % (Math.PI * 2);
   const wet = terrainAt(world.terrain, c.x, c.y) === 'water';
   let throttle = (c.outputs[OUT.thrust] + 1) / 2;
   if (throttle < 0.02) throttle = 0;
   const speed = throttle * MAX_SPEED * g.speed * (wet ? WATER_SLOWDOWN : 1)
-    * (c.form === 'titan' ? titanSpeedScale(g.size) : 1);
+    * (c.form === 'titan' ? titanSpeedScale(g.size) * crewSpeed(crew) : 1);
   c.speed = 0;
-  if (speed > 0) {
+  if (speed > 0 && !riding) {
     const x = c.x + Math.cos(c.heading) * speed;
     const y = c.y + Math.sin(c.heading) * speed;
     // Slide along walls; a creature already inside painted rock may walk out.
@@ -136,11 +141,24 @@ function live(tick: Tick, c: Creature): void {
     + COST_LIFESPAN * g.lifespan + COST_BRAIN * brainUse;
   const move = COST_MOVE * g.size * c.speed * c.speed;
   const upkeep = c.form === 'titan' ? titanUpkeep(g.size) : 1;
-  c.energy -= (basal + move + stress * STRESS_ENERGY + (wet ? WATER_COST : 0)) * world.settings.metabolism * upkeep;
+  // Builders are lost without a titan or a fort to call home.
+  const stray = c.form === 'builder' && !riding && !inShelter(world, c) ? 1 + STRAY_DRAIN : 1;
+  c.energy -= (basal * stray + move + stress * STRESS_ENERGY + (wet ? WATER_COST : 0)) * world.settings.metabolism * upkeep;
 
   // A titan is too big to freeze or overheat.
   if (stress > STRESS_HARMS_ABOVE && c.form !== 'titan') hurt(tick, c, (stress - STRESS_HARMS_ABOVE) * STRESS_HARM, 'exposure');
-  else if ((stress === 0 || c.form === 'titan') && c.health > 0 && c.energy > maxEnergy(g) * 0.3) c.health = Math.min(1, c.health + REGEN);
+  else if (stress === 0 && c.form !== 'titan' && c.health > 0 && c.energy > maxEnergy(g) * 0.3) c.health = Math.min(1, c.health + REGEN);
+
+  if (riding) c.energy = Math.min(maxEnergy(g), c.energy + RIDER_FEED);
+  if (c.form === 'titan') {
+    // Titans do not heal by themselves: the crew feed, mend and carry them, or they slowly fade.
+    c.energy = Math.min(maxEnergy(g), c.energy + crewFeed(crew, maxEnergy(g)));
+    if (crew > 0) c.health = Math.min(1, c.health + crewHeal(crew));
+    else if (c.health > 0) {
+      c.health = Math.max(0, c.health - CREWLESS_DECAY);
+      if (c.health <= 0) tick.causes.set(c.id, 'starved');
+    }
+  }
 }
 
 function eat(tick: Tick, c: Creature, nearFood: Food[]): void {
@@ -178,7 +196,7 @@ function neighbours(c: Creature, nearCreatures: Creature[]): Creature[] {
 /** Whom c may bite: brutes only eat smaller creatures, and darts and brutes spare their own kind. */
 function bitable(world: World, c: Creature, allAdjacent: Creature[]): Creature | undefined {
   // Builders inside a fort's shelter cannot be picked as a target by anyone.
-  const adjacent = allAdjacent.filter((o) => !inShelter(world, o));
+  const adjacent = allAdjacent.filter((o) => o.rideOn == null && !inShelter(world, o));
   const wants = c.outputs[OUT.attack] > ATTACK_ABOVE;
   if (c.form === 'brute') return wants ? adjacent.find((o) => isPrey(c, o, world)) : undefined;
   if (c.form === 'dart' || c.form === 'titan') return wants ? adjacent.find((o) => o.form === 'brute') : undefined;
@@ -277,6 +295,8 @@ function findMate(c: Creature, nearCreatures: Creature[]): Creature | undefined 
 function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
   const { world, births } = tick;
   if (c.form === 'titan') return; // titans are placed or wander in; they do not breed
+  // Builders only start families at home: aboard a titan, or inside a fort's shelter.
+  if (c.form === 'builder' && c.rideOn == null && !inShelter(world, c)) return;
   if (!ready(c, BREED_ENERGY) || world.creatures.length + births.length >= world.settings.maxCreatures) return;
   if (c.form !== 'blob') {
     const alive = world.creatures.filter((o) => o.form === c.form).length

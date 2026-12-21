@@ -1,3 +1,4 @@
+import { CREWLESS_DECAY } from '../src/sim/crew';
 import { describe, expect, it } from 'vitest';
 import { HIDDEN } from '../src/core/config';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
@@ -45,13 +46,14 @@ const blob = (w: World, x: number, y: number, over: Partial<Genome> = {}, out: P
   addCreature(w, { x, y, genome: { ...GENES, ...over }, brain: still(out) });
 
 describe('brutes and darts in a new world', () => {
-  it('starts with one brute, two packs of three darts and five builders beside the ancestors', () => {
+  it('starts with one brute, two packs of three darts, five builders and a titan beside the ancestors', () => {
     const w = createWorld('hello');
     const count = (form: string) => w.creatures.filter((c) => c.form === form).length;
     expect([count('blob'), count('brute'), count('dart')]).toEqual([150, 1, 6]);
+    expect(count('titan')).toBe(1);
     expect(count('builder')).toBe(5);
     const forms = w.species.map((s) => s.form ?? 'blob').sort();
-    expect(forms).toEqual(['blob', 'brute', 'builder', 'dart']);
+    expect(forms).toEqual(['blob', 'brute', 'builder', 'dart', 'titan']);
   });
 
   it('gives small worlds only ancestors', () => {
@@ -295,7 +297,8 @@ describe('titan', () => {
       blob(w, 1000 + 50 + i * 3, 800 + (i - 2) * 6, { size: 2.4, diet: 1 }, { attack: 1 });
     }
     run(w, 200);
-    expect(titan.health).toBe(1);
+    // nothing bites it; all it loses is the slow fading of a titan with no crew
+    expect(titan.health).toBeCloseTo(1 - 200 * CREWLESS_DECAY, 6);
   });
 
   it('stomps a brute that cannot get away', () => {
@@ -378,6 +381,6 @@ describe('titan and the weather', () => {
     const titan = addTitan(w, 1000, 800);
     titan.energy = maxEnergy(titan.genome);
     run(w, 1500);
-    expect(titan.health).toBe(1);
+    expect(titan.health).toBeCloseTo(1 - 1500 * CREWLESS_DECAY, 6); // the cold does nothing; only the lack of crew
   });
 });

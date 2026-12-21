@@ -180,11 +180,24 @@ function house(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 }
 
 /** A fort that visibly grows: stakes, a heap, then walls, a hut, a roof, a tower and a flag. */
-export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0): void {
+export interface FortLook {
+  /** Drawing scale: forts on a titan are scaled to its back. */
+  scale?: number;
+  /** Block count at which the fort is fully grown (the ground cap by default). */
+  cap?: number;
+  /** Draw at the origin instead of at the fort's position (the caller has already moved there). */
+  at?: { x: number; y: number };
+}
+
+/** The widest a fort is drawn, in its own units, at full growth. */
+export const FORT_WIDTH = 72;
+
+export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, look: FortLook = {}): void {
   const b = fortBlocks(f);
-  const grow = Math.sqrt(clamp(b, 0, FORT_GROUND_CAP) / FORT_GROUND_CAP);
+  const grow = Math.sqrt(clamp(b, 0, look.cap ?? FORT_GROUND_CAP) / (look.cap ?? FORT_GROUND_CAP));
   ctx.save();
-  ctx.translate(f.x, f.y);
+  ctx.translate(look.at?.x ?? f.x, look.at?.y ?? f.y);
+  if (look.scale && look.scale !== 1) ctx.scale(look.scale, look.scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   shadow(ctx, 14 + 40 * grow, 5);
@@ -205,6 +218,17 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0): vo
     house(ctx, -w / 2 + w * 0.06, 5 - baseH, w * 0.88, bodyH, b >= 9);
     if (b >= READY_BLOCKS) flag(ctx, -w * 0.05, 5 - baseH - bodyH - (b >= 9 ? Math.max(9, w * 0.88 * 0.42) : 0), timeMs);
   }
+  ctx.restore();
+}
+
+/** A small bar over a fort that is being loaded, filling as the heave goes on. */
+export function drawLoadBar(ctx: CanvasRenderingContext2D, x: number, y: number, progress: number): void {
+  const w = 40, h = 5;
+  ctx.save();
+  ctx.fillStyle = 'rgba(30,25,15,0.7)';
+  ctx.fillRect(x - w / 2 - 1.5, y - 1.5, w + 3, h + 3);
+  ctx.fillStyle = '#ffd21f';
+  ctx.fillRect(x - w / 2, y, w * clamp(progress, 0, 1), h);
   ctx.restore();
 }
 
