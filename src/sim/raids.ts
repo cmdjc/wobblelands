@@ -11,10 +11,11 @@
 import { BRAIN_OUTPUTS, BLOCKS } from '../core/types';
 import type { Block, Creature, Fort, RivalStats, World } from '../core/types';
 import type { Tick } from './actions';
-import { nearestSourceDistance } from './builders';
+import { FORT_REACH, nearestSourceDistance } from './builders';
 import { emit } from './events';
 import { nearest, steer } from './forms';
-import { FORT_GROUND_CAP, addBlocks, blockCount, fortBlocks, maxForts } from './forts';
+import { FORT_GROUND_CAP, MAX_PILES, addBlocks, blockCount, fortBlocks, maxForts } from './forts';
+import { active } from './legacy';
 import { maxEnergy, once } from './lifecycle';
 import { hungryNow } from './motion';
 import { tribeColour, tribeOf } from './tribe';
@@ -36,6 +37,8 @@ export const RAID_REACH = 30;
 export const RAID_WINDOW = 100;
 /** A builder with no fort of its own needing blocks within this (or an enemy fort nearer than any source) looks to raid. */
 export const RAID_NEED_NEAR = 900;
+/** A builder only sets out when the enemy builders about the fort (within DEFEND_RANGE) number at most this share of its own tribe's nearby. */
+export const RAID_ODDS = 1;
 /** Raid news at most this often after the first. */
 export const RAID_NEWS_GAP = 3000;
 
@@ -160,11 +163,37 @@ function ownOpenFort(k: Cache, c: Creature): Fort | undefined {
 
 /** Whether c should set out on a raid on f now: its own tribe needs a base for blocks, or the enemy's fort is the nearest thing to work at. */
 function wantsRaid(world: World, k: Cache, c: Creature, f: Fort): boolean {
+  // Never into a crowd: the fort's defenders must be few next to the friends who would come along.
+  const t = tribeOf(c) === 0 ? 0 : 1;
+  let defenders = 0, friends = 0;
+  for (const e of k.ground[1 - t]) if (!fleeing(world, e) && dist(e, f) <= DEFEND_RANGE) defenders++;
+  for (const o of k.ground[t]) if (dist(o, c) <= DEFEND_RANGE) friends++;
+  if (defenders > RAID_ODDS * friends) return false;
   const open = ownOpenFort(k, c);
-  // The stolen block has to go somewhere: an own fort with room, or room in the world for a new one.
-  if (!open && world.forts.length >= maxForts(world)) return false;
-  if (!open) return true;
-  return dist(c, f) < nearestSourceDistance(world, c);
+  if (open) return dist(c, f) < nearestSourceDistance(world, c);
+  // Nothing of its own to build: the stolen block has to go somewhere, so room for a new fort, or a fort to set it down at.
+  return world.forts.length < maxForts(world) || ownFortNear(k, c) !== undefined;
+}
+
+/** The nearest own ground fort within RAID_NEED_NEAR, full or not. */
+const ownFortNear = (k: Cache, c: Creature): Fort | undefined =>
+  nearest(c, k.forts.filter((f) => tribeOf(f) === tribeOf(c) && dist(c, f) <= RAID_NEED_NEAR));
+
+/** Whether the old block work has somewhere to put a block c carries: an own fort with room, room for a new one, a monument. */
+function hasPlaceFor(world: World, k: Cache, c: Creature): boolean {
+  if (c.job === 'haul' || world.forts.length < maxForts(world) || ownOpenFort(k, c)) return true;
+  return !!world.monuments?.some((m) => tribeOf(m) === tribeOf(c) && active(world, m));
+}
+
+/** Sets a carried block down in a pile at the fort (or on the nearest pile of its kind), where the tribe's builders take it up again. */
+function setDown(world: World, c: Creature, f: Fort): void {
+  const kind = c.carrying!;
+  const near = nearest(f as unknown as Creature, world.blocks.filter((p) => p.kind === kind && dist(p, f) <= 40));
+  if (near) near.count++;
+  else if (world.blocks.length < MAX_PILES) world.blocks.push({ id: world.nextId++, x: f.x + 24, y: f.y + 24, kind, count: 1 });
+  else { const any = nearest(f as unknown as Creature, world.blocks.filter((p) => p.kind === kind)); if (any) any.count++; }
+  c.carrying = null;
+  c.work = -2;
 }
 
 /**
@@ -194,7 +223,15 @@ export function raidInstincts(world: World, c: Creature): boolean {
     }
   }
   if (hungryNow(c, 0.35) || (c.work ?? 0) < 0) return false;
-  if (c.carrying) { if (c.raidId !== undefined) delete c.raidId; return false; }
+  if (c.carrying) {
+    if (c.raidId !== undefined) delete c.raidId;
+    if (hasPlaceFor(world, k, c)) return false;
+    // No fort has room and no new one may be made: take it to the nearest fort of its own and set it down in a pile there.
+    const home = ownFortNear(k, c);
+    if (!home) return false;
+    if (dist(c, home) <= FORT_REACH) { setDown(world, c, home); c.outputs[OUT.thrust] = -1; } else steer(c, home.x, home.y);
+    return true;
+  }
   const strong = c.energy >= RAID_ENERGY * maxEnergy(c.genome);
 
   // 2. Carry on a raid in hand.
@@ -253,7 +290,7 @@ export function updateFights(tick: Tick): void {
     .filter((o) => o.form === 'builder' && o.health > 0 && o.rideOn == null && tribeOf(o) !== tribeOf(c) && dist(o, c) <= range);
   for (const c of [...home, ...rival]) {
     if (fleeing(world, c)) continue;
-    const foe = nearest(c, foes(c, FIGHT_RANGE).filter((o) => !fleeing(world, o)));
+    const foe = nearest(c, foes(c, FIGHT_RANGE)); // a runner can still be hit while it is in reach: it just cannot hit back
     if (!foe) continue;
     blows.set(foe.id, (blows.get(foe.id) ?? 0) + BUILDER_FIGHT_DAMAGE);
     c.energy = Math.max(0, c.energy - FIGHT_COST);

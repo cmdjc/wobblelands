@@ -200,6 +200,45 @@ describe('raid start', () => {
   });
 });
 
+describe('raid odds and the pile fallback', () => {
+  it('no raid into a crowd: the fort needs fewer defenders than friends along', () => {
+    const w = lab();
+    const h = builder(w, 500, 500);
+    const f = fort(w, 900, 500, 10, 1);
+    for (let i = 0; i < 3; i++) builder(w, 900 + i * 10, 560, 1);
+    inSlot(w, h);
+    run(w, 3);
+    expect(h.raidId).toBeUndefined(); // 3 defenders, 1 friend
+    expect(w.rivals!.stats).toBeUndefined();
+    for (let i = 0; i < 2; i++) builder(w, 520 + i * 10, 540); // now three friends within 300
+    inSlot(w, h);
+    run(w, 3);
+    expect(h.raidId).toBe(f.id);
+  });
+  it('a builder with a block, no fort with room and no room for another sets it down in a pile at its own fort', () => {
+    const w = lab();
+    const b = builder(w, 520, 500);
+    const home = fort(w, 500, 500, 40, 0); // full
+    fort(w, 1500, 500, 10, 1);
+    fort(w, 1500, 900, 10, 1); // three forts: the world is full
+    builder(w, 1500, 1000, 1);
+    b.carrying = 'stone';
+    run(w, 40);
+    expect(b.carrying).toBeFalsy();
+    expect(w.blocks.some((p) => p.kind === 'stone' && Math.hypot(p.x - home.x, p.y - home.y) < 60)).toBe(true);
+  });
+  it('a builder that is running can still be hit while in reach, and cannot hit back', () => {
+    const w = lab();
+    const a = builder(w, 500, 500), b = builder(w, 510, 500, 1);
+    a.health = 0.2;
+    b.health = 0.9;
+    a.fleeUntil = w.tick + 50;
+    run(w, 2);
+    expect(a.health).toBeLessThan(0.2);
+    expect(b.health).toBeGreaterThan(0.89);
+  });
+});
+
 describe('taking blocks', () => {
   it('a raider at the fort takes one block per cooldown, from the fort, then carries it off', () => {
     const w = lab();
