@@ -7,7 +7,7 @@ import { CREWLESS_DECAY, RIDER_FEED, STRAY_DRAIN, crewFeed, crewHeal, crewSpeed 
 import { mutationBoost } from './disasters';
 import { crossoverBrain } from './brain';
 import { emit } from './events';
-import { CABBAGE_BITE, MOTHER_BITE_CAP, cabbageRadius, cabbageSize } from './food';
+import { CABBAGE_BITE, MOTHER_BITE_CAP, cabbageSize, foodReach } from './food';
 import {
   BRUTE_ARMOUR, BRUTE_BITE, MAX_SPEED, maxTurn, moveCostFactor, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
 } from './forms';
@@ -191,7 +191,7 @@ function eat(tick: Tick, c: Creature, nearFood: Food[]): void {
   for (const f of nearFood) {
     if (f.energy <= 0) continue;
     // A giant is big: its edge, not its centre, has to be in reach.
-    const d = distance(c, f) - (f.giant ? cabbageRadius(f) : 0);
+    const d = distance(c, f) - foodReach(f);
     if (d <= reach && d <= closest) [food, closest] = [f, d];
   }
   if (!food) return;
