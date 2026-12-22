@@ -7,6 +7,7 @@ import { MOTHER_VINE_MAX_LENGTH } from '../sim/mother';
 import { CABBAGE_MAX_SCALE, GIANT_RADIUS, MAX_CABBAGE_RADIUS, SLAB_ENERGY, cabbageCap, cabbageRadius, cabbageSize } from '../sim/food';
 import { terrainAt } from '../sim/terrain';
 import type { SpriteCache } from './sprites';
+import { drawCarcass } from './legacy';
 
 export const TOXIC = 0.25;
 
@@ -543,6 +544,7 @@ export function drawFood(ctx: CanvasRenderingContext2D, sprites: SpriteCache, fo
       slab(ctx, f, timeMs, zoom >= 0.35);
       continue;
     }
+    if (f.corpse) { drawCarcass(ctx, f, timeMs, zoom >= 0.35); continue; }
     if (f.giant === 'cabbage') continue; // drawn later by drawCabbages, over plants and vines
     if (f.kind === 'meat') {
       drumstick(ctx, f, detail);

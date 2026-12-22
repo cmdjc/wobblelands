@@ -121,6 +121,7 @@ function worldCheck(brainLength: number): Check {
       vines: optional(list(shape<Vine>({
         angle: num(-100, 100), length: num(1, 2000), grown: num(0, 2000), sprouted: bool,
       }), undefined, 6)), parent: optional(id), mother: optional(bool), name: optional(name40),
+      corpse: optional(shape<NonNullable<World['food'][number]['corpse']>>({ size: num(0.1, 100), name: name40 })),
     }), (f, path) => {
       // Only a mother may have more than 3 vines.
       const vines = (f as { vines?: unknown[]; mother?: boolean }).vines;
@@ -165,6 +166,13 @@ function worldCheck(brainLength: number): Check {
     records: shape<World['records']>({ oldestId: nullable(id), deadliestId: nullable(id), parentId: nullable(id) }),
     commandLog: list(shape<LoggedCommand>({ tick, command })),
     firsts: list(str),
+    monuments: optional(list(shape<NonNullable<World['monuments']>[number]>({
+      id, x, y, name: name40, size: num(0.1, 100), blocks: int(0, 1000), built: bool, born: tick,
+    }), undefined, 100)),
+    titanRecords: optional(list(shape<NonNullable<World['titanRecords']>[number]>({
+      id, name: name40, born: tick, died: optional(tick), cause: optional(oneOf(CAUSES)),
+      size: num(0.1, 100), babies: int(0), kills: int(0), forts: int(0),
+    }), undefined, 200)),
     visitors: shape<World['visitors']>({
       goose: nullable(shape<NonNullable<World['visitors']['goose']>>({ heading: num(), cooldown: num() })),
       souped: list(id),
@@ -204,6 +212,12 @@ export function deserialize(json: string): World {
   world.blocks ??= [];
   world.forts ??= [];
   world.strikes ??= [];
+  // Titans that were alive before the hall of fame existed get an entry now.
+  for (const c of world.creatures) {
+    if (c.form === 'titan' && !world.titanRecords?.some((r) => r.id === c.id)) {
+      (world.titanRecords ??= []).push({ id: c.id, name: c.name, born: c.born, size: c.genome.size, babies: 0, kills: 0, forts: 0 });
+    }
+  }
   // Food without an age (a cabbage in a very old save) starts at age 0: a new cabbage's size.
   for (const f of world.food) f.age ??= 0;
   // A carrier, loader or rider that points at a titan that is not there is let go.

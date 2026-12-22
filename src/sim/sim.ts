@@ -16,12 +16,12 @@ import { updateClimate } from './climate';
 import { emit } from './events';
 import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
-import { crewCounts, updateCrew } from './crew';
+import { crewCounts, updateCrew, updateHandover } from './crew';
 import { updateTitanLife } from './titanlife';
 import { packDrive, updatePacks } from './packs';
 import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
-import { cabbageExtra, seedPlants, updateFood } from './food';
+import { senseExtra, seedPlants, updateFood } from './food';
 import {
   addAncestor, addCreature, addStartingForms, applySafetyNet, lifespanTicks, pruneLineage, recordDeath, sampleStats,
   updatePopulationMilestones, updateRecords,
@@ -105,7 +105,7 @@ export function stepWorld(world: World): void {
   const foodHash = new SpatialHash<Food>(HASH_CELL);
   for (const f of world.food) foodHash.insert(f);
   // A grown cabbage is sensed from its edge: any whose edge, but not centre, is in sight join the nearby food.
-  const grown = world.food.filter((f) => f.giant === 'cabbage' && cabbageExtra(f) > 0);
+  const grown = world.food.filter((f) => senseExtra(f) > 0);
   const cabbages = new Map<number, Food>();
   for (const f of world.food) if (f.giant === 'cabbage') cabbages.set(f.id, f);
   const callHash = new SpatialHash<Call>(HASH_CELL * 2);
@@ -128,7 +128,7 @@ export function stepWorld(world: World): void {
     const nearFood = foodHash.query(c.x, c.y, range);
     for (const f of grown) {
       const d = Math.hypot(f.x - c.x, f.y - c.y);
-      if (d > range && d <= range + cabbageExtra(f)) nearFood.push(f);
+      if (d > range && d <= range + senseExtra(f)) nearFood.push(f);
     }
     const nearCreatures = tick.creatures.query(c.x, c.y, range);
     c.inputs = sense(world, c, nearFood, nearCreatures, callHash);
@@ -146,6 +146,7 @@ export function stepWorld(world: World): void {
 
   updateCannons(tick);
   processStrikes(tick);
+  updateHandover(world);
   resolveDeaths(tick);
   for (const birth of tick.births) addCreature(world, birth);
   updateTitanLife(world);

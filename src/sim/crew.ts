@@ -8,7 +8,8 @@ import { BLOCKS } from '../core/types';
 import type { Creature, Fort, World } from '../core/types';
 import { emit } from './events';
 import { MAX_PILES, QUARRY_TICKS, READY_BLOCKS, addBlocks, blockCount, fortBlocks, scarcest } from './forts';
-import { maxEnergy, once, radiusOf } from './lifecycle';
+import { lifespanTicks, maxEnergy, once, radiusOf } from './lifecycle';
+import { noteFort } from './legacy';
 import { isBlocked, terrainAt } from './terrain';
 import { TITAN_HALF_LEN, TITAN_HALF_WID } from './titanbody';
 
@@ -121,6 +122,7 @@ function complete(world: World, f: Fort, t: Creature): void {
     if (b.form !== 'builder' || b.health <= 0 || b.rideOn != null) continue;
     if (dist(b, f) <= CREW_RANGE || dist(b, t) <= CREW_RANGE) { b.rideOn = t.id; crew++; }
   }
+  noteFort(world, t.id);
   // A fort may be hoisted again later, so the same fort can be remarked on once in a long while.
   once(world, `build:loaded:${f.id}:${Math.floor(world.tick / 3000)}`, {
     kind: 'build', detail: 'loaded', value: crew, actor: t.name, actorId: t.id, speciesId: t.speciesId,
@@ -189,6 +191,61 @@ function topple(world: World, f: Fort, crew: Creature[]): void {
   once(world, `build:toppled:${f.id}`, { kind: 'build', detail: 'toppled', value: crew.length, actor });
   forgetFort(world, f.id);
   world.forts.splice(world.forts.indexOf(f), 1);
+}
+
+/** A titan with a fort is dying at this health, or this share of its lifespan, or this share of its energy. */
+export const DYING_HEALTH = 0.08;
+export const DYING_AGE = 0.985;
+export const DYING_ENERGY = 0.03;
+/** A free titan this close (edge to edge) takes the dying titan's fort and crew. */
+export const HANDOVER_RANGE = 1500;
+
+/** Whether this titan is on its deathbed. */
+export const isDying = (t: Creature): boolean =>
+  t.health <= DYING_HEALTH || t.age >= DYING_AGE * lifespanTicks(t) || t.energy <= DYING_ENERGY * maxEnergy(t.genome);
+
+/**
+ * A dying titan hands its fort and crew to the nearest free titan, if there is one. Runs before deaths are resolved, so a
+ * titan that dies in a single tick (a smite, a meteor) still topples. Cheap: only fort-carrying titans are looked at.
+ */
+export function updateHandover(world: World): void {
+  if (world.forts.length === 0) return;
+  let titans: Creature[] | null = null;
+  for (const f of world.forts) {
+    if (f.carrierId === null) continue;
+    const old = world.creatures.find((c) => c.id === f.carrierId && c.form === 'titan');
+    if (!old || old.health <= 0 || !isDying(old)) continue;
+    titans ??= world.creatures.filter((c) => c.form === 'titan' && c.health > 0);
+    const busy = new Set<number>();
+    for (const g of world.forts) { if (g.carrierId !== null) busy.add(g.carrierId); else if (g.loaderId != null) busy.add(g.loaderId); }
+    let next: Creature | null = null;
+    let bestScore = Infinity;
+    for (const c of titans) {
+      if (c === old || busy.has(c.id) || isDying(c) || c.energy < TITAN_LOAD_FLOOR * maxEnergy(c.genome)) continue;
+      const edge = dist(c, old) - radiusOf(c.genome) - radiusOf(old.genome);
+      if (edge > HANDOVER_RANGE) continue;
+      const score = edge - 25 * c.genome.size; // the nearest, a bigger one winning a close call
+      if (score < bestScore || (score === bestScore && next && c.id < next.id)) [next, bestScore] = [c, score];
+    }
+    if (!next) continue;
+    let crew = 0;
+    for (const b of world.creatures) {
+      if (b.form === 'builder' && b.rideOn === old.id) { b.rideOn = next.id; crew++; }
+    }
+    f.carrierId = next.id;
+    f.loaderId = null;
+    f.loadStart = null;
+    f.x = next.x;
+    f.y = next.y;
+    noteFort(world, next.id);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU;
+      world.effects.push({
+        kind: 'dust', x: next.x + Math.cos(a) * 30, y: next.y + Math.sin(a) * 20, radius: 22, age: 0, duration: 18 + (k % 3) * 6,
+      });
+    }
+    emit(world, { kind: 'build', detail: 'handover', value: crew, actor: old.name, actorId: old.id, target: next.name, targetId: next.id });
+  }
 }
 
 /** One tick of loading, carrying, boarding and gathering. Runs at the end of a tick, after everyone has moved. */

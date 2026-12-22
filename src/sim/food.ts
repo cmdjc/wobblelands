@@ -24,6 +24,22 @@ export const MEAT_ROT_RATE = 0.001;
 export const MEAT_ROT_FLAT = 0.01;
 export const MEAT_MIN = 1;
 
+/** A titan's corpse holds this much energy per point of its size (size 5: 20000). */
+export const TITAN_CORPSE_PER_SIZE = 4000;
+/** A corpse loses a 1/CORPSE_ROT_TICKS share of its energy a tick (times the season's rot rate): weeks, and never in the cold. */
+export const CORPSE_ROT_TICKS = 6000;
+export const MAX_CORPSES = 6;
+/** While fresh, a corpse speeds plant growth within this distance: for this many ticks, and for at most MAX_BOOSTING of them. */
+export const CORPSE_BOOST_RADIUS = 300;
+export const CORPSE_BOOST_TICKS = 3000;
+export const MAX_BOOSTING = 4;
+/** How far from its centre a mouth can still reach a corpse. */
+export const corpseRadius = (size: number) => Math.max(40, 9 * size);
+/** How far from its centre a mouth can reach this food: giants and corpses are big. */
+export const foodReach = (f: Food): number => (f.giant ? cabbageRadius(f) : f.corpse ? corpseRadius(f.corpse.size) : 0);
+/** How far past its centre a sense of this food reaches: a grown cabbage's growth, a corpse's whole body. */
+export const senseExtra = (f: Food): number => (f.giant === 'cabbage' ? cabbageExtra(f) : f.corpse ? corpseRadius(f.corpse.size) : 0);
+
 /** Giant food. Radius is how far from its centre a mouth can still reach it. */
 export const GIANT_RADIUS = 52;
 /** Giant slabs at most (cabbages have their own, larger limit). */
@@ -133,6 +149,25 @@ export function clearPlantsUnder(world: World, cabbages: Food[]): number {
   return removed;
 }
 
+/** A titan's grand corpse. The world keeps at most MAX_CORPSES: the oldest goes. */
+export function addCorpse(world: World, x: number, y: number, size: number, name: string): void {
+  addFood(world, 'meat', x, y, TITAN_CORPSE_PER_SIZE * size, 0);
+  world.food[world.food.length - 1].corpse = { size, name };
+  let count = 0;
+  for (const f of world.food) if (f.corpse) count++;
+  while (count-- > MAX_CORPSES) {
+    const i = world.food.findIndex((f) => f.corpse);
+    world.food.splice(i, 1);
+  }
+}
+
+/** The fresh corpses that still feed the land: meat left, under CORPSE_BOOST_TICKS old, at most MAX_BOOSTING (the newest). */
+export function boostingCorpses(world: World): Food[] {
+  const fresh: Food[] = [];
+  for (const f of world.food) if (f.corpse && f.energy > 0 && f.age < CORPSE_BOOST_TICKS) fresh.push(f);
+  return fresh.slice(-MAX_BOOSTING);
+}
+
 export function addFood(world: World, kind: Food['kind'], x: number, y: number, energy: number, toxicity: number): void {
   world.food.push({
     id: world.nextId++,
@@ -146,14 +181,19 @@ export function addFood(world: World, kind: Food['kind'], x: number, y: number, 
 }
 
 /** One attempt at a new plant: near an existing one or anywhere, kept by terrain weight. */
-function sprout(world: World, cabbages: Food[], wilts = true): boolean {
+function sprout(world: World, cabbages: Food[], wilts = true, near?: Food): boolean {
   let x: number, y: number;
-  const parent = world.food.length > 0 && chance(world, PATCH_CHANCE)
+  const parent = !near && world.food.length > 0 && chance(world, PATCH_CHANCE)
     ? world.food[randInt(world, world.food.length)]
     : null;
   if (parent?.kind === 'plant') {
     x = parent.x + randRange(world, -PATCH_SPREAD, PATCH_SPREAD);
     y = parent.y + randRange(world, -PATCH_SPREAD, PATCH_SPREAD);
+  } else if (near) {
+    // Inside the circle around a fresh corpse, evenly.
+    const a = rand(world) * Math.PI * 2, d = Math.sqrt(rand(world)) * CORPSE_BOOST_RADIUS;
+    x = near.x + Math.cos(a) * d;
+    y = near.y + Math.sin(a) * d;
   } else {
     x = rand(world) * WORLD_W;
     y = rand(world) * WORLD_H;
@@ -187,6 +227,9 @@ export function updateFood(world: World): void {
     f.age++;
     if (f.giant === 'slab') {
       f.energy -= SLAB_ROT * rotRate(localTemperature(world, f.x, f.y));
+      if (f.energy < MEAT_MIN) continue;
+    } else if (f.corpse) {
+      f.energy -= (f.energy / CORPSE_ROT_TICKS) * rotRate(localTemperature(world, f.x, f.y));
       if (f.energy < MEAT_MIN) continue;
     } else if (f.kind === 'meat') {
       f.energy -= (f.energy * MEAT_ROT_RATE + MEAT_ROT_FLAT) * rotRate(localTemperature(world, f.x, f.y));
@@ -222,6 +265,13 @@ export function updateFood(world: World): void {
   const attempts = Math.floor(expected) + (chance(world, expected % 1) ? 1 : 0);
   for (let i = 0; i < attempts && plants < MAX_PLANTS; i++) {
     if (sprout(world, cabbages)) plants++;
+  }
+  // A fresh titan corpse feeds the land: as many again grow in the disc around it as grow anywhere else.
+  const area = Math.PI * CORPSE_BOOST_RADIUS ** 2 / (WORLD_W * WORLD_H);
+  for (const corpse of boostingCorpses(world)) {
+    const more = expected * area;
+    const n = Math.floor(more) + (chance(world, more % 1) ? 1 : 0);
+    for (let i = 0; i < n && plants < MAX_PLANTS; i++) if (sprout(world, cabbages, true, corpse)) plants++;
   }
 }
 

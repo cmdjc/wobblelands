@@ -3,6 +3,7 @@ import type { Species, World } from '../core/types';
 import type { Controller } from './controller';
 import { button, h, hueColor, portrait, setText } from './dom';
 import { dayNumber, formatCount } from './helpers';
+import { hallLine, titanHall } from './hall';
 
 const PAGE = 24;
 
@@ -11,7 +12,10 @@ export function speciesPanel(c: Controller, showInspect: () => void) {
   const list = h('div', { class: 'cards' });
   let limit = PAGE;
   const more = button('Show more', () => { limit += PAGE; }, 'btn');
-  const el = h('section', {}, h('h2', {}, 'Encyclopedia'), summary, list, more);
+  const hallList = h('ul', { class: 'hall' });
+  const hall = h('div', { class: 'hall-of-fame', hidden: true }, h('h3', {}, 'Titan hall of fame'), hallList);
+  const el = h('section', {}, h('h2', {}, 'Encyclopedia'), summary, list, more, hall);
+  let hallKey = '';
   const cards = new Map<number, { el: HTMLElement; update(s: Species, w: World): void }>();
 
   function card(s: Species) {
@@ -49,6 +53,8 @@ export function speciesPanel(c: Controller, showInspect: () => void) {
     reset() {
       cards.clear();
       list.replaceChildren();
+      hallList.replaceChildren();
+      hallKey = '';
       limit = PAGE;
     },
     update() {
@@ -72,6 +78,14 @@ export function speciesPanel(c: Controller, showInspect: () => void) {
         made.update(s, w);
       });
       more.hidden = sorted.length <= limit;
+      const rows = titanHall(w);
+      hall.hidden = rows.length === 0;
+      const lines = rows.map((r) => hallLine(r));
+      const key = lines.join('\n');
+      if (key !== hallKey) {
+        hallKey = key;
+        hallList.replaceChildren(...rows.map((r, i) => h('li', { class: r.alive ? 'alive' : 'dead' }, lines[i])));
+      }
     },
   };
 }

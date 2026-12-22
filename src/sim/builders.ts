@@ -4,13 +4,14 @@
  */
 import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { BLOCKS, BRAIN_OUTPUTS } from '../core/types';
-import type { Block, BlockPile, Creature, Food, Fort, TerrainKind, World } from '../core/types';
+import type { Block, BlockPile, Creature, Food, Fort, Monument, TerrainKind, World } from '../core/types';
 import {
   FORT_GROUND_CAP, FORT_SPACING, MAX_FORTS, QUARRY_TICKS, READY_BLOCKS, addBlocks, fortBlocks, scarcest,
 } from './forts';
 import { nearest, steer } from './forms';
 import { cabbageRadius } from './food';
 import { once } from './lifecycle';
+import { active, monumentBlocks } from './legacy';
 import { hungryNow } from './motion';
 import { MOTHER_FORT_NEAR, MOTHER_FORT_SEEK, nearestMother } from './mother';
 import { visionRange } from './senses';
@@ -100,6 +101,40 @@ function fortSite(world: World, c: Creature): { x: number; y: number } | null {
   return null;
 }
 
+/** Builders within this of an unbuilt monument may help raise it. */
+export const MONUMENT_SEEK = 900;
+/** A builder this close to a monument can add its block. */
+export const MONUMENT_REACH = 45;
+
+/**
+ * The monument a free builder should work on: the nearest one still being raised within MONUMENT_SEEK, unless a fort on the
+ * ground nearby still needs its first blocks (forts come first).
+ */
+function monumentFor(world: World, c: Creature): Monument | null {
+  const list = world.monuments;
+  if (!list || list.length === 0) return null;
+  let best: Monument | null = null;
+  let bestD = MONUMENT_SEEK;
+  for (const m of list) {
+    const d = dist(c, m);
+    if (d <= bestD && active(world, m)) [best, bestD] = [m, d];
+  }
+  if (!best) return null;
+  for (const f of world.forts) if (f.carrierId === null && fortBlocks(f) < READY_BLOCKS && dist(c, f) <= MONUMENT_SEEK) return null;
+  return best;
+}
+
+function addMonumentBlock(world: World, c: Creature, m: Monument): void {
+  m.blocks++;
+  c.carrying = null;
+  c.work = -PLACE_TICKS;
+  world.effects.push({ kind: 'dust', x: m.x, y: m.y, radius: 16, age: 0, duration: 14 });
+  if (m.blocks >= monumentBlocks(m.size) && !m.built) {
+    m.built = true;
+    once(world, `monument:${m.id}`, { kind: 'build', detail: 'monument', actor: m.name, value: m.blocks });
+  }
+}
+
 function addBlock(world: World, c: Creature, f: Fort): void {
   const kind = c.carrying!;
   addBlocks(f, kind);
@@ -149,7 +184,15 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
   }
 
   const open = world.forts.filter((f) => f.carrierId === null && fortBlocks(f) < FORT_GROUND_CAP);
-  // 2. Carrying: take it to the nearest fort with room, or start one.
+  const monument = monumentFor(world, c);
+  // 2. Carrying: take it to the monument being raised, else the nearest fort with room, or start one.
+  if (c.carrying && monument) {
+    if (dist(c, monument) <= MONUMENT_REACH) {
+      addMonumentBlock(world, c, monument);
+      c.outputs[OUT.thrust] = -1;
+    } else steer(c, monument.x, monument.y);
+    return;
+  }
   if (c.carrying) {
     let target = nearest(c, open);
     if (!target) {
@@ -166,9 +209,10 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
   }
 
   // 3. Fetch a block, unless there is no fort that could take it.
-  if (open.length === 0 && world.forts.length >= MAX_FORTS) return;
-  const home = nearest(c, world.forts.filter((f) => f.carrierId === null));
-  const wantStone = !!home && home.stone * 2 < home.wood;
+  if (!monument && open.length === 0 && world.forts.length >= MAX_FORTS) return;
+  // A monument is a stone titan: stone first.
+  const home = monument ? null : nearest(c, world.forts.filter((f) => f.carrierId === null));
+  const wantStone = monument ? true : !!home && home.stone * 2 < home.wood;
 
   const pile = nearest(c, world.blocks.filter((p) => dist(c, p) <= visionRange(c)));
   if (pile) {

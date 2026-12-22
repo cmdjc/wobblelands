@@ -195,7 +195,9 @@ describe('a titan carrying a fort dies', () => {
     const { t, crew } = crewed(w, 24, 6);
     for (const b of crew) b.energy = maxEnergy(b.genome);
     applyCommand(w, { type: 'smite', creatureId: t.id });
-    run(w, 1200);
+    run(w, 1);
+    w.monuments = []; // the memorial site would take the blocks first (tests/legacy.test.ts); this is about forts
+    run(w, 1199);
     expect(w.forts.length).toBeGreaterThanOrEqual(1);
     const total = w.forts.reduce((n, f) => n + fortBlocks(f), 0);
     expect(total).toBeGreaterThanOrEqual(6);

@@ -6,10 +6,11 @@ import type { Ancestor, Creature, DeathCause, Form, Genome, StatSample, World } 
 import { creatureName, titanName } from '../flavor/names';
 import { mutateBrain, randomBrain } from './brain';
 import { emit } from './events';
-import { addFood } from './food';
+import { addCorpse, addFood } from './food';
 import { mutateGenome, randomGenome } from './genome';
 import { FORM_CAP, builderGenome, bruteGenome, dartGenome, guardGenome, hunterGenome, magpieGenome, pinGenome, titanGenome } from './forms';
 import { assignSpecies } from './species';
+import { startRecord, titanDied } from './legacy';
 import { terrainAt } from './terrain';
 
 const LIFESPAN_TICKS = 6000;
@@ -95,6 +96,7 @@ export function addCreature(world: World, init: NewCreature): Creature {
   world.lineage[id] = {
     id, name: c.name, speciesId, parents: [...c.parents], born: world.tick, died: null, cause: null,
   };
+  if (form === 'titan') startRecord(world, c);
   if (form === 'magpie' && parents[0]?.nest) c.nest = { ...parents[0].nest };
   for (const p of parents) p.children++;
   const [parent] = parents;
@@ -289,16 +291,24 @@ export function inherit(
 
 /** Corpse, family tree and announcement. The caller removes the creature from world.creatures. */
 export function recordDeath(world: World, c: Creature, cause: DeathCause): void {
-  const energy = CORPSE_PER_SIZE * c.genome.size + CORPSE_SHARE * Math.max(0, c.energy);
-  addFood(world, 'meat', c.x, c.y, energy, 0);
+  const titan = c.form === 'titan';
+  if (titan) addCorpse(world, c.x, c.y, c.genome.size, c.name);
+  else addFood(world, 'meat', c.x, c.y, CORPSE_PER_SIZE * c.genome.size + CORPSE_SHARE * Math.max(0, c.energy), 0);
   const entry = world.lineage[c.id];
   if (entry) {
     entry.died = world.tick;
     entry.cause = cause;
   }
   emit(world, {
-    kind: 'death', actor: c.name, actorId: c.id, speciesId: c.speciesId, cause, value: c.age,
+    kind: 'death', actor: c.name, actorId: c.id, speciesId: c.speciesId, cause, value: c.age, ...(titan ? { detail: 'titan' } : {}),
   });
+  if (titan) {
+    titanDied(world, c, cause);
+    // If anyone is left to build, they say a few words.
+    if (world.creatures.some((b) => b.form === 'builder' && b.health > 0)) {
+      emit(world, { kind: 'build', detail: 'funeral', actor: c.name, actorId: c.id });
+    }
+  }
 }
 
 /** Removes a creature at once, even a protected one. Unknown or dead creatures are ignored. */
