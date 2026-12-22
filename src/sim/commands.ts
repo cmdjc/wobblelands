@@ -260,7 +260,7 @@ function perform(world: World, command: Command): boolean {
     }
     case 'resize': {
       const c = living(world, command.creatureId);
-      if (!c || c.form !== 'titan') return false;
+      if (!c || c.form !== 'titan' || c.grandfather) return false; // a grandfather's size is not the gods' to set
       announce(world, command.type, c);
       c.genome = pinGenome('titan', { ...c.genome, size: command.size });
       // The chosen size is the size it has now; ageing carries on from there.

@@ -135,7 +135,7 @@ const STONE = ['#a9a5b0', '#c3c0c9', '#8b8794'];
  * plaque and a flag. The stage follows the block count; a built monument is always finished. Seen from above. Wide names show at zoom.
  */
 export function drawMonument(ctx: CanvasRenderingContext2D, m: Monument, timeMs: number, zoom: number): void {
-  const need = monumentBlocks(m.size);
+  const need = monumentBlocks(m.size, m.grandfather);
   const k = m.built ? 1 : clamp(m.blocks / need, 0, 1);
   const R = monumentRadius(m.size);
   const lw = Math.max(1, R * 0.03);

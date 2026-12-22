@@ -21,6 +21,7 @@ export interface Pose {
   form?: Form;        // body plan; blob when absent
   seed?: number;      // makes each titan's moss and scars its own; portraits use 0
   age01?: number;     // titans: age as a share of the natural lifespan; old ones are mossier and scarred. Absent: fully weathered
+  grandfather?: boolean; // the grandfather titan: grey hide, a forest on its back
   hunger?: number;    // 0 full .. 1 starving; a hungry titan droops
   carrying?: Block | null; // a builder's or magpie's load
   building?: boolean;      // a builder hammering a block into place
@@ -42,7 +43,7 @@ export function stampCreature(ctx: CanvasRenderingContext2D, sprites: SpriteCach
   const youth = p.youth > 0.5 ? 1 : 0;
   const patch = !!hats.patch && p.lod === 1;
   const edge = Math.ceil(SPRITE_R * SPRITE_REACH * 2);
-  const sprite = sprites(`c${p.lod}|${p.form ?? 'blob'}|${hue}|${diet}|${sense}|${youth}|${patch}|${p.carrying ?? ''}`, edge, (s) => {
+  const sprite = sprites(`c${p.lod}|${p.form ?? 'blob'}|${hue}|${diet}|${sense}|${youth}|${patch}|${p.carrying ?? ''}|${p.grandfather ? 'g' : ''}`, edge, (s) => {
     drawCreature(s, { ...g, hue, diet, sense }, { ...p, r: SPRITE_R, heading: 0, phase: 1, youth, health: 1 }, { patch }, false);
   });
   const half = (edge / 2) * (p.r / SPRITE_R);
@@ -589,6 +590,87 @@ function titanMoss(ctx: CanvasRenderingContext2D, p: Pose, seed: number): void {
   }
 }
 
+/** The grandfather's grey, weathered hide, in place of an ordinary titan's colours. */
+function greyHide(hue: number): ReturnType<typeof colours> {
+  return {
+    body: `hsl(${hue}, 14%, 56%)`, dark: `hsl(${hue}, 16%, 38%)`, pale: `hsl(${hue}, 12%, 74%)`, line: `hsl(${hue}, 28%, 16%)`,
+  };
+}
+
+/** Most trees drawn on a grandfather's back. */
+export const FOREST_TREES = 30;
+
+/**
+ * A whole forest on the grandfather's back: a thick coat of moss, bushes, up to FOREST_TREES trees, flowering patches, a few
+ * tiny cabbages and vines hanging over its flanks. Everything is placed by the titan's seed, so it never shimmers. The forts
+ * are drawn over it afterwards.
+ */
+function titanForest(ctx: CanvasRenderingContext2D, p: Pose, seed: number): void {
+  const sway = Math.sin(p.phase * 0.6);
+  const [x0, x1] = [-1.0, 0.5];
+  // a thick coat of moss
+  for (let i = 0; i < 16; i++) {
+    const [x, y] = onBack(seed, 200 + i, x0, x1);
+    ctx.fillStyle = GREENS[i % GREENS.length];
+    const r = 0.14 + noise(seed, 240 + i) * 0.18;
+    disc(ctx, x, y, r);
+    disc(ctx, x + r * 0.7, y + r * 0.3, r * 0.6);
+  }
+  // bushes: three darker discs and a lit one
+  for (let i = 0; i < 16; i++) {
+    const [x, y] = onBack(seed, 300 + i, x0, x1);
+    const r = 0.08 + noise(seed, 340 + i) * 0.06;
+    ctx.fillStyle = '#3d7a3a';
+    for (const [dx, dy] of [[-0.6, 0.2], [0.6, 0.2], [0, -0.3]]) disc(ctx, x + dx * r, y + dy * r, r);
+    ctx.fillStyle = '#6fb653';
+    disc(ctx, x - 0.2 * r, y - 0.5 * r, r * 0.45);
+  }
+  // flowering patches
+  for (let i = 0; i < 12; i++) {
+    const [x, y] = onBack(seed, 360 + i, x0, x1);
+    ctx.fillStyle = PETALS[Math.floor(noise(seed, 380 + i) * PETALS.length)];
+    for (let k = 0; k < 5; k++) disc(ctx, x + Math.cos((k / 5) * TAU) * 0.07, y + Math.sin((k / 5) * TAU) * 0.07, 0.045);
+    ctx.fillStyle = '#ffb41f';
+    disc(ctx, x, y, 0.035);
+  }
+  // a few tiny cabbages, pale green with a darker heart
+  for (let i = 0; i < 3; i++) {
+    const [x, y] = onBack(seed, 500 + i, -0.9, 0.35);
+    ctx.fillStyle = '#9ad06a';
+    ctx.strokeStyle = '#3b6b2c';
+    ctx.lineWidth = 0.03;
+    ring(ctx, x, y, 0.13);
+    ctx.fillStyle = '#c8ea9a';
+    ring(ctx, x - 0.02, y - 0.02, 0.08);
+    ctx.fillStyle = '#6aa24a';
+    disc(ctx, x, y, 0.035);
+  }
+  // trees, furthest first
+  const trees: [number, number, number][] = [];
+  for (let i = 0; i < FOREST_TREES; i++) {
+    const [x, y] = onBack(seed, 400 + i, x0, x1);
+    trees.push([x, y * 0.9, 0.45 + noise(seed, 440 + i) * 0.35]);
+  }
+  trees.sort((a, b) => a[1] - b[1]);
+  for (const [x, y, s] of trees) titanTree(ctx, x, y, s, sway);
+  // vines hanging over the flanks
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#2f6a35';
+  ctx.lineWidth = 0.045;
+  for (let i = 0; i < 12; i++) {
+    const x = -0.9 + noise(seed, 520 + i) * 1.4;
+    const side = i % 2 ? 1 : -1;
+    const y = side * bodyHalfWidth(x) * 0.95;
+    const len = 0.18 + noise(seed, 540 + i) * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + sway * 0.04, y + side * len * 0.5, x - 0.03 + sway * 0.06, y + side * len);
+    ctx.stroke();
+    ctx.fillStyle = '#5bb04c';
+    disc(ctx, x - 0.03 + sway * 0.06, y + side * len, 0.03);
+  }
+}
+
 /** Wrinkles, a few old scars and warts. */
 function titanSkin(ctx: CanvasRenderingContext2D, c: ReturnType<typeof colours>, seed: number, age = 1): void {
   ctx.lineCap = 'round';
@@ -692,7 +774,7 @@ function titanFace(ctx: CanvasRenderingContext2D, p: Pose, c: ReturnType<typeof 
 /** A huge, calm, mossy giant: an oval body, six chunky legs, a swinging tail and an expressive face. Detailed only up close. */
 function titanDetailed(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   const calm: Genome = { ...g, diet: 0.05, thermal: 0, sense: 1, toxinResist: 0, size: 1 };
-  const c = colours(calm, p.health);
+  const c = p.grandfather ? greyHide(Math.round(calm.hue)) : colours(calm, p.health);
   const seed = p.seed ?? 0;
   const hunger = clamp(p.hunger ?? 0, 0, 1);
   titanLegs(ctx, p, c, g.size);
@@ -710,6 +792,7 @@ function titanDetailed(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void 
   titanSkin(ctx, c, seed, clamp(p.age01 ?? 1, 0, 1));
   ctx.restore();
   titanMoss(ctx, p, seed);
+  if (p.grandfather) titanForest(ctx, p, seed);
   titanFace(ctx, p, c, hunger);
 }
 
@@ -862,7 +945,7 @@ function titan(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   if (p.lod === 2) return titanDetailed(ctx, g, p);
   // the simple version: the oval, six feet and two eyes
   const calm: Genome = { ...g, diet: 0.05, thermal: 0, sense: 1, toxinResist: 0, size: 1 };
-  const c = colours(calm, p.health);
+  const c = p.grandfather ? greyHide(Math.round(calm.hue)) : colours(calm, p.health);
   ctx.lineWidth = 0.12;
   for (let leg = 0; leg < LEG_COUNT; leg++) {
     const f = legFoot(leg, g.size, 0, 0);
@@ -883,6 +966,15 @@ function titan(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   ctx.ellipse(0, 0, TITAN_HALF_LEN, TITAN_HALF_WID, 0, 0, TAU);
   ctx.fill();
   ctx.stroke();
+  if (p.grandfather) {
+    // a green wood on the back, seen from afar
+    const seed = p.seed ?? 0;
+    for (let i = 0; i < 14; i++) {
+      const [x, y] = onBack(seed, 600 + i, -1.0, 0.45);
+      ctx.fillStyle = i % 3 === 0 ? '#5bb04c' : '#3f8a3c';
+      disc(ctx, x, y, 0.2 + noise(seed, 620 + i) * 0.1);
+    }
+  }
   for (const side of [-1, 1]) {
     ctx.fillStyle = '#fff';
     ctx.lineWidth = 0.08;

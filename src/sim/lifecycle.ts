@@ -8,7 +8,7 @@ import { mutateBrain, randomBrain } from './brain';
 import { emit } from './events';
 import { addCorpse, addFood } from './food';
 import { mutateGenome, randomGenome } from './genome';
-import { FORM_CAP, builderGenome, bruteGenome, dartGenome, guardGenome, hunterGenome, magpieGenome, pinGenome, titanGenome } from './forms';
+import { FORM_CAP, formCap, builderGenome, bruteGenome, dartGenome, guardGenome, hunterGenome, magpieGenome, pinGenome, titanGenome } from './forms';
 import { assignSpecies } from './species';
 import { startRecord, titanDied } from './legacy';
 import { terrainAt } from './terrain';
@@ -43,8 +43,11 @@ export const maxEnergy = (g: Genome) => ENERGY_PER_SIZE * g.size;
 export const maxAge = (g: Genome) => LIFESPAN_TICKS * g.lifespan;
 /** Titans live this many times as long as their lifespan gene says. */
 export const TITAN_LIFE_MULT = 2;
+/** The grandfather titan lives this many times as long again as a normal titan. */
+export const GRANDFATHER_LIFE_MULT = 1.5;
 /** Ticks a creature lives at most: what ageing and death go by. */
-export const lifespanTicks = (c: Pick<Creature, 'form' | 'genome'>) => maxAge(c.genome) * (c.form === 'titan' ? TITAN_LIFE_MULT : 1);
+export const lifespanTicks = (c: Pick<Creature, 'form' | 'genome' | 'grandfather'>) =>
+  maxAge(c.genome) * (c.form === 'titan' ? TITAN_LIFE_MULT * (c.grandfather ? GRANDFATHER_LIFE_MULT : 1) : 1);
 
 export interface NewCreature {
   x: number;
@@ -185,7 +188,7 @@ export function addTitan(world: World, x: number, y: number): Creature {
 /** A crew of builders close together. Stops at the builder cap and at maxCreatures; returns who was added. */
 export function addBuilderCrew(world: World, x: number, y: number, n = BUILDER_CREW): Creature[] {
   const have = world.creatures.filter((c) => c.form === 'builder').length;
-  const room = Math.min(n, FORM_CAP.builder - have, world.settings.maxCreatures - world.creatures.length);
+  const room = Math.min(n, formCap(world, 'builder') - have, world.settings.maxCreatures - world.creatures.length);
   const crew: Creature[] = [];
   for (let i = 0; i < room; i++) {
     const angle = (i / Math.max(1, room)) * Math.PI * 2;
@@ -300,7 +303,7 @@ export function recordDeath(world: World, c: Creature, cause: DeathCause): void 
     entry.cause = cause;
   }
   emit(world, {
-    kind: 'death', actor: c.name, actorId: c.id, speciesId: c.speciesId, cause, value: c.age, ...(titan ? { detail: 'titan' } : {}),
+    kind: 'death', actor: c.name, actorId: c.id, speciesId: c.speciesId, cause, value: c.age, ...(titan ? { detail: c.grandfather ? 'grandfather-death' : 'titan' } : {}),
   });
   if (titan) {
     titanDied(world, c, cause);

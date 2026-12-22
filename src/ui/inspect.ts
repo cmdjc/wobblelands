@@ -1,4 +1,5 @@
-import { TITAN_MAX_SIZE, TITAN_MIN_SIZE } from '../sim/forms';
+import { GRANDFATHER_SIZE, MAX_GRANDFATHER_FORTS, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from '../sim/forms';
+import { carriedForts } from '../sim/crew';
 import { GENE_RANGES } from '../sim/genome';
 import { lifespanTicks } from '../sim/lifecycle';
 import { obituary } from '../flavor/narrator';
@@ -99,9 +100,11 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
         return {
           gene,
           ...slider({
-            label: 'Titan size', min: TITAN_MIN_SIZE, max: TITAN_MAX_SIZE, step: 0.5,
+            label: creature.grandfather ? 'Titan size (fixed)' : 'Titan size', min: TITAN_MIN_SIZE,
+            max: creature.grandfather ? GRANDFATHER_SIZE : TITAN_MAX_SIZE, step: 0.5,
             format: (v) => v.toFixed(1),
-            onCommit: (size) => c.send({ type: 'resize', creatureId: id, size }),
+            // A grandfather's size is not the gods' to set: the sim refuses, so do not even send it.
+            onCommit: (size) => { if (!c.world().creatures.find((o) => o.id === id)?.grandfather) c.send({ type: 'resize', creatureId: id, size }); },
           }),
         };
       }
@@ -144,7 +147,12 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
         health.fill.style.width = `${Math.min(100, Math.max(0, me.health * 100))}%`;
         setText(health.value, `${Math.round(me.health * 100)}%`);
         const rec = me.form === 'titan' ? recordOf(world, me.id) : undefined;
-        setText(tally, `🍽 ${me.meals} meals · 🐣 ${me.children} children · 🗡 ${me.kills} kills${rec ? ` · 🏰 ${rec.forts} forts carried` : ''}`);
+        let grandfather = '';
+        if (me.grandfather) {
+          const crew = world.creatures.reduce((n, o) => n + (o.rideOn === me.id ? 1 : 0), 0);
+          grandfather = ` · 👑 Grandfather: ${carriedForts(world, me).length}/${MAX_GRANDFATHER_FORTS} forts, ${crew} crew`;
+        }
+        setText(tally, `🍽 ${me.meals} meals · 🐣 ${me.children} children · 🗡 ${me.kills} kills${rec ? ` · 🏰 ${rec.forts} forts carried` : ''}${grandfather}`);
         vision.classList.toggle('on', c.showVision());
         follow.classList.toggle('on', c.following() === id);
         protect.classList.toggle('on', me.protected);

@@ -8,7 +8,7 @@ export const MAX_RECORDS = 40;
 /** Memorials kept. */
 export const MAX_MONUMENTS = 8;
 /** Blocks a monument needs: 24 plus 2 per point of the titan's size. */
-export const monumentBlocks = (size: number): number => Math.ceil(24 + 2 * size);
+export const monumentBlocks = (size: number, grandfather = false): number => (grandfather ? 60 : Math.ceil(24 + 2 * size));
 /** Ticks after which an unbuilt monument is given up on by builders. */
 export const MONUMENT_PATIENCE = 6000;
 
@@ -62,10 +62,11 @@ export function titanDied(world: World, c: Creature, cause: DeathCause): void {
     r.cause = cause;
     r.kills = c.kills;
     r.size = Math.max(r.size, c.genome.size);
+    if (c.grandfather) r.grandfather = true;
   }
   const list = (world.monuments ??= []);
   const at = dryNear(world, c.x, c.y);
-  list.push({ id: world.nextId++, x: at.x, y: at.y, name: c.name, size: c.genome.size, blocks: 0, built: false, born: world.tick });
+  list.push({ id: world.nextId++, x: at.x, y: at.y, name: c.name, size: c.genome.size, blocks: 0, built: false, born: world.tick, ...(c.grandfather ? { grandfather: true as const } : {}) });
   while (list.length > MAX_MONUMENTS) {
     // Over the cap: an unbuilt site goes before a finished landmark, the oldest first.
     let drop = list.findIndex((m, i) => !m.built && i < list.length - 1);

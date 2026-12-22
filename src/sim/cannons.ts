@@ -8,9 +8,9 @@ import type { Creature, Fort, Strike, World } from '../core/types';
 import type { Tick } from './actions';
 import { emit } from './events';
 import { CARNIVORE_DIET } from './forms';
-import { fortCapacity } from './crew';
+import { GRANDFATHER_FORT_CAPACITY, fortCapacity } from './crew';
 import { BODY_PER_SIZE, fortBlocks, fortHalf } from './forts';
-import { carriedHalfPx, carriedScale } from './titanbody';
+import { carriedHalfPx, carriedScale, fortSlot } from './titanbody';
 import { maxEnergy, radiusOf } from './lifecycle';
 
 /** Ticks between shots from one cannon. */
@@ -78,8 +78,8 @@ export function cannonSpot(
 }
 
 /** Half-side in px of the fort carried by a titan of this size (the footprint stops growing at half capacity). */
-export const carriedHalf = (f: Fort, titanSize: number) =>
-  carriedHalfPx(fortBlocks(f), fortCapacity(titanSize), BODY_PER_SIZE * titanSize);
+export const carriedHalf = (f: Fort, titanSize: number, grandfather = false) =>
+  carriedHalfPx(fortBlocks(f), grandfather ? GRANDFATHER_FORT_CAPACITY : fortCapacity(titanSize), BODY_PER_SIZE * titanSize, grandfather);
 
 /** Whether the crew would shoot c: a brute, or a carnivore that is hungry or in the middle of a bite. */
 export const isCannonTarget = (c: Creature) =>
@@ -103,8 +103,11 @@ export function updateCannons(tick: Tick): void {
   if (world.forts.length === 0) return;
   let titans: Map<number, Creature> | null = null;
   let riders: Map<number, Creature[]> | null = null;
+  const slotOf = new Map<number, number>();
   for (const f of world.forts) {
     if (f.carrierId === null) continue;
+    const slot = slotOf.get(f.carrierId) ?? 0;
+    slotOf.set(f.carrierId, slot + 1);
     if (!titans) {
       titans = new Map();
       riders = new Map();
@@ -138,8 +141,9 @@ export function updateCannons(tick: Tick): void {
       }
       if (!target) break;
       shots[i] = world.tick;
-      const spot = cannonSpot(i, BODY_PER_SIZE * t.genome.size, carriedHalf(f, t.genome.size), t.heading);
-      const mx = t.x + spot.dx, my = t.y + spot.dy;
+      const spot = cannonSpot(i, BODY_PER_SIZE * t.genome.size, carriedHalf(f, t.genome.size, !!t.grandfather), t.heading);
+      const at = t.grandfather ? fortSlot(slot, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
+      const mx = t.x + at.dx + spot.dx, my = t.y + at.dy + spot.dy;
       const who = gunner(world, t, riders!.get(t.id) ?? []);
       world.effects.push({ kind: 'cannonball', x: mx, y: my, tx: target.x, ty: target.y, radius: 5, age: 0, duration: CANNONBALL_LIFE });
       world.effects.push({ kind: 'dust', x: mx, y: my, radius: 12, age: 0, duration: 16 });

@@ -18,6 +18,7 @@ import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
 import { crewCounts, updateCrew, updateHandover } from './crew';
 import { updateTitanLife } from './titanlife';
+import { updateGrandfather } from './grandfather';
 import { packDrive, updatePacks } from './packs';
 import { applyInstincts, mobCounts } from './forms';
 import { maybeArrival, maybeRandomEvent, updateVisitors } from './disasters';
@@ -150,6 +151,7 @@ export function stepWorld(world: World): void {
   resolveDeaths(tick);
   for (const birth of tick.births) addCreature(world, birth);
   updateTitanLife(world);
+  updateGrandfather(world);
   applySafetyNet(world);
   updateCrew(world);
 

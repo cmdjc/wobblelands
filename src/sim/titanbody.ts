@@ -34,14 +34,30 @@ export function bodyHalfWidth(x: number): number {
   return u * u >= 1 ? 0 : TITAN_HALF_WID * Math.sqrt(1 - u * u);
 }
 
-/** Drawing scale of the fort carried by a titan of body radius tr: fully grown, its half-side is FORT_HALF_R radii. */
-export const carriedScale = (tr: number) => Math.min(Math.max((tr * FORT_HALF_R) / (FORT_WIDTH / 2), 0.05), 6);
+/** A grandfather's forts are this many radii in half-side when fully grown: four fit in two rows on its back. */
+export const GF_FORT_HALF_R = 0.2;
+/** The four fort slots of a grandfather, in radii from its centre: [along the body, across it]. */
+export const GF_SLOTS: readonly (readonly [number, number])[] = [[0.3, -0.25], [-0.3, 0.25], [0.3, 0.25], [-0.3, -0.25]];
+
+/** Where fort `index` sits on a grandfather of body radius tr facing `heading`, as an offset from its centre. */
+export function fortSlot(index: number, tr: number, heading = 0): { dx: number; dy: number } {
+  const [lx, ly] = GF_SLOTS[index % GF_SLOTS.length];
+  const c = Math.cos(heading), s = Math.sin(heading);
+  return { dx: (lx * c - ly * s) * tr, dy: (lx * s + ly * c) * tr };
+}
+
+/**
+ * Drawing scale of the fort carried by a titan of body radius tr: fully grown, its half-side is FORT_HALF_R radii
+ * (GF_FORT_HALF_R for each of a grandfather's several forts).
+ */
+export const carriedScale = (tr: number, multi = false) =>
+  Math.min(Math.max((tr * (multi ? GF_FORT_HALF_R : FORT_HALF_R)) / (FORT_WIDTH / 2), 0.05), 6);
 
 /** Half-side in px of the footprint of a fort with this many blocks on a titan of this body radius and capacity. */
-export function carriedHalfPx(blocks: number, capacity: number, tr: number): number {
+export function carriedHalfPx(blocks: number, capacity: number, tr: number, multi = false): number {
   const cap = Math.max(1, capacity * FOOTPRINT_FULL);
   const h = 8 + (FORT_WIDTH / 2 - 8) * Math.sqrt(Math.min(Math.max(blocks, 0), cap) / cap);
-  return h * carriedScale(tr);
+  return h * carriedScale(tr, multi);
 }
 
 /** Share of the walkway's reach used: none below WALKWAY_BLOCKS, then growing to full at capacity. */

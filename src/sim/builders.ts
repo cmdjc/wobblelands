@@ -129,7 +129,7 @@ function addMonumentBlock(world: World, c: Creature, m: Monument): void {
   c.carrying = null;
   c.work = -PLACE_TICKS;
   world.effects.push({ kind: 'dust', x: m.x, y: m.y, radius: 16, age: 0, duration: 14 });
-  if (m.blocks >= monumentBlocks(m.size) && !m.built) {
+  if (m.blocks >= monumentBlocks(m.size, m.grandfather) && !m.built) {
     m.built = true;
     once(world, `monument:${m.id}`, { kind: 'build', detail: 'monument', actor: m.name, value: m.blocks });
   }
