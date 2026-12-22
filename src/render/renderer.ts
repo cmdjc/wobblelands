@@ -1,7 +1,7 @@
 import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
 import { fortBlocks, shelterRadius } from '../sim/forts';
-import { FOOTPRINT_FULL, carriedScale, fortSlot } from '../sim/titanbody';
+import { LONG_LEN_FULL, carriedScale, fortSlot, fortSway } from '../sim/titanbody';
 import { lifespanTicks, maxEnergy } from '../sim/lifecycle';
 import { CABBAGE_MAX_SCALE, GIANT_RADIUS, MAX_CABBAGE_RADIUS } from '../sim/food';
 import type { Creature, World } from '../core/types';
@@ -226,6 +226,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       // A crew on the grandfather is drawn bigger still, or it would vanish on that enormous back.
       const grand = new Set<number>();
       for (const c of world.creatures) if (c.grandfather) grand.add(c.id);
+      // A carried fort and its crew sway with the titan's stride: the titan's centre, heading and sway this frame.
+      const swayOf = new Map<number, { x: number; y: number; heading: number; dy: number; rot: number }>();
       const drawBody = (c: Creature) => {
         const youth = clamp(1 - c.age / YOUTH_TICKS, 0, 1);
         // Riders are drawn a little bigger than life so a crew can be seen on a big titan's back.
@@ -235,7 +237,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (!seen(c.x, c.y, 80 + r * 2.2)) return;
         const px = r * zoom;
         ctx.save();
-        ctx.translate(c.x, c.y);
+        const sway = c.rideOn != null ? swayOf.get(c.rideOn) : undefined;
+        if (sway) {
+          // the rider's place in the titan's frame, swayed (shifted across and rolled), and back to the world
+          const co = Math.cos(sway.heading), si = Math.sin(sway.heading);
+          const ox = c.x - sway.x, oy = c.y - sway.y;
+          const lx = ox * co + oy * si, ly = -ox * si + oy * co;
+          const cr = Math.cos(sway.rot), sr = Math.sin(sway.rot);
+          const sx = lx * cr - ly * sr, sy = lx * sr + ly * cr + sway.dy;
+          ctx.translate(sway.x + sx * co - sy * si, sway.y + sx * si + sy * co);
+        } else ctx.translate(c.x, c.y);
         const pose: Pose = {
           r, heading: c.heading, mood: c.mood, youth, health: c.health,
           phase: view.timeMs * 0.012 + c.id * 1.7,
@@ -279,6 +290,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (!seen(t.x, t.y, 100 + tr * 2)) continue;
         const gf = !!t.grandfather;
         const scale = carriedScale(tr, gf);
+        // the whole fort sways a little with each stride (a grandfather's four forts stay put)
+        const sway = gf ? { dy: 0, rot: 0 } : fortSway(view.timeMs * 0.012 + t.id * 1.7, clamp(t.speed, 0, 1), tr);
+        if (!gf) swayOf.set(t.id, { x: t.x, y: t.y, heading: t.heading, ...sway });
         const capacity = fortCapacityOf(t);
         // The fort sits on the middle of the back and turns with the titan; plank walkways run to the head and the tail.
         // A grandfather's four forts each have a corner of the back and no walkways.
@@ -287,13 +301,24 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           ctx.save();
           ctx.translate(t.x, t.y);
           ctx.rotate(t.heading);
-          drawWalkways(ctx, fortBlocks(f), capacity, tr);
+          drawWalkways(ctx, fortBlocks(f), capacity, tr, true);
           ctx.restore();
         }
+        ctx.save();
+        if (!gf && (sway.dy !== 0 || sway.rot !== 0)) {
+          ctx.translate(t.x, t.y);
+          ctx.rotate(t.heading);
+          ctx.translate(0, sway.dy);
+          ctx.rotate(sway.rot);
+          ctx.rotate(-t.heading);
+          ctx.translate(-t.x, -t.y);
+        }
         drawFort(ctx, f, view.timeMs, {
-          scale, cap: capacity * FOOTPRINT_FULL, capacity, at: { x: t.x + at.dx, y: t.y + at.dy }, heading: t.heading,
+          scale, cap: capacity * (gf ? 0.5 : LONG_LEN_FULL), capacity, at: { x: t.x + at.dx, y: t.y + at.dy }, heading: t.heading,
+          long: !gf, tr,
         });
         drawCannons(ctx, f, t.x + at.dx, t.y + at.dy, tr, cannonCount(f, t.genome.size), world.tick, t.heading, gf);
+        ctx.restore();
       }
       for (const c of riders) drawBody(c);
 

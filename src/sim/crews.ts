@@ -8,7 +8,7 @@
 import { BRAIN_OUTPUTS } from '../core/types';
 import type { Creature, CrewStats, Fort, Food, Job, World } from '../core/types';
 import { BUILDER_HUNGRY, MONUMENT_SEEK, PLACE_TICKS, builderInstincts } from './builders';
-import { carriedHalf, cannonLayout } from './cannons';
+import { fortCannonLayout } from './cannons';
 import { LOAD_REACH, carriedForts, fortCapacityOf, fortSeat, seat } from './crew';
 import { steer } from './forms';
 import { MAX_CABBAGES, cabbageRadius, cabbageSize } from './food';
@@ -264,15 +264,14 @@ function updateMaintenance(world: World): void {
       if (team.length === 0) return;
       const stand = crew.length < TEAM_MIN || wear < MEND_STOP;
       const at = t.grandfather ? fortSlot(j, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
-      const half = carriedHalf(f, t.genome.size, !!t.grandfather);
       const patrol = Math.floor(world.tick / PATROL_TICKS);
       team.forEach((b, m) => {
         let goal: { dx: number; dy: number; angle: number };
         if (stand) {
-          const s = t.grandfather ? fortSeat(b.id, r, t.heading, j) : seat(b.id, r, t.heading);
+          const s = t.grandfather ? fortSeat(b.id, r, t.heading, j) : seat(b.id, r, t.heading, { blocks: fortBlocks(f), capacity: fortCapacityOf(t) });
           goal = { dx: s.dx, dy: s.dy, angle: b.heading };
         } else {
-          const l = cannonLayout((m * 5 + patrol) % 12, r, half, t.heading);
+          const l = fortCannonLayout(f, t.genome.size, !!t.grandfather, (m * 5 + patrol) % 12, t.heading);
           goal = { dx: at.dx + l.cx, dy: at.dy + l.cy, angle: l.angle };
         }
         const gx = t.x + goal.dx, gy = t.y + goal.dy;

@@ -11,7 +11,7 @@ import { MAX_PILES, QUARRY_TICKS, READY_BLOCKS, addBlocks, blockCount, fortBlock
 import { lifespanTicks, maxEnergy, once, radiusOf } from './lifecycle';
 import { noteFort } from './legacy';
 import { isBlocked, terrainAt } from './terrain';
-import { TITAN_HALF_LEN, TITAN_HALF_WID, fortSlot } from './titanbody';
+import { TITAN_HALF_LEN, TITAN_HALF_WID, fortSeatPoint, fortSlot } from './titanbody';
 import { GRANDFATHER_CREW, MAX_GRANDFATHER_FORTS } from './forms';
 
 /** A free titan goes for the nearest ready fort within this distance (the whole 2400 x 1600 world). */
@@ -114,9 +114,16 @@ export function quarryAround(world: World, t: Creature): { wood: boolean; stone:
 /**
  * Where on the titan's back a rider sits, as an offset from its centre: fixed by id so it never jitters. Riders keep to
  * the middle band of the oval body (along it within 0.45 of the half-length, across within 0.6 of the half-width),
- * rotated to the titan's heading, so they never sit on its face or tail.
+ * rotated to the titan's heading, so they never sit on its face or tail. Given the shape of the (non-grandfather) fort
+ * they ride, they spread over its long footprint instead.
  */
-export function seat(id: number, r: number, heading = 0): { dx: number; dy: number } {
+export function seat(id: number, r: number, heading = 0, shape?: { blocks: number; capacity: number }): { dx: number; dy: number } {
+  if (shape) {
+    // On a long fort the riders spread along its length inside the walls.
+    const p = fortSeatPoint(id, shape.blocks, shape.capacity, r);
+    const c = Math.cos(heading), s = Math.sin(heading);
+    return { dx: p.x * c - p.y * s, dy: p.x * s + p.y * c };
+  }
   const angle = (id * 2.399963) % TAU;
   const reach = Math.sqrt((id * 0.6180339887) % 1);
   const lx = Math.cos(angle) * reach * 0.45 * TITAN_HALF_LEN * r;
@@ -355,8 +362,10 @@ export function updateCrew(world: World): void {
     const t = titans.get(id)!;
     const r = radiusOf(t.genome);
     const n = slotOf.get(id) ?? 0;
+    const own = t.grandfather ? undefined : carriedFort(world, t);
+    const shape = own ? { blocks: fortBlocks(own), capacity: fortCapacityOf(t) } : undefined;
     for (const b of list) {
-      const s = t.grandfather && n > 0 ? fortSeat(b.id, r, t.heading, b.id % n) : seat(b.id, r, t.heading);
+      const s = t.grandfather && n > 0 ? fortSeat(b.id, r, t.heading, b.id % n) : seat(b.id, r, t.heading, shape);
       if ((b.work ?? 0) < 0) b.work = (b.work ?? 0) + 1;
       if (b.crewId !== undefined) continue; // a maintenance team walks the wall (see crews.ts)
       b.x = t.x + s.dx;
