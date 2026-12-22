@@ -6,7 +6,7 @@ import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { BLOCKS, BRAIN_OUTPUTS } from '../core/types';
 import type { Block, BlockPile, Creature, Food, Fort, Monument, TerrainKind, World } from '../core/types';
 import {
-  FORT_GROUND_CAP, FORT_SPACING, MAX_FORTS, QUARRY_TICKS, READY_BLOCKS, addBlocks, fortBlocks, scarcest,
+  FORT_GROUND_CAP, FORT_SPACING, maxForts, QUARRY_TICKS, READY_BLOCKS, addBlocks, fortBlocks, scarcest,
 } from './forts';
 import { nearest, steer } from './forms';
 import { cabbageRadius } from './food';
@@ -196,7 +196,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
   if (c.carrying) {
     let target = nearest(c, open);
     if (!target) {
-      const site = world.forts.length < MAX_FORTS ? fortSite(world, c) : null;
+      const site = world.forts.length < maxForts(world) ? fortSite(world, c) : null;
       if (!site) return; // nowhere to put it: wander
       target = { id: world.nextId++, x: site.x, y: site.y, wood: 0, stone: 0, leaf: 0, carrierId: null };
       world.forts.push(target);
@@ -209,7 +209,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
   }
 
   // 3. Fetch a block, unless there is no fort that could take it.
-  if (!monument && open.length === 0 && world.forts.length >= MAX_FORTS) return;
+  if (!monument && open.length === 0 && world.forts.length >= maxForts(world)) return;
   // A monument is a stone titan: stone first.
   const home = monument ? null : nearest(c, world.forts.filter((f) => f.carrierId === null));
   const wantStone = monument ? true : !!home && home.stone * 2 < home.wood;

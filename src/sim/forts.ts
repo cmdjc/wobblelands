@@ -7,6 +7,13 @@ export const READY_BLOCKS = 12;
 /** A fort on the ground stops growing here. */
 export const FORT_GROUND_CAP = 40;
 export const MAX_FORTS = 3;
+/** While a grandfather titan lives, the world has room for the three more forts it can carry beyond the usual one. */
+export const GRANDFATHER_EXTRA_FORTS = 3;
+/** Forts at most in the world, carried ones included. */
+export const maxForts = (world: World): number => {
+  for (const c of world.creatures) if (c.grandfather && c.health > 0) return MAX_FORTS + GRANDFATHER_EXTRA_FORTS;
+  return MAX_FORTS;
+};
 /** Loose piles in the world at once. */
 export const MAX_PILES = 20;
 /** Builders at a source this long get one block. */

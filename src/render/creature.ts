@@ -4,7 +4,7 @@
  */
 import { clamp } from '../core/rng';
 import type { Block, Form, Genome, Mood } from '../core/types';
-import { LEG_COUNT, TITAN_HALF_LEN, TITAN_HALF_WID, bodyHalfWidth, legFoot, legScale } from '../sim/titanbody';
+import { GF_FORT_HALF_R, GF_SLOTS, LEG_COUNT, TITAN_HALF_LEN, TITAN_HALF_WID, bodyHalfWidth, legFoot, legScale } from '../sim/titanbody';
 import type { SpriteCache } from './sprites';
 
 export const TAU = Math.PI * 2;
@@ -534,10 +534,10 @@ function titanTail(ctx: CanvasRenderingContext2D, p: Pose, c: ReturnType<typeof 
   ring(ctx, tx, ty, 0.2);
 }
 
-function titanTree(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, sway: number): void {
+function titanTree(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, sway: number, line = 0.05): void {
   ctx.fillStyle = '#7a5230';
   ctx.strokeStyle = '#3a2a1a';
-  ctx.lineWidth = 0.05;
+  ctx.lineWidth = line;
   ctx.beginPath();
   ctx.rect(x - 0.05 * s, y - 0.05 * s, 0.1 * s, 0.3 * s);
   ctx.fill();
@@ -645,14 +645,15 @@ function titanForest(ctx: CanvasRenderingContext2D, p: Pose, seed: number): void
     ctx.fillStyle = '#6aa24a';
     disc(ctx, x, y, 0.035);
   }
-  // trees, furthest first
+  // trees, furthest first: spread over the back, but not where a fort will stand
   const trees: [number, number, number][] = [];
-  for (let i = 0; i < FOREST_TREES; i++) {
+  for (let i = 0; i < 120 && trees.length < FOREST_TREES; i++) {
     const [x, y] = onBack(seed, 400 + i, x0, x1);
-    trees.push([x, y * 0.9, 0.45 + noise(seed, 440 + i) * 0.35]);
+    if (GF_SLOTS.some(([sx, sy]) => Math.abs(x - sx) < GF_FORT_HALF_R * 0.95 && Math.abs(y - sy) < GF_FORT_HALF_R * 0.95)) continue;
+    trees.push([x, y * 0.95, 0.3 + noise(seed, 560 + i) * 0.45]);
   }
   trees.sort((a, b) => a[1] - b[1]);
-  for (const [x, y, s] of trees) titanTree(ctx, x, y, s, sway);
+  for (const [x, y, s] of trees) titanTree(ctx, x, y, s, sway, 0.028);
   // vines hanging over the flanks
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#2f6a35';

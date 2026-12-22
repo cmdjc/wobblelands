@@ -18,7 +18,7 @@ import { MAX_CORPSES } from '../src/sim/food';
 import { addBrute } from '../src/sim/lifecycle';
 import { monumentBlocks } from '../src/sim/legacy';
 import { narrate } from '../src/flavor/narrator';
-import { fortBlocks } from '../src/sim/forts';
+import { MAX_FORTS, fortBlocks, maxForts, FORT_GROUND_CAP } from '../src/sim/forts';
 import { MAX_CABBAGES, MAX_PLANTS, addGiant, cabbagesOf, insideCabbage } from '../src/sim/food';
 import { SEED_INTERVAL, seedAround } from '../src/sim/grandfather';
 import { deserialize, serialize } from '../src/sim/save';
@@ -449,6 +449,29 @@ describe('many forts', () => {
     expect(forts.every((f) => cannonCount(f, 37) === 3)).toBe(true);
     expect(forts.every((f) => (f.shots?.length ?? 0) === 3)).toBe(true);
     expect(w.effects.filter((e) => e.kind === 'cannonball').length + (w.strikes ?? []).length).toBeGreaterThan(3);
+  });
+});
+
+describe('the world\'s fort limit', () => {
+  it('is 3 normally and makes room for the grandfather\'s four while it lives', () => {
+    const w = lab();
+    expect(maxForts(w)).toBe(MAX_FORTS);
+    const t = grand(w);
+    expect(maxForts(w)).toBe(MAX_FORTS + MAX_GRANDFATHER_FORTS - 1);
+    t.health = 0;
+    expect(maxForts(w)).toBe(MAX_FORTS);
+  });
+
+  it('builders go on starting forts past three while a grandfather lives', () => {
+    const w = lab();
+    w.terrain.cells.fill(TERRAIN.indexOf('forest'));
+    const t = grand(w, 100, 100);
+    for (let i = 0; i < MAX_FORTS; i++) groundFort(w, 300 + i * 300, 300, FORT_GROUND_CAP, 0);
+    for (let i = 0; i < 6; i++) { const b = builder(w, 1200 + i * 4, 1200); b.carrying = 'wood'; b.brain = still(); }
+    run(w, 300);
+    expect(w.forts.length).toBeGreaterThan(MAX_FORTS);
+    expect(w.forts.length).toBeLessThanOrEqual(maxForts(w));
+    expect(t.grandfather).toBe(true);
   });
 });
 
