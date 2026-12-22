@@ -10,6 +10,7 @@ import { addFood } from './food';
 import { mutateGenome, randomGenome } from './genome';
 import { FORM_CAP, builderGenome, bruteGenome, dartGenome, guardGenome, hunterGenome, magpieGenome, pinGenome, titanGenome } from './forms';
 import { assignSpecies } from './species';
+import { startRecord } from './legacy';
 import { terrainAt } from './terrain';
 
 const LIFESPAN_TICKS = 6000;
@@ -95,6 +96,7 @@ export function addCreature(world: World, init: NewCreature): Creature {
   world.lineage[id] = {
     id, name: c.name, speciesId, parents: [...c.parents], born: world.tick, died: null, cause: null,
   };
+  if (form === 'titan') startRecord(world, c);
   if (form === 'magpie' && parents[0]?.nest) c.nest = { ...parents[0].nest };
   for (const p of parents) p.children++;
   const [parent] = parents;

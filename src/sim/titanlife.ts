@@ -2,6 +2,7 @@
 import type { Creature, World } from '../core/types';
 import { FORM_CAP, TITAN_MIN_SIZE, titanSizeAt, growthFactor, pinGenome } from './forms';
 import { addCreature, inherit, lifespanTicks, maxEnergy, radiusOf } from './lifecycle';
+import { noteBaby, notePeak } from './legacy';
 import { isBlocked } from './terrain';
 
 /** Size, energy and health are recomputed this often (ticks, staggered by id). */
@@ -19,7 +20,7 @@ export const BREED_GAP = 6000;
 export const BREED_COST = 0.3;
 
 /** Gives a titan the size its age calls for, keeping its energy share. */
-function grow(c: Creature): void {
+function grow(world: World, c: Creature): void {
   const span = lifespanTicks(c);
   // Old saves and freshly made titans: the base size is whatever would give today's size.
   c.baseSize ??= c.genome.size / growthFactor(c.age, span);
@@ -27,6 +28,7 @@ function grow(c: Creature): void {
   if (size === c.genome.size) return;
   const share = c.energy / maxEnergy(c.genome);
   c.genome = pinGenome('titan', { ...c.genome, size });
+  notePeak(world, c);
   c.energy = Math.min(share * maxEnergy(c.genome), maxEnergy(c.genome));
 }
 
@@ -62,6 +64,7 @@ function haveBaby(world: World, c: Creature): void {
   });
   c.energy -= BREED_COST * maxEnergy(c.genome);
   c.lastBirth = c.age;
+  noteBaby(world, c.id);
   c.mood = 'love';
 }
 
@@ -72,7 +75,7 @@ export function updateTitanLife(world: World): void {
   if (count === 0) return;
   for (const c of world.creatures) {
     if (c.form !== 'titan' || c.health <= 0 || (world.tick + c.id) % GROW_INTERVAL !== 0) continue;
-    grow(c);
+    grow(world, c);
     if ((world.tick + c.id) % BREED_CHECK === 0 && ready(world, c, count)) {
       haveBaby(world, c);
       count++;

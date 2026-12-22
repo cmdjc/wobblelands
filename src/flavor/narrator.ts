@@ -379,6 +379,30 @@ const BUILD_TOPPLED = pool(`
   What was a fort is now a pile of loose blocks and some very firm opinions about titans.
   {actor} is down. The crew stand up slowly, brush themselves off and start looking for blocks.`);
 
+const BUILD_HANDOVER = pool(`
+  {actor} is failing, and has quietly passed its fort and {n} builders across to {target}. Nobody asked the fort.
+  A handover: {actor} lowers its back, {target} raises its own, and {n} builders step across with their hats in their hands.
+  The castle changes titans. {actor} is too tired to carry it; {target} has agreed, with the usual silence.
+  {n} builders have moved house from {actor} to {target}, furniture and all. The move took one stride and no planning.
+  {actor} hands the fort on to {target}. The crew call it "a very tall removal".`);
+
+const BUILD_MONUMENT = pool(`
+  A monument to {actor} has been completed. It is a stone titan, which is mostly the same except for the movement.
+  The builders have finished a memorial to {actor}: a titan, in stone, standing perfectly still for the first time.
+  {actor} now has a monument. It is smaller than {actor} and a great deal more punctual.
+  The memorial to {actor} is done. The builders stand back, admire it and then ask what else needs lifting.
+  There is now a statue of {actor} in the valley. It has the right shape and, for once, none of the appetite.`);
+
+const BUILD_FUNERAL = pool(`
+  The builders have heard that {actor} is gone, and are measuring up a spot for something suitably large.
+  {actor} has fallen. A small, hard-hatted funeral is being organised, mostly by clipboard.
+  The builders take their hats off for {actor}, then put them back on, because there is a monument to plan.`);
+
+const OLD_AGE_TITAN = pool(`
+  {actor} has died of old age after {age}. The ground has taken the weight with obvious relief.
+  After {age} of slow, enormous living, {actor} has stopped. The valley is very quiet and rather bigger.
+  {actor} lived {age}, which for a titan is a respectable outing. It leaves a corpse the size of a hill.`);
+
 const PACK_FORMED = pool(`
   Hungry carnivores have noticed that {target} is very large. {actor} is organising the lunch.
   A pack is forming around {target}. Nobody has said the word "dinner", but everybody is thinking it.
@@ -659,6 +683,8 @@ function templates(event: SimEvent): [string[], number] {
     case 'birth': return event.detail === 'titan' ? [TITAN_BIRTH, 1] : [BIRTH, 0.08];
     case 'death': {
       const cause = has(DEATHS, event.cause) ? event.cause : 'unknown';
+      // Titans are rare: every death is remarked on.
+      if (event.detail === 'titan') return [cause === 'old age' ? OLD_AGE_TITAN : DEATHS[cause], 1];
       return [DEATHS[cause], DEATH_KEEP[cause] ?? 1];
     }
     case 'kill':
@@ -688,7 +714,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'season': return [event.detail && Object.hasOwn(SEASONS, event.detail) ? SEASONS[event.detail] : SEASONS.spring, 1];
     case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
     case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
-    case 'build': return [event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
+    case 'build': return [event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
 

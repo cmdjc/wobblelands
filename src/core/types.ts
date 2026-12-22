@@ -169,6 +169,29 @@ export interface Food {
   mother?: boolean;
   /** Mother cabbages only: her name. */
   name?: string;
+  /** A titan's grand corpse (meat): the titan's size and name. Absent for ordinary food. */
+  corpse?: { size: number; name: string };
+}
+
+/** A memorial to a dead titan that builders raise from blocks. Stays for ever once built. */
+export interface Monument {
+  id: number; x: number; y: number;
+  /** The titan's name and size. */
+  name: string; size: number;
+  /** Blocks laid so far. */
+  blocks: number;
+  built: boolean;
+  /** The tick the site was marked. */
+  born: number;
+}
+
+/** The legacy of a titan: kept for the encyclopedia's hall of fame. */
+export interface TitanRecord {
+  id: number; name: string; born: number;
+  died?: number; cause?: DeathCause;
+  /** Peak size. */
+  size: number;
+  babies: number; kills: number; forts: number;
 }
 
 export interface Call { x: number; y: number; from: number; age: number }
@@ -322,6 +345,10 @@ export interface World {
   commandLog: LoggedCommand[];
   firsts: string[];            // once-only milestones already announced
   visitors: Visitors;
+  /** Memorials to dead titans. Absent in older saves. */
+  monuments?: Monument[];
+  /** Titan hall of fame. Absent in older saves. */
+  titanRecords?: TitanRecord[];
 }
 
 /** State of the absurd events that outlives their visual effect. */

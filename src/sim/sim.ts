@@ -16,7 +16,7 @@ import { updateClimate } from './climate';
 import { emit } from './events';
 import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
-import { crewCounts, updateCrew } from './crew';
+import { crewCounts, updateCrew, updateHandover } from './crew';
 import { updateTitanLife } from './titanlife';
 import { packDrive, updatePacks } from './packs';
 import { applyInstincts, mobCounts } from './forms';
@@ -146,6 +146,7 @@ export function stepWorld(world: World): void {
 
   updateCannons(tick);
   processStrikes(tick);
+  updateHandover(world);
   resolveDeaths(tick);
   for (const birth of tick.births) addCreature(world, birth);
   updateTitanLife(world);
