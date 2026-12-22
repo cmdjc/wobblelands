@@ -25,6 +25,7 @@ export interface Pose {
   hunger?: number;    // 0 full .. 1 starving; a hungry titan droops
   carrying?: Block | null; // a builder's or magpie's load
   building?: boolean;      // a builder hammering a block into place
+  tending?: boolean;       // a builder on a farm crew, carrying a watering can
 }
 export interface Hats { crown?: boolean; patch?: boolean; party?: boolean; halo?: boolean }
 
@@ -453,6 +454,27 @@ function builder(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
     ctx.beginPath();
     ctx.rect(-0.3, -0.5, 0.6, 0.32);
     ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (full && p.tending) {
+    // a little blue watering can with a spout, tipping now and then
+    const tip = Math.max(0, Math.sin(p.phase * 0.7)) * 0.5;
+    ctx.save();
+    ctx.translate(1.0, -1.15);
+    ctx.rotate(-0.2 + tip);
+    ctx.fillStyle = '#4f8fd6';
+    ctx.strokeStyle = '#1d3d66';
+    ctx.lineWidth = 0.1;
+    ctx.beginPath();
+    ctx.rect(-0.32, -0.25, 0.64, 0.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0.32, -0.05);
+    ctx.lineTo(0.75, -0.32);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-0.05, -0.25, 0.25, Math.PI, 0);
     ctx.stroke();
     ctx.restore();
   }
@@ -1083,7 +1105,7 @@ function bubble(ctx: CanvasRenderingContext2D, p: Pose): void {
     return;
   }
   if (p.mood === 'idle') {
-    if (p.gait > 0.06) return;
+    if (p.gait > 0.06 || p.building || p.tending) return;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 0.14;
     for (let i = 0; i < 2; i++) {

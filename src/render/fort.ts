@@ -381,6 +381,56 @@ export function drawWalkways(ctx: CanvasRenderingContext2D, blocks: number, capa
   ctx.restore();
 }
 
+/**
+ * Wear on a fort's footprint (drawn in the fort's turned frame, half-side h): a faint brown tint and soot from 0.3,
+ * cracks across the walls and loose planks as it gets worse. Fixed by the fort's id, so it never jitters.
+ */
+export function drawWear(ctx: CanvasRenderingContext2D, f: Fort, h: number): void {
+  const wear = f.wear ?? 0;
+  if (wear <= 0.3) return;
+  const k = Math.min(1, (wear - 0.3) / 0.7);
+  ctx.save();
+  ctx.fillStyle = `rgba(70,50,30,${0.08 + 0.2 * k})`;
+  ctx.fillRect(-h, -h, h * 2, h * 2);
+  // soot in the corners and above the keep
+  for (let i = 0; i < 4; i++) {
+    const sx = ((i % 2) * 2 - 1) * h * 0.7, sy = (Math.floor(i / 2) * 2 - 1) * h * 0.7;
+    ctx.fillStyle = `rgba(25,20,18,${0.12 + 0.22 * k})`;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, h * (0.18 + 0.1 * k), h * (0.12 + 0.08 * k), (f.id + i) * 0.7, 0, TAU);
+    ctx.fill();
+  }
+  // cracks: short zigzags that start on the wall
+  const cracks = 2 + Math.round(k * 6);
+  ctx.strokeStyle = `rgba(20,12,8,${0.7 + 0.3 * k})`;
+  ctx.lineWidth = Math.max(0.7, h * 0.04);
+  ctx.beginPath();
+  for (let i = 0; i < cracks; i++) {
+    const a = ((f.id * 0.37 + i * 0.618) % 1) * TAU;
+    const x0 = Math.cos(a) * h * 0.95 * Math.min(1, 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))));
+    const y0 = Math.sin(a) * h * 0.95 * Math.min(1, 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))));
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0 - Math.cos(a) * h * 0.1 + Math.sin(a) * h * 0.06, y0 - Math.sin(a) * h * 0.1 - Math.cos(a) * h * 0.06);
+    ctx.lineTo(x0 - Math.cos(a) * h * 0.22 - Math.sin(a) * h * 0.05, y0 - Math.sin(a) * h * 0.22 + Math.cos(a) * h * 0.05);
+  }
+  ctx.stroke();
+  // loose planks leaning on the wall
+  const planks = Math.round(k * 4);
+  for (let i = 0; i < planks; i++) {
+    const a = ((f.id * 0.21 + i * 0.37 + 0.1) % 1) * TAU;
+    ctx.save();
+    ctx.translate(Math.cos(a) * h * 0.78, Math.sin(a) * h * 0.78);
+    ctx.rotate(a + 0.6 * (i % 2 ? 1 : -1));
+    ctx.fillStyle = '#e6c58f';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(0.5, h * 0.025);
+    ctx.fillRect(-h * 0.16, -h * 0.04, h * 0.32, h * 0.08);
+    ctx.strokeRect(-h * 0.16, -h * 0.04, h * 0.32, h * 0.08);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 export { FORT_WIDTH, FOOTPRINT_FULL };
 
 export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, look: FortLook = {}): void {
@@ -464,6 +514,7 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
         ctx.restore();
       }
     }
+    drawWear(ctx, f, h);
   }
   ctx.restore();
 }

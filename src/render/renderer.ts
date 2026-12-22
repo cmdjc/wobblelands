@@ -245,6 +245,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           age01: c.form === 'titan' ? clamp(c.age / lifespanTicks(c), 0, 1) : undefined,
           grandfather: c.grandfather ? true : undefined,
           carrying: c.carrying ?? null, building: (c.work ?? 0) < 0 || (c.work ?? 0) > 0,
+          tending: c.job === 'farm' && c.rideOn == null ? true : undefined,
         };
         const hats: Hats = {
           crown: c.id === oldestId, patch: c.id === deadliestId, party: c.id === parentId, halo: c.protected,

@@ -252,6 +252,54 @@ function cannonball(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
   }
 }
 
+/** Watering: a few drops arc from the can (x, y) down to the seedling (tx, ty), then ripple where they land. */
+function drops(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
+  const tx = e.tx ?? e.x, ty = e.ty ?? e.y + 10;
+  const fade = 1 - t * t;
+  for (let i = 0; i < 5; i++) {
+    const k = (t * 2.2 + i / 5) % 1;
+    const x = e.x + (tx - e.x) * k + (i - 2) * 3;
+    const y = e.y + (ty - e.y) * k - Math.sin(k * Math.PI) * 14 + k * k * 10;
+    ctx.fillStyle = `rgba(120,190,255,${0.9 * fade})`;
+    disc(ctx, x, y, 2.4 + (i % 2) * 0.8);
+    ctx.fillStyle = `rgba(230,245,255,${0.7 * fade})`;
+    disc(ctx, x - 0.7, y - 0.7, 0.9);
+  }
+  ctx.strokeStyle = `rgba(150,205,255,${0.55 * fade})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(tx, ty, 4 + t * 10, 2 + t * 4, 0, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+/** A rope ladder slung from a builder (x, y) up to the fort on the titan's back (tx, ty), for the moment a block goes up. */
+function rope(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
+  const tx = e.tx ?? e.x, ty = e.ty ?? e.y;
+  const len = Math.hypot(tx - e.x, ty - e.y);
+  if (len < 1) return;
+  const ux = (tx - e.x) / len, uy = (ty - e.y) / len;
+  const nx = -uy * 3, ny = ux * 3;
+  const alpha = Math.sin(Math.PI * t);
+  const reach = Math.min(1, t * 4) * len; // the ladder unrolls first, then hangs
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = `rgba(110,80,40,${0.9 * alpha})`;
+  ctx.lineWidth = 1.2;
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(e.x + nx * s, e.y + ny * s);
+    ctx.lineTo(e.x + ux * reach + nx * s, e.y + uy * reach + ny * s);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = `rgba(150,110,60,${0.9 * alpha})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let d = 6; d < reach; d += 7) {
+    ctx.moveTo(e.x + ux * d - nx, e.y + uy * d - ny);
+    ctx.lineTo(e.x + ux * d + nx, e.y + uy * d + ny);
+  }
+  ctx.stroke();
+}
+
 export function drawEffect(ctx: CanvasRenderingContext2D, e: Effect, facing: number, timeMs: number): void {
   const t = e.duration > 0 ? clamp(e.age / e.duration, 0, 1) : 1;
   const r = Math.max(0, e.radius);
@@ -261,5 +309,7 @@ export function drawEffect(ctx: CanvasRenderingContext2D, e: Effect, facing: num
   else if (e.kind === 'soup') soup(ctx, e, t, r, timeMs);
   else if (e.kind === 'dust') dust(ctx, e, t);
   else if (e.kind === 'cannonball') cannonball(ctx, e, t);
+  else if (e.kind === 'drops') drops(ctx, e, t);
+  else if (e.kind === 'rope') rope(ctx, e, t);
   else rain(ctx, e, t, r, timeMs);
 }
