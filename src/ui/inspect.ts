@@ -7,6 +7,8 @@ import { drawBrain } from './brain-view';
 import type { Controller } from './controller';
 import { button, h, portrait, setText, slider } from './dom';
 import { childrenOf, formatDuration, formatGene } from './helpers';
+import { hallLine, hallRow } from './hall';
+import { recordOf } from '../sim/legacy';
 
 const GENE_LABELS: Record<GeneName, string> = {
   size: 'Size', speed: 'Speed', sense: 'Eyesight', fov: 'Field of view', diet: 'Carnivory',
@@ -141,7 +143,8 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
         setText(energy.value, String(Math.round(me.energy)));
         health.fill.style.width = `${Math.min(100, Math.max(0, me.health * 100))}%`;
         setText(health.value, `${Math.round(me.health * 100)}%`);
-        setText(tally, `🍽 ${me.meals} meals · 🐣 ${me.children} children · 🗡 ${me.kills} kills`);
+        const rec = me.form === 'titan' ? recordOf(world, me.id) : undefined;
+        setText(tally, `🍽 ${me.meals} meals · 🐣 ${me.children} children · 🗡 ${me.kills} kills${rec ? ` · 🏰 ${rec.forts} forts carried` : ''}`);
         vision.classList.toggle('on', c.showVision());
         follow.classList.toggle('on', c.following() === id);
         protect.classList.toggle('on', me.protected);
@@ -156,11 +159,13 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
   function deadView(w: World, id: number): View {
     const a = w.lineage[id];
     const family = familyLinks();
+    const titanRecord = recordOf(w, id);
     const root = h('div', { class: 'grave' },
       h('div', { class: 'stone' }, '🪦'),
       h('h2', {}, a ? `Here lies ${a.name}` : 'Gone and forgotten'),
       a && h('div', { class: 'species-name' }, speciesName(w, a.speciesId)),
       h('p', { class: 'obit' }, a ? obituary(a, w) : 'Too long ago for anyone to remember a thing about them.'),
+      a && titanRecord && h('p', { class: 'obit' }, hallLine(hallRow(w, titanRecord))),
       a && h('p', { class: 'muted' },
         `Day ${Math.floor(a.born / 300) + 1} – day ${Math.floor((a.died ?? w.tick) / 300) + 1}${a.cause ? ` · ${a.cause}` : ''}`),
       a && family.el,

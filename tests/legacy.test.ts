@@ -5,7 +5,7 @@ import type { Creature, Genome, World } from '../src/core/types';
 import { applyCommand } from '../src/sim/commands';
 import { fortBlocks } from '../src/sim/forts';
 import { builderGenome } from '../src/sim/forms';
-import { addCreature, addTitan, maxEnergy } from '../src/sim/lifecycle';
+import { addCreature, addTitan, lifespanTicks, maxEnergy } from '../src/sim/lifecycle';
 import { deserialize, serialize } from '../src/sim/save';
 import { createWorld, stepWorld } from '../src/sim/sim';
 import { MAX_CORPSES, CORPSE_BOOST_RADIUS, CORPSE_BOOST_TICKS, CORPSE_ROT_TICKS, TITAN_CORPSE_PER_SIZE, boostingCorpses, foodReach } from '../src/sim/food';
@@ -13,6 +13,8 @@ import { MAX_MONUMENTS, MONUMENT_PATIENCE, active, monumentBlocks } from '../src
 import { rotRate, localTemperature } from '../src/sim/season';
 import { killCreature } from '../src/sim/lifecycle';
 import { drawCarcass, drawMonument } from '../src/render/legacy';
+import { MAX_RECORDS } from '../src/sim/legacy';
+import { hallLine, titanHall } from '../src/ui/hall';
 import { narrate } from '../src/flavor/narrator';
 
 type Output = (typeof BRAIN_OUTPUTS)[number];
@@ -340,5 +342,147 @@ describe('drawing the afterlife', () => {
         }
       }
     }
+  });
+});
+
+
+describe('titan legacy', () => {
+  const records = (w: World) => w.titanRecords ?? [];
+  it('starts a record for every titan at birth', () => {
+    const w = lab();
+    const t = titan(w, 600, 800, 5);
+    expect(records(w)).toHaveLength(1);
+    expect(records(w)[0]).toMatchObject({ id: t.id, name: t.name, born: w.tick, size: 5, babies: 0, kills: 0, forts: 0 });
+    expect(records(w)[0].died).toBeUndefined();
+    const b = builder(w, 10, 10);
+    expect(records(w).some((r) => r.id === b.id)).toBe(false);
+  });
+
+  it('closes the record at death with the cause, kills and peak size', () => {
+    const w = lab();
+    const t = titan(w, 600, 800, 5);
+    t.kills = 3;
+    t.genome.size = 7;
+    run(w, 3);
+    w.tick += 900;
+    killCreature(w, t, 'mobbed');
+    expect(records(w)[0]).toMatchObject({ cause: 'mobbed', kills: 3, size: 7 });
+    expect(records(w)[0].died).toBe(w.tick);
+  });
+
+  it('counts babies and forts carried', () => {
+    const w = lab();
+    const t = titan(w, 1200, 800, 6);
+    t.age = 20000;
+    t.lastBirth = undefined;
+    t.energy = maxEnergy(t.genome);
+    for (let i = 0; i < 6; i++) { const b = builder(w, t.x + i, t.y); b.rideOn = t.id; }
+    w.forts.push({ id: w.nextId++, x: t.x, y: t.y, wood: 20, stone: 5, carrierId: t.id });
+    t.genome.size = 7;
+    t.baseSize = 7;
+    run(w, 200);
+    const r = records(w).find((o) => o.id === t.id)!;
+    expect(r.babies).toBe(t.children);
+    expect(records(w).length).toBe(1 + t.children);
+  });
+
+  it('keeps at most 40 records, forgetting the oldest of the dead first', () => {
+    const w = lab();
+    const first = titan(w, 100, 100);
+    killCreature(w, first, 'old age');
+    const living = titan(w, 200, 200);
+    for (let i = 0; i < MAX_RECORDS + 3; i++) {
+      const t = titan(w, 300 + (i % 20) * 50, 300);
+      killCreature(w, t, 'starved');
+    }
+    expect(records(w)).toHaveLength(MAX_RECORDS);
+    expect(records(w).some((r) => r.id === living.id)).toBe(true);
+    expect(records(w).some((r) => r.id === first.id)).toBe(false);
+  });
+
+  it('builds the hall of fame as plain data: the living first, then the longest-lived dead', () => {
+    const w = lab();
+    const a = titan(w, 100, 100, 5);
+    const b = titan(w, 300, 100, 6);
+    const c = titan(w, 500, 100, 7);
+    w.tick = 3000;
+    killCreature(w, a, 'old age');
+    w.tick = 6000;
+    killCreature(w, b, 'mobbed');
+    const rows = titanHall(w);
+    expect(rows.map((r) => r.id)).toEqual([c.id, b.id, a.id]);
+    expect(rows[0]).toMatchObject({ alive: true, cause: 'alive', size: 7 });
+    expect(rows[1]).toMatchObject({ alive: false, cause: 'mobbed', days: 20, size: 6, monument: 'rising' });
+    expect(rows[2]).toMatchObject({ days: 10, cause: 'old age' });
+    expect(hallLine(rows[2])).toContain(a.name);
+    expect(hallLine(rows[2])).toContain('10 days');
+    expect(hallLine(rows[0])).toContain('alive');
+    rows[2].monument = 'built';
+    expect(hallLine(rows[2])).toContain('monument built');
+    expect(titanHall(lab())).toEqual([]);
+  });
+
+  it('names the titan and the days it lived when it dies of old age', () => {
+    const w = lab();
+    const t = titan(w, 600, 800);
+    t.age = 24000;
+    killCreature(w, t, 'old age');
+    const death = w.events.find((e) => e.kind === 'death')!;
+    const line = narrate(death, w);
+    expect(line).toContain(t.name);
+    expect(line).toContain('80 days');
+  });
+
+  it('remarks on every titan death, not a share of them', () => {
+    for (let i = 0; i < 12; i++) {
+      const w = lab();
+      const t = titan(w, 600, 800);
+      killCreature(w, t, 'starved');
+      expect(narrate(w.events.find((e) => e.kind === 'death')!, w)).toBeTruthy();
+    }
+  });
+
+  it('is saved and loaded; an old save with titans gets records', () => {
+    const w = lab();
+    const t = titan(w, 600, 800);
+    const json = serialize(w);
+    expect(deserialize(json).titanRecords).toEqual(w.titanRecords);
+    const old = JSON.parse(json);
+    delete old.world.titanRecords;
+    delete old.world.monuments;
+    const back = deserialize(JSON.stringify(old));
+    expect(back.titanRecords?.map((r) => r.id)).toEqual([t.id]);
+    expect(back.monuments ?? []).toEqual([]);
+    expect(() => run(back, 30)).not.toThrow();
+  });
+
+  it('rejects a broken record or monument', () => {
+    const w = lab();
+    titan(w, 600, 800);
+    dies(w, titan(w, 700, 800));
+    const bad = (edit: (world: any) => void) => {
+      const data = JSON.parse(serialize(w));
+      edit(data.world);
+      return () => deserialize(JSON.stringify(data));
+    };
+    expect(bad((x) => { x.titanRecords[0].babies = -1; })).toThrow();
+    expect(bad((x) => { x.monuments[0].blocks = 'many'; })).toThrow();
+    expect(bad((x) => { x.food[0].corpse = { size: 'big', name: 'x' }; })).toThrow();
+  });
+});
+
+describe('a long game stays deterministic and quick with the afterlife on', () => {
+  it('runs 1500 ticks with a dying titan twice the same way', () => {
+    const go = () => {
+      const w = createWorld('afterlife', { initialCreatures: 60 });
+      const t = addTitan(w, 1200, 800);
+      t.age = Math.floor(lifespanTicks(t) * 0.99);
+      for (let i = 0; i < 1500; i++) stepWorld(w);
+      return serialize(w);
+    };
+    const t0 = Date.now();
+    const a = go();
+    expect(Date.now() - t0).toBeLessThan(20000);
+    expect(go()).toBe(a);
   });
 });

@@ -179,3 +179,8 @@ figure canvas { display: block; }
   .speed { min-width: 30px; }
   .stat { min-width: 0; padding: 0 7px; }
 }
+
+.hall-of-fame { margin: 14px 0; }
+.hall { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hall li { padding: 6px 9px; border-left: 6px solid #a9a5b0; font-size: 0.9em; }
+.hall li.alive { border-left-color: #7cc05a; }
