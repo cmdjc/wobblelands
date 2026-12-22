@@ -144,8 +144,8 @@ export function legFoot(leg: number, size: number, phase: number, gait: number):
 /** Where the long fort's middle lies on the spine, in radii (a hair toward the tail, away from the face). */
 export const LONG_CX = -0.02;
 /** Half the length and half the width of a fully grown long fort, in radii. Its ends stay inside [TAIL_START + 0.1, FACE_START - 0.08]. */
-export const LONG_HALF_R = 0.47;
-export const LONG_WID_R = 0.36;
+export const LONG_HALF_R = 0.5;
+export const LONG_WID_R = 0.3;
 /** The fort reaches its full width at this share of its capacity, its full length at this one; more blocks stack taller. */
 export const LONG_WID_FULL = 0.3;
 export const LONG_LEN_FULL = 0.6;
