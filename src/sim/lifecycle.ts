@@ -62,6 +62,8 @@ export interface NewCreature {
   name?: string;
   /** Defaults to the first parent's form, else blob. */
   form?: Form;
+  /** Defaults to the first parent's tribe; 0 (the home tribe) is never written down. */
+  tribe?: number;
 }
 
 function joinSpecies(world: World, speciesId: number): void {
@@ -78,6 +80,7 @@ export function addCreature(world: World, init: NewCreature): Creature {
   const parents = init.parents ?? [];
   const form = init.form ?? parents[0]?.form ?? 'blob';
   const genome = pinGenome(form, init.genome);
+  const tribe = init.tribe ?? parents[0]?.tribe ?? 0;
   let speciesId = init.speciesId;
   if (speciesId === undefined) speciesId = assignSpecies(world, genome, parents[0]?.speciesId ?? null, form);
   else joinSpecies(world, speciesId);
@@ -94,6 +97,7 @@ export function addCreature(world: World, init: NewCreature): Creature {
     inputs: new Array(BRAIN_INPUTS.length).fill(0),
     outputs: new Array(BRAIN_OUTPUTS.length).fill(0),
     breedCooldown: 100 + randInt(world, 300), attackCooldown: 0, mood: 'idle', protected: false,
+    ...(tribe ? { tribe } : {}),
   };
   world.creatures.push(c);
   world.lineage[id] = {
@@ -181,12 +185,12 @@ export function addBrute(world: World, x: number, y: number): Creature {
 }
 
 /** A peaceful giant. */
-export function addTitan(world: World, x: number, y: number): Creature {
-  return addCreature(world, { x, y, form: 'titan', genome: titanGenome(founderGenome(world)), brain: ancestorBrain(world) });
+export function addTitan(world: World, x: number, y: number, extra: { tribe?: number; name?: string } = {}): Creature {
+  return addCreature(world, { x, y, form: 'titan', genome: titanGenome(founderGenome(world)), brain: ancestorBrain(world), ...extra });
 }
 
 /** A crew of builders close together. Stops at the builder cap and at maxCreatures; returns who was added. */
-export function addBuilderCrew(world: World, x: number, y: number, n = BUILDER_CREW): Creature[] {
+export function addBuilderCrew(world: World, x: number, y: number, n = BUILDER_CREW, tribe = 0): Creature[] {
   const have = world.creatures.filter((c) => c.form === 'builder').length;
   const room = Math.min(n, formCap(world, 'builder') - have, world.settings.maxCreatures - world.creatures.length);
   const crew: Creature[] = [];
@@ -194,7 +198,7 @@ export function addBuilderCrew(world: World, x: number, y: number, n = BUILDER_C
     const angle = (i / Math.max(1, room)) * Math.PI * 2;
     crew.push(addCreature(world, {
       x: x + Math.cos(angle) * PACK_SPREAD, y: y + Math.sin(angle) * PACK_SPREAD,
-      form: 'builder', genome: builderGenome(founderGenome(world)), brain: ancestorBrain(world),
+      form: 'builder', genome: builderGenome(founderGenome(world)), brain: ancestorBrain(world), tribe,
     }));
   }
   return crew;

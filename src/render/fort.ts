@@ -9,7 +9,8 @@ import {
 import {
   type Walkways, FOOTPRINT_FULL, LONG_LEN_FULL, carriedHalfPx, fortOutline, fortRim, fortTowers, longFortDims, longWalkways, rimAt, walkways,
 } from '../sim/titanbody';
-import { TAU } from './creature';
+import { tribeOf } from '../sim/tribe';
+import { RIVAL_BANNER, RIVAL_BANNER_TRIM, TAU } from './creature';
 
 const INK = '#3a2a1c';
 const STONE = ['#a9a5b0', '#c3c0c9', '#8b8794'];
@@ -303,7 +304,7 @@ function pyramidRoof(ctx: CanvasRenderingContext2D, k: number): void {
 }
 
 /** A flagpole seen from above: a pole dot with a yellow flag streaming off it. */
-function flag(ctx: CanvasRenderingContext2D, len: number, timeMs: number): void {
+function flag(ctx: CanvasRenderingContext2D, len: number, timeMs: number, tribe = 0): void {
   const wave = Math.sin(timeMs / 220) * len * 0.12;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.2;
@@ -312,7 +313,16 @@ function flag(ctx: CanvasRenderingContext2D, len: number, timeMs: number): void 
   ctx.quadraticCurveTo(len * 0.5, wave, len, len * 0.1 + wave * 0.6);
   ctx.quadraticCurveTo(len * 0.6, len * 0.42 - wave, 0, len * 0.34);
   ctx.closePath();
-  paint(ctx, '#ffd21f');
+  paint(ctx, tribe ? RIVAL_BANNER : '#ffd21f');
+  if (tribe) {
+    // a cream stripe down the middle of the rival banner
+    ctx.beginPath();
+    ctx.moveTo(len * 0.14, len * 0.05);
+    ctx.lineTo(len * 0.8, len * 0.1 + wave * 0.5);
+    ctx.lineWidth = Math.max(1, len * 0.07);
+    ctx.strokeStyle = RIVAL_BANNER_TRIM;
+    ctx.stroke();
+  }
   ctx.beginPath();
   ctx.arc(0, 0, Math.max(1.4, len * 0.1), 0, TAU);
   paint(ctx, '#5a4632');
@@ -334,6 +344,8 @@ export interface FortLook {
   long?: boolean;
   /** Body radius of the titan carrying the fort, px (long forts only): the outline is worked out from it and the block count. */
   tr?: number;
+  /** The rival tribe's fort (1): it flies a crimson banner on every keep. Absent or 0: the home tribe's yellow. */
+  tribe?: number;
 }
 
 /** How much taller than its footprint a fort is, 0..1: blocks past the footprint cap, over the rest of the capacity. */
@@ -454,7 +466,7 @@ function outlinePath(ctx: CanvasRenderingContext2D, pts: [number, number][], k: 
  * separate blocks round the outline (a gate gap at the head end), a keep in the middle, towers by block count, wear.
  * Called in the fort's turned frame, already scaled by `scale`; `tr` is the titan's body radius in px.
  */
-function drawLongFort(ctx: CanvasRenderingContext2D, f: Fort, tr: number, scale: number, capacity: number, timeMs: number): void {
+function drawLongFort(ctx: CanvasRenderingContext2D, f: Fort, tr: number, scale: number, capacity: number, timeMs: number, tribe = 0): void {
   const b = fortBlocks(f);
   const k = 1 / scale;
   const d = longFortDims(b, capacity, tr);
@@ -546,7 +558,7 @@ function drawLongFort(ctx: CanvasRenderingContext2D, f: Fort, tr: number, scale:
         rectPath(ctx, -k2, -k2, k2 * 2, k2);
         ctx.fill();
       }
-      if (b >= READY_BLOCKS) flag(ctx, Math.max(8, hw * 0.5), timeMs);
+      if (b >= READY_BLOCKS || tribe) flag(ctx, Math.max(8, hw * 0.5), timeMs, tribe);
       ctx.restore();
     } else if (tw.kind === 'gate') {
       ctx.save();
@@ -584,7 +596,7 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
   ctx.lineCap = 'round';
   if (look.long && look.tr && look.capacity && b >= 5) {
     ctx.rotate(look.heading ?? 0);
-    drawLongFort(ctx, f, look.tr, look.scale ?? 1, look.capacity, timeMs);
+    drawLongFort(ctx, f, look.tr, look.scale ?? 1, look.capacity, timeMs, look.tribe ?? tribeOf(f));
     ctx.restore();
     return;
   }
@@ -653,9 +665,9 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
         rectPath(ctx, -k2, -k2, k2 * 2, k2);
         ctx.fill();
       }
-      if (b >= READY_BLOCKS) {
+      if (b >= READY_BLOCKS || tribeOf(f)) {
         ctx.save();
-        flag(ctx, Math.max(8, h * 0.5), timeMs);
+        flag(ctx, Math.max(8, h * 0.5), timeMs, look.tribe ?? tribeOf(f));
         ctx.restore();
       }
     }

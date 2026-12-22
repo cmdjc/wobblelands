@@ -12,6 +12,7 @@ import { GRANDFATHER_FORT_CAPACITY, fortCapacity } from './crew';
 import { BODY_PER_SIZE, WEAR_PER_SHOT, addWear, fortBlocks, fortHalf, wearOf } from './forts';
 import { carriedHalfPx, carriedScale, fortSlot, longCannonSlot } from './titanbody';
 import { maxEnergy, radiusOf } from './lifecycle';
+import { tribeOf } from './tribe';
 
 /** Ticks between shots from one cannon. */
 export const CANNON_COOLDOWN = 45;
@@ -105,12 +106,16 @@ export function fortCannonLayout(f: Fort, titanSize: number, grandfather: boolea
   return { cx, cy, mx, my, angle: Math.atan2(l.ny, l.nx) + heading, unit: l.unit };
 }
 
-/** Whether the crew would shoot c: a brute, or a carnivore that is hungry or in the middle of a bite. */
-export const isCannonTarget = (c: Creature) =>
+/**
+ * Whether the crew of a fort of this tribe would shoot c: a brute, a carnivore that is hungry or in the middle of a bite, or a
+ * titan or builder of the other tribe (builders aboard a titan are out of reach). Their own tribe is never a target.
+ */
+export const isCannonTarget = (c: Creature, tribe = 0) =>
   c.health > 0 && c.rideOn == null
   && (c.form === 'brute'
     || (c.form === 'blob' && c.genome.diet >= CARNIVORE_DIET
-      && (c.mood === 'attacking' || c.energy < CANNON_HUNGRY * maxEnergy(c.genome))));
+      && (c.mood === 'attacking' || c.energy < CANNON_HUNGRY * maxEnergy(c.genome)))
+    || ((c.form === 'titan' || c.form === 'builder') && tribeOf(c) !== tribe));
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -152,7 +157,8 @@ export function updateCannons(tick: Tick): void {
     // A new cannon starts partway through its cooldown, so a fort does not fire all its guns at once.
     const shots = (f.shots ??= []);
     for (let i = shots.length; i < n; i++) shots[i] = world.tick - CANNON_COOLDOWN + (i * 7) % CANNON_COOLDOWN;
-    const targets = tick.creatures.query(t.x, t.y, range).filter(isCannonTarget);
+    const tribe = tribeOf(t);
+    const targets = tick.creatures.query(t.x, t.y, range).filter((o) => isCannonTarget(o, tribe));
     if (targets.length === 0) continue;
     const cooldown = cannonCooldown(f);
     for (let i = 0; i < n; i++) {
@@ -175,7 +181,7 @@ export function updateCannons(tick: Tick): void {
       world.effects.push({ kind: 'dust', x: mx, y: my, radius: 12, age: 0, duration: 16 });
       (world.strikes ??= []).push({
         kind: 'cannon', x: target.x, y: target.y, targetId: target.id, gunnerId: who.id, shooterId: t.id,
-        due: world.tick + CANNONBALL_FLIGHT,
+        due: world.tick + CANNONBALL_FLIGHT, ...(tribe ? { tribe } : {}),
       });
     }
   }
@@ -186,6 +192,8 @@ export function strikeCannon(tick: Tick, s: Strike): void {
   const { world } = tick;
   const target = world.creatures.find((c) => c.id === s.targetId);
   if (!target || target.health <= 0 || dist(target, s) > CANNON_HIT_RADIUS) return;
+  // No friendly fire: a ball never hurts the tribe that fired it.
+  if ((target.form === 'titan' || target.form === 'builder') && tribeOf(target) === tribeOf(s)) return;
   target.health = Math.max(target.protected ? 0.1 : 0, target.health - CANNON_DAMAGE);
   target.mood = 'hurt';
   if (target.health > 0) return;

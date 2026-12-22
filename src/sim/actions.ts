@@ -20,6 +20,7 @@ import type { SpatialHash } from './spatial';
 import { PATCH_STRESS } from './patch';
 import { OVERHEAT_ABOVE, OVERHEAT_MULT, localTemperature } from './season';
 import { isBlocked, terrainAt } from './terrain';
+import { tribeOf } from './tribe';
 
 // An output counts as "wants to" above its threshold. Basic needs are lenient so
 // that random-brained ancestors eat and breed; aggression has to be meant.
@@ -326,7 +327,7 @@ const ready = (c: Creature, energy: number) =>
 function findMate(c: Creature, nearCreatures: Creature[]): Creature | undefined {
   const limit = 0.06 + (1 - c.genome.choosiness) * 0.5;
   return nearCreatures.find((o) => o !== c && ready(o, MATE_ENERGY)
-    && distance(c, o) <= MATE_RANGE && genomeDistance(c.genome, o.genome) <= limit);
+    && tribeOf(o) === tribeOf(c) && distance(c, o) <= MATE_RANGE && genomeDistance(c.genome, o.genome) <= limit);
 }
 
 /** Queues a child; it joins the world once everyone has had their turn. */
@@ -368,7 +369,7 @@ function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
   const gap = radiusOf(c.genome) * 2 + 4;
   let x = c.x + Math.cos(angle) * gap, y = c.y + Math.sin(angle) * gap;
   if (isBlocked(world.terrain, x, y)) [x, y] = [c.x, c.y];
-  births.push({ x, y, ...child, parents, energy, form: c.form });
+  births.push({ x, y, ...child, parents, energy, form: c.form, ...(c.tribe ? { tribe: c.tribe } : {}) });
   if (mate) {
     once(world, 'first-sex', {
       kind: 'first-sex', actor: c.name, actorId: c.id, target: mate.name, targetId: mate.id, speciesId: c.speciesId,

@@ -6,7 +6,9 @@ import { emit } from './events';
 import { addFood, cabbagesOf, insideCabbage, addGiant, GROWTH_WEIGHT, MAX_PLANTS, PLANT_ENERGY } from './food';
 import { addBrute, addBuilderCrew, addHunters, addMagpies, addDartPack, addTitan, killCreature, radiusOf } from './lifecycle';
 import { HUNTER_DISTANCE, HUNTER_MIN, HUNTER_ODDS, HUNTER_TTL, formPack, hunterCount, hunting, huntedTitan } from './packs';
+import { maybeRivals } from './rivals';
 import { terrainAt } from './terrain';
+import { tribeOf } from './tribe';
 
 /** Minimum ticks between narrator events for the same dragged god tool. */
 export const GOD_EVENT_GAP = 90;
@@ -118,13 +120,13 @@ function maybeHunters(world: World): boolean {
 /** If the brute or the darts have died out, they eventually turn up again. */
 export function maybeArrival(world: World): void {
   if (world.tick < QUIET_TICKS || world.tick % ARRIVAL_INTERVAL !== 0) return;
-  if (maybeHunters(world)) return;
+  if (maybeHunters(world) || maybeRivals(world)) return;
   let brutes = 0, darts = 0, titans = 0, builders = 0, magpies = 0;
   for (const c of world.creatures) {
     if (c.form === 'brute') brutes++;
     else if (c.form === 'dart') darts++;
-    else if (c.form === 'titan') titans++;
-    else if (c.form === 'builder') builders++;
+    else if (c.form === 'titan') { if (tribeOf(c) === 0) titans++; }
+    else if (c.form === 'builder') { if (tribeOf(c) === 0) builders++; }
     else if (c.form === 'magpie') magpies++;
   }
   const missing = brutes === 0 ? 'brute' : darts < MIN_PACK ? 'darts' : titans === 0 ? 'titan' : builders === 0 ? 'builders' : magpies === 0 ? 'magpies' : null;

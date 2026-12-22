@@ -74,10 +74,10 @@ export function prepareCanvas(canvas: HTMLCanvasElement, width: number, height: 
   return ctx;
 }
 
-export function portrait(genome: Genome, size: number, form: Form = 'blob'): HTMLCanvasElement {
+export function portrait(genome: Genome, size: number, form: Form = 'blob', tribe = 0): HTMLCanvasElement {
   const canvas = h('canvas', { class: 'portrait' });
   const ctx = prepareCanvas(canvas, size, size);
-  if (ctx) drawPortrait(ctx, genome, size / 2, size / 2, size, form);
+  if (ctx) drawPortrait(ctx, genome, size / 2, size / 2, size, form, tribe);
   return canvas;
 }
 

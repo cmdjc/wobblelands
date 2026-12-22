@@ -21,6 +21,7 @@ import { hungryNow } from './motion';
 import { isMother } from './mother';
 import { fortSlot } from './titanbody';
 import { sproutBaby } from './vines';
+import { tribeOf } from './tribe';
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
 
@@ -118,14 +119,18 @@ export function crewRole(world: World, c: Creature): 'foreman' | 'member' | null
  * its cap or an unbuilt monument within MONUMENT_SEEK, or room for a new fort while some titan has none to carry.
  */
 export function blocksWanted(world: World, c: Creature): boolean {
-  for (const f of world.forts) if (f.carrierId === null && fortBlocks(f) < FORT_GROUND_CAP && dist(c, f) <= MONUMENT_SEEK) return true;
-  for (const m of world.monuments ?? []) if (active(world, m) && dist(c, m) <= MONUMENT_SEEK) return true;
+  const tribe = tribeOf(c);
+  for (const f of world.forts) if (f.carrierId === null && tribeOf(f) === tribe && fortBlocks(f) < FORT_GROUND_CAP && dist(c, f) <= MONUMENT_SEEK) return true;
+  for (const m of world.monuments ?? []) if (tribeOf(m) === tribe && active(world, m) && dist(c, m) <= MONUMENT_SEEK) return true;
   if (world.forts.length >= maxForts(world)) return false;
   // Room for another fort: wanted unless every titan already has one (then another would only sit on the ground).
-  const titans = cache(world).titans;
-  if (titans.size === 0) return true;
-  for (const t of titans.values()) if (!world.forts.some((f) => f.carrierId === t.id)) return true;
-  return false;
+  let own = 0;
+  for (const t of cache(world).titans.values()) {
+    if (tribeOf(t) !== tribe) continue;
+    own++;
+    if (!world.forts.some((f) => f.carrierId === t.id)) return true;
+  }
+  return own === 0;
 }
 
 /** What team member c is doing now: its team's job, unless blocks are wanted (then the old work, null). */
@@ -164,7 +169,7 @@ function haulTarget(world: World, c: Creature): { t: Creature; f: Fort } | null 
   for (const f of world.forts) {
     if (f.carrierId === null) continue;
     const t = titans.get(f.carrierId);
-    if (!t) continue;
+    if (!t || tribeOf(t) !== tribeOf(c)) continue;
     const d = dist(c, t);
     if (d > bestD || fortBlocks(f) >= fortCapacityOf(t)) continue;
     [best, bestD] = [{ t, f }, d];
@@ -200,7 +205,7 @@ export function formTeams(world: World): void {
     if (taken.has(a)) continue;
     const others: { c: Creature; d: number }[] = [];
     for (const o of free) {
-      if (o.id <= a.id || taken.has(o)) continue;
+      if (o.id <= a.id || taken.has(o) || tribeOf(o) !== tribeOf(a)) continue;
       const d = dist(a, o);
       if (d <= TEAM_RANGE) others.push({ c: o, d });
     }

@@ -1,5 +1,6 @@
 /** The titan hall of fame: pure data for the encyclopedia and the inspector. No DOM. */
 import type { TitanRecord, World } from '../core/types';
+import { tribeOf } from '../sim/tribe';
 import { TICKS_PER_DAY } from './helpers';
 
 export interface HallRow {
@@ -18,6 +19,8 @@ export interface HallRow {
   monument: 'none' | 'rising' | 'built';
   /** The grandfather titan. */
   grandfather: boolean;
+  /** A titan of the rival tribe. */
+  rival: boolean;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -34,6 +37,7 @@ export function hallRow(world: World, r: TitanRecord): HallRow {
     babies: r.babies, kills: live ? live.kills : r.kills, forts: r.forts,
     monument: alive || !memorial ? 'none' : memorial.built ? 'built' : 'rising',
     grandfather: !!r.grandfather || !!live?.grandfather,
+    rival: tribeOf(r) !== 0 || tribeOf(live) !== 0,
   };
 }
 
@@ -50,5 +54,6 @@ export function hallLine(r: HallRow): string {
   const babies = r.babies === 1 ? '1 baby' : `${r.babies} babies`;
   const crown = r.grandfather ? '👑 ' : '';
   const title = r.grandfather ? ' · the Grandfather' : '';
-  return `${crown}${r.name}: ${life} · peak size ${r.size} · ${babies} · ${r.forts} ${r.forts === 1 ? 'fort' : 'forts'} carried${title}${memorial}`;
+  const tribe = r.rival ? ' (rivals)' : '';
+  return `${crown}${r.name}${tribe}: ${life} · peak size ${r.size} · ${babies} · ${r.forts} ${r.forts === 1 ? 'fort' : 'forts'} carried${title}${memorial}`;
 }

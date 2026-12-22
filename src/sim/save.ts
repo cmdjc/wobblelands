@@ -117,7 +117,7 @@ function worldCheck(brainLength: number): Check {
       grandfather: optional(oneOf([true])), fedSince: optional(nullable(tick)), crownedAt: optional(tick),
       crownSize: optional(num(0.1, GRANDFATHER_SIZE)), seedNoteAt: optional(tick),
       pack: optional(id), packTarget: optional(id), packUntil: optional(tick), hunter: optional(oneOf([true])), packedAt: optional(tick),
-      crewId: optional(id), job: optional(oneOf(JOBS)),
+      crewId: optional(id), job: optional(oneOf(JOBS)), tribe: optional(oneOf([1])),
     })),
     food: list(withCheck(shape<World['food'][number]>({
       id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: optional(tick),
@@ -134,13 +134,13 @@ function worldCheck(brainLength: number): Check {
     forts: optional(list(shape<World['forts'][number]>({
       id, x, y, wood: int(0), stone: int(0), leaf: optional(int(0)), carrierId: nullable(id),
       loaderId: optional(nullable(id)), loadStart: optional(nullable(tick)),
-      shots: optional(list(num(-CANNON_COOLDOWN))), wear: optional(share),
+      shots: optional(list(num(-CANNON_COOLDOWN))), wear: optional(share), tribe: optional(oneOf([1])),
     }))),
     scent: list(share, COLS * ROWS),
     calls: list(shape<World['calls'][number]>({ x, y, from: id, age: tick })),
     strikes: optional(list(shape<NonNullable<World['strikes']>[number]>({
       kind: oneOf(['meteor', 'cannon']), x, y, radius: optional(num(0, 1000)),
-      targetId: optional(id), gunnerId: optional(id), shooterId: optional(id), due: tick,
+      targetId: optional(id), gunnerId: optional(id), shooterId: optional(id), tribe: optional(oneOf([1])), due: tick,
     }))),
     effects: list(shape<World['effects'][number]>({
       kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain', 'dust', 'cannonball', 'drops', 'rope']), x, y,
@@ -170,15 +170,16 @@ function worldCheck(brainLength: number): Check {
     commandLog: list(shape<LoggedCommand>({ tick, command })),
     firsts: list(str),
     monuments: optional(list(shape<NonNullable<World['monuments']>[number]>({
-      id, x, y, name: name40, size: num(0.1, 100), blocks: int(0, 1000), built: bool, born: tick, grandfather: optional(oneOf([true])),
+      id, x, y, name: name40, size: num(0.1, 100), blocks: int(0, 1000), built: bool, born: tick, grandfather: optional(oneOf([true])), tribe: optional(oneOf([1])),
     }), undefined, 100)),
     titanRecords: optional(list(shape<NonNullable<World['titanRecords']>[number]>({
       id, name: name40, born: tick, died: optional(tick), cause: optional(oneOf(CAUSES)),
-      size: num(0.1, 100), babies: int(0), kills: int(0), forts: int(0), grandfather: optional(oneOf([true])),
+      size: num(0.1, 100), babies: int(0), kills: int(0), forts: int(0), grandfather: optional(oneOf([true])), tribe: optional(oneOf([1])),
     }), undefined, 200)),
     crewStats: optional(shape<NonNullable<World['crewStats']>>({
       plantings: optional(int(0)), waterings: optional(int(0)), deliveries: optional(int(0)), gifts: optional(int(0)), hammers: optional(int(0)),
     })),
+    rivals: optional(shape<NonNullable<World['rivals']>>({ arrived: tick, name: name40 })),
     visitors: shape<World['visitors']>({
       goose: nullable(shape<NonNullable<World['visitors']['goose']>>({ heading: num(), cooldown: num() })),
       souped: list(id),

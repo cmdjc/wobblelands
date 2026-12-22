@@ -127,6 +127,8 @@ export interface Creature {
   crewId?: number;
   /** Builders in a crew: what the team does when no fort or monument needs blocks. Absent: the old block work. */
   job?: Job;
+  /** Which tribe this builder or titan (and anything they breed) belongs to: absent or 0 is the home tribe, 1 the rivals. */
+  tribe?: number;
 }
 
 /** What a builder crew can do besides raising forts and monuments. */
@@ -162,6 +164,8 @@ export interface Fort {
   shots?: number[];
   /** Damage from shots, rides and bites, 0 (kept up) to 1 (neglected); riders hammer it away. Absent: 0. */
   wear?: number;
+  /** The tribe whose fort this is: absent or 0 is the home tribe, 1 the rivals. */
+  tribe?: number;
 }
 
 /** Giant food: a ham slab (meat) or a cabbage (a plant that regrows). */
@@ -213,6 +217,8 @@ export interface Monument {
   grandfather?: true;
   /** The tick the site was marked. */
   born: number;
+  /** The dead titan's tribe: only that tribe's builders raise it. */
+  tribe?: number;
 }
 
 /** The legacy of a titan: kept for the encyclopedia's hall of fame. */
@@ -224,6 +230,8 @@ export interface TitanRecord {
   babies: number; kills: number; forts: number;
   /** The grandfather titan's record. */
   grandfather?: true;
+  /** The titan's tribe: 1 for the rivals. Absent: the home tribe. */
+  tribe?: number;
 }
 
 export interface Call { x: number; y: number; from: number; age: number }
@@ -298,6 +306,8 @@ export interface Strike {
   targetId?: number;
   gunnerId?: number;
   shooterId?: number;
+  /** Cannonball: the tribe that fired it (absent: the home tribe); it never hurts its own tribe. */
+  tribe?: number;
   /** World tick of the landing. */
   due: number;
 }
@@ -383,6 +393,8 @@ export interface World {
   titanRecords?: TitanRecord[];
   /** What builder crews have done. Absent in older saves and until they first work. */
   crewStats?: CrewStats;
+  /** Set once the rival tribe has arrived (they come at most once): the tick, and their titan's name. Absent in older saves and until then. */
+  rivals?: { arrived: number; name: string };
 }
 
 /** State of the absurd events that outlives their visual effect. */
