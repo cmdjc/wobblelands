@@ -42,7 +42,7 @@ export function vineTip(f: Food, v: Vine, reach = v.length): { x: number; y: num
 }
 
 /** Whether a baby could sit here: on land, in the world and clear of every other cabbage's edge. */
-function roomAt(world: World, parent: Food, x: number, y: number): boolean {
+export function roomAt(world: World, parent: Food | null, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= WORLD_W || y >= WORLD_H) return false;
   const t = terrainAt(world.terrain, x, y);
   if (t === 'water' || t === 'rock') return false;
@@ -57,6 +57,14 @@ const gap = (a: number, b: number) => {
   const d = Math.abs(a - b) % (Math.PI * 2);
   return d > Math.PI ? Math.PI * 2 - d : d;
 };
+
+/** A baby cabbage at (x, y), if there is room and the cabbage cap allows; parent is the cabbage it sprouted from, if any. */
+export function sproutBaby(world: World, x: number, y: number, parent: Food | null = null): Food | null {
+  if (!roomAt(world, parent, x, y) || !addGiant(world, 'cabbage', x, y)) return null;
+  const baby = world.food[world.food.length - 1];
+  if (parent) baby.parent = parent.id;
+  return baby;
+}
 
 /** Starts one vine on f if it has room for another and a good direction turns up. */
 export function startVine(world: World, f: Food): boolean {
@@ -104,10 +112,8 @@ export function growVines(world: World): void {
         v.sprouted = true;
         if (cabbages >= MAX_CABBAGES) continue;
         const tip = vineTip(f, v);
-        if (!roomAt(world, f, tip.x, tip.y) || !addGiant(world, 'cabbage', tip.x, tip.y)) continue;
+        if (!sproutBaby(world, tip.x, tip.y, f)) continue;
         cabbages++;
-        const baby = world.food[world.food.length - 1];
-        baby.parent = f.id;
         once(world, 'vine:first', { kind: 'vine', detail: 'sprouted' });
       }
     }

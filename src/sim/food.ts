@@ -28,6 +28,8 @@ export const MEAT_MIN = 1;
 export const TITAN_CORPSE_PER_SIZE = 4000;
 /** A corpse loses a 1/CORPSE_ROT_TICKS share of its energy a tick (times the season's rot rate): weeks, and never in the cold. */
 export const CORPSE_ROT_TICKS = 6000;
+/** No corpse holds more than this: the grandfather's (size 37) would otherwise feed the world for ever. */
+export const MAX_CORPSE_ENERGY = 120000;
 export const MAX_CORPSES = 6;
 /** While fresh, a corpse speeds plant growth within this distance: for this many ticks, and for at most MAX_BOOSTING of them. */
 export const CORPSE_BOOST_RADIUS = 300;
@@ -151,7 +153,7 @@ export function clearPlantsUnder(world: World, cabbages: Food[]): number {
 
 /** A titan's grand corpse. The world keeps at most MAX_CORPSES: the oldest goes. */
 export function addCorpse(world: World, x: number, y: number, size: number, name: string): void {
-  addFood(world, 'meat', x, y, TITAN_CORPSE_PER_SIZE * size, 0);
+  addFood(world, 'meat', x, y, Math.min(TITAN_CORPSE_PER_SIZE * size, MAX_CORPSE_ENERGY), 0);
   world.food[world.food.length - 1].corpse = { size, name };
   let count = 0;
   for (const f of world.food) if (f.corpse) count++;

@@ -2,7 +2,7 @@
 import { clamp } from '../core/rng';
 import type { Block, BlockPile, Fort } from '../core/types';
 import { CANNON_COOLDOWN, MUZZLE_REACH, cannonLayout } from '../sim/cannons';
-import { fortCapacity } from '../sim/crew';
+import { GRANDFATHER_FORT_CAPACITY, fortCapacity } from '../sim/crew';
 import {
   BODY_PER_SIZE, FORT_GROUND_CAP, FORT_WIDTH, READY_BLOCKS, fortBlocks, fortHalf, shelterRadius,
 } from '../sim/forts';
@@ -479,12 +479,12 @@ const RECOIL_TICKS = 8;
  */
 export function drawCannons(
   ctx: CanvasRenderingContext2D, f: Fort, tx: number, ty: number, titanRadius: number, count: number, tick: number,
-  heading = 0,
+  heading = 0, grandfather = false,
 ): void {
   const n = Math.min(Math.max(0, Math.floor(count)), MAX_DRAWN_CANNONS);
   if (n === 0) return;
   const size = titanRadius / BODY_PER_SIZE;
-  const half = carriedHalfPx(fortBlocks(f), fortCapacity(size), titanRadius);
+  const half = carriedHalfPx(fortBlocks(f), grandfather ? GRANDFATHER_FORT_CAPACITY : fortCapacity(size), titanRadius, grandfather);
   ctx.save();
   ctx.translate(tx, ty);
   ctx.lineJoin = 'round';

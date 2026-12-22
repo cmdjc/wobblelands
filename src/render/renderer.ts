@@ -1,7 +1,7 @@
 import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
 import { fortBlocks, shelterRadius } from '../sim/forts';
-import { FOOTPRINT_FULL, carriedScale } from '../sim/titanbody';
+import { FOOTPRINT_FULL, carriedScale, fortSlot } from '../sim/titanbody';
 import { lifespanTicks, maxEnergy } from '../sim/lifecycle';
 import { CABBAGE_MAX_SCALE, GIANT_RADIUS, MAX_CABBAGE_RADIUS } from '../sim/food';
 import type { Creature, World } from '../core/types';
@@ -16,7 +16,7 @@ import { corpseRadius } from '../sim/food';
 import { drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
 import { PUFF_LIFE, createStepFx } from './steps';
 import { cannonCount } from '../sim/cannons';
-import { LOAD_TICKS, fortCapacity } from '../sim/crew';
+import { LOAD_TICKS, fortCapacityOf } from '../sim/crew';
 import { bodyRadius, pickCreature, visionRange } from './pick';
 import { createSpriteCache } from './sprites';
 import { drawHaze, drawSeasonalFood, drawSeasonTint, drawSnow } from './season';
@@ -223,11 +223,14 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
 
       const { oldestId, deadliestId, parentId } = world.records;
+      // A crew on the grandfather is drawn bigger still, or it would vanish on that enormous back.
+      const grand = new Set<number>();
+      for (const c of world.creatures) if (c.grandfather) grand.add(c.id);
       const drawBody = (c: Creature) => {
         const youth = clamp(1 - c.age / YOUTH_TICKS, 0, 1);
         // Riders are drawn a little bigger than life so a crew can be seen on a big titan's back.
         // Guards are drawn half as big again, or they would vanish against the leaves they live on.
-        const r = Math.max(bodyRadius(c.genome) * (1 - 0.3 * youth) * (c.form === 'guard' ? 1.5 : 1), c.rideOn != null ? 7 : 0);
+        const r = Math.max(bodyRadius(c.genome) * (1 - 0.3 * youth) * (c.form === 'guard' ? 1.5 : 1), c.rideOn != null ? (grand.has(c.rideOn) ? 13 : 7) : 0);
         // Legs, tail and shade reach well past the body of a big creature.
         if (!seen(c.x, c.y, 80 + r * 2.2)) return;
         const px = r * zoom;
@@ -240,6 +243,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           lod: px < 3.6 ? 0 : px < 12 ? 1 : 2, form: c.form,
           seed: c.id, hunger: 1 - clamp(c.energy / maxEnergy(c.genome), 0, 1),
           age01: c.form === 'titan' ? clamp(c.age / lifespanTicks(c), 0, 1) : undefined,
+          grandfather: c.grandfather ? true : undefined,
           carrying: c.carrying ?? null, building: (c.work ?? 0) < 0 || (c.work ?? 0) > 0,
         };
         const hats: Hats = {
@@ -263,24 +267,32 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
 
       // A carried fort sits on its titan's back, with its crew on and around it.
+      const slotOf = new Map<number, number>();
       for (const f of world.forts) {
         if (f.carrierId === null) continue;
+        const slot = slotOf.get(f.carrierId) ?? 0;
+        slotOf.set(f.carrierId, slot + 1);
         const t = world.creatures.find((c) => c.id === f.carrierId);
         if (!t) continue;
         const tr = bodyRadius(t.genome);
         if (!seen(t.x, t.y, 100 + tr * 2)) continue;
-        const scale = carriedScale(tr);
-        const capacity = fortCapacity(t.genome.size);
+        const gf = !!t.grandfather;
+        const scale = carriedScale(tr, gf);
+        const capacity = fortCapacityOf(t);
         // The fort sits on the middle of the back and turns with the titan; plank walkways run to the head and the tail.
-        ctx.save();
-        ctx.translate(t.x, t.y);
-        ctx.rotate(t.heading);
-        drawWalkways(ctx, fortBlocks(f), capacity, tr);
-        ctx.restore();
+        // A grandfather's four forts each have a corner of the back and no walkways.
+        const at = gf ? fortSlot(slot, tr, t.heading) : { dx: 0, dy: 0 };
+        if (!gf) {
+          ctx.save();
+          ctx.translate(t.x, t.y);
+          ctx.rotate(t.heading);
+          drawWalkways(ctx, fortBlocks(f), capacity, tr);
+          ctx.restore();
+        }
         drawFort(ctx, f, view.timeMs, {
-          scale, cap: capacity * FOOTPRINT_FULL, capacity, at: { x: t.x, y: t.y }, heading: t.heading,
+          scale, cap: capacity * FOOTPRINT_FULL, capacity, at: { x: t.x + at.dx, y: t.y + at.dy }, heading: t.heading,
         });
-        drawCannons(ctx, f, t.x, t.y, tr, cannonCount(f, t.genome.size), world.tick, t.heading);
+        drawCannons(ctx, f, t.x + at.dx, t.y + at.dy, tr, cannonCount(f, t.genome.size), world.tick, t.heading, gf);
       }
       for (const c of riders) drawBody(c);
 

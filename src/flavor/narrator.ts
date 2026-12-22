@@ -403,6 +403,24 @@ const OLD_AGE_TITAN = pool(`
   After {age} of slow, enormous living, {actor} has stopped. The valley is very quiet and rather bigger.
   {actor} lived {age}, which for a titan is a respectable outing. It leaves a corpse the size of a hill.`);
 
+const BUILD_GRANDFATHER = pool(`
+  The oldest titan has been walking for so long that people have started calling it Grandfather. The titan has not been consulted.
+  {actor} has grown, again, and carries a fort, and a crew, and now a forest. Everyone agrees this is what Grandfather looks like.
+  There is a new Grandfather in the valley. It is larger than the old one, greyer, and has trees on it. Nobody gave notice.
+  {actor} has become the Grandfather. The title comes with four forts, a crew of sixty and no extra pay.
+  Things have got out of hand on the back of {actor}: the moss has become a wood, and the wood is thinking of becoming a village.`);
+
+const DEATH_GRANDFATHER = pool(`
+  {actor} has died after {age}. The valley stands still for a moment, partly out of respect and partly because it is now very empty.
+  Grandfather is gone. {actor} lived {age} and carried a fort, a crew and a forest, and put down none of them until the end.
+  After {age}, {actor} has stopped walking. The forest on its back will stay a little longer than the titan did.
+  {actor} has died after {age} of being enormous. The builders have taken their hats off, and have started on a very large plan.`);
+
+const BUILD_SEEDS = pool(`
+  The grandfather titan has left a small forest behind it. It did not mean to.
+  Something has sprouted in the grandfather titan's footprints. The titan is already some way off and has no comment.
+  A line of saplings now marks where the grandfather titan walked. It has not looked back.`);
+
 const PACK_FORMED = pool(`
   Hungry carnivores have noticed that {target} is very large. {actor} is organising the lunch.
   A pack is forming around {target}. Nobody has said the word "dinner", but everybody is thinking it.
@@ -684,6 +702,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'death': {
       const cause = has(DEATHS, event.cause) ? event.cause : 'unknown';
       // Titans are rare: every death is remarked on.
+      if (event.detail === 'grandfather-death') return [DEATH_GRANDFATHER, 1];
       if (event.detail === 'titan') return [cause === 'old age' ? OLD_AGE_TITAN : DEATHS[cause], 1];
       return [DEATHS[cause], DEATH_KEEP[cause] ?? 1];
     }
@@ -714,7 +733,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'season': return [event.detail && Object.hasOwn(SEASONS, event.detail) ? SEASONS[event.detail] : SEASONS.spring, 1];
     case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
     case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
-    case 'build': return [event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
+    case 'build': return [event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
 

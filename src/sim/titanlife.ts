@@ -21,6 +21,7 @@ export const BREED_COST = 0.3;
 
 /** Gives a titan the size its age calls for, keeping its energy share. */
 function grow(world: World, c: Creature): void {
+  if (c.grandfather) return; // its size is its own business: see grandfather.ts
   const span = lifespanTicks(c);
   // Old saves and freshly made titans: the base size is whatever would give today's size.
   c.baseSize ??= c.genome.size / growthFactor(c.age, span);

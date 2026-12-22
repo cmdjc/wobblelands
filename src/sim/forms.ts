@@ -49,6 +49,22 @@ export const SNACK_HUNGER = 0.45;
 /** World-wide limits, so a lineage cannot take over the map. */
 export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 45, titan: 4, builder: 30, magpie: 12, guard: 24 };
 
+/** The most builders there can be while a grandfather titan lives. */
+export const GRANDFATHER_BUILDERS = 60;
+/** The grandfather titan's size, and the forts it carries at most. */
+export const GRANDFATHER_SIZE = 37;
+export const MAX_GRANDFATHER_FORTS = 4;
+/** The most builders that can ride a grandfather. */
+export const GRANDFATHER_CREW = 45;
+
+/** The world's limit on a form: the builders' is doubled while a living grandfather carries the crew. */
+export function formCap(world: World, form: Form): number {
+  if (form === 'builder') {
+    for (const c of world.creatures) if (c.grandfather && c.health > 0) return GRANDFATHER_BUILDERS;
+  }
+  return FORM_CAP[form];
+}
+
 /** A new titan's size. A titan is far bigger than the size gene allows. */
 export const TITAN_SIZE = 5;
 /** The gods can make a titan anything from this to TITAN_MAX_SIZE. */
@@ -128,10 +144,10 @@ const DART_FLEES_DIET = 0.5;
 const DART_FLEE_RANGE = 45;
 
 /** Genome limits that keep a form recognisable however much it mutates. */
-export function pinGenome(form: Form, g: Genome): Genome {
+export function pinGenome(form: Form, g: Genome, titanMax = TITAN_MAX_SIZE): Genome {
   if (form === 'brute') return { ...g, size: Math.max(g.size, 2), diet: Math.max(g.diet, 0.8) };
   if (form === 'dart') return { ...g, size: Math.min(g.size, 0.6), diet: Math.min(g.diet, 0.4) };
-  if (form === 'titan') return { ...g, size: titanSize(g.size), diet: Math.min(g.diet, 0.2) };
+  if (form === 'titan') return { ...g, size: clamp(g.size, TITAN_MIN_SIZE, titanMax), diet: Math.min(g.diet, 0.2) };
   if (form === 'builder') return { ...g, size: Math.min(g.size, 0.8), diet: Math.min(g.diet, 0.3) };
   if (form === 'guard') return { ...g, size: Math.min(g.size, 0.5), diet: 0.5, toxinResist: 0.5, sexuality: 0 };
   if (form === 'magpie') return { ...g, size: Math.min(g.size, 0.6), diet: Math.min(g.diet, 0.3) };

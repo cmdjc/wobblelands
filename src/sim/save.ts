@@ -5,7 +5,7 @@ import type { DeathCause, EventKind, LoggedCommand, Mood, Settings, Vine, World 
 import { randomBrain } from './brain';
 import { CANNON_COOLDOWN } from './cannons';
 import { applyCommand, cleanCommand, SETTING_RANGES } from './commands';
-import { TITAN_MAX_SIZE } from './forms';
+import { GRANDFATHER_SIZE, MAX_GRANDFATHER_FORTS, TITAN_MAX_SIZE } from './forms';
 import { GENE_RANGES } from './genome';
 import { createWorld, stepWorld } from './sim';
 
@@ -79,7 +79,7 @@ const share = num(0, 1);
 
 const genome = shape<World['species'][number]['founder']>(
   // Titans are bigger than the size gene's usual range.
-  Object.fromEntries(Object.entries(GENE_RANGES).map(([gene, range]) => [gene, gene === 'size' ? num(range[0], TITAN_MAX_SIZE) : num(...range)])) as never,
+  Object.fromEntries(Object.entries(GENE_RANGES).map(([gene, range]) => [gene, gene === 'size' ? num(range[0], GRANDFATHER_SIZE) : num(...range)])) as never,
 );
 
 const setting = (key: keyof typeof SETTING_RANGES) => {
@@ -114,6 +114,8 @@ function worldCheck(brainLength: number): Check {
       turnCmd: optional(num(-1, 1)), thrustCmd: optional(num(-1, 1)), hungry: optional(bool),
       goalX: optional(num()), goalY: optional(num()), goalKind: optional(oneOf(['food', 'wander', 'rest'] as const)), goalUntil: optional(tick),
       baseSize: optional(num(0.1, TITAN_MAX_SIZE)), lastBirth: optional(tick),
+      grandfather: optional(oneOf([true])), fedSince: optional(nullable(tick)), crownedAt: optional(tick),
+      crownSize: optional(num(0.1, GRANDFATHER_SIZE)), seedNoteAt: optional(tick),
       pack: optional(id), packTarget: optional(id), packUntil: optional(tick), hunter: optional(oneOf([true])), packedAt: optional(tick),
     })),
     food: list(withCheck(shape<World['food'][number]>({
@@ -167,11 +169,11 @@ function worldCheck(brainLength: number): Check {
     commandLog: list(shape<LoggedCommand>({ tick, command })),
     firsts: list(str),
     monuments: optional(list(shape<NonNullable<World['monuments']>[number]>({
-      id, x, y, name: name40, size: num(0.1, 100), blocks: int(0, 1000), built: bool, born: tick,
+      id, x, y, name: name40, size: num(0.1, 100), blocks: int(0, 1000), built: bool, born: tick, grandfather: optional(oneOf([true])),
     }), undefined, 100)),
     titanRecords: optional(list(shape<NonNullable<World['titanRecords']>[number]>({
       id, name: name40, born: tick, died: optional(tick), cause: optional(oneOf(CAUSES)),
-      size: num(0.1, 100), babies: int(0), kills: int(0), forts: int(0),
+      size: num(0.1, 100), babies: int(0), kills: int(0), forts: int(0), grandfather: optional(oneOf([true])),
     }), undefined, 200)),
     visitors: shape<World['visitors']>({
       goose: nullable(shape<NonNullable<World['visitors']['goose']>>({ heading: num(), cooldown: num() })),
@@ -182,6 +184,12 @@ function worldCheck(brainLength: number): Check {
 
 /** Rules that span several fields. */
 function checkLinks(world: World): void {
+  for (const c of world.creatures) {
+    // Only the grandfather titan is bigger than the gods can make a titan.
+    if (c.genome.size > TITAN_MAX_SIZE && !(c.grandfather && c.form === 'titan')) fail(`creature ${c.id}.genome.size`, `at most ${TITAN_MAX_SIZE}`);
+    if (c.grandfather && c.form !== 'titan') fail(`creature ${c.id}.grandfather`, 'a titan');
+  }
+  if (world.creatures.filter((c) => c.grandfather && c.health > 0).length > 1) fail('world.creatures', 'at most one living grandfather');
   for (const [key, entry] of Object.entries(world.lineage)) {
     if (key !== String(entry.id)) fail(`world.lineage.${key}`, 'filed under its own id');
   }
@@ -222,10 +230,13 @@ export function deserialize(json: string): World {
   for (const f of world.food) f.age ??= 0;
   // A carrier, loader or rider that points at a titan that is not there is let go.
   const titans = new Set(world.creatures.filter((c) => c.form === 'titan').map((c) => c.id));
-  const carried = new Set<number>();
+  // One fort per titan, but up to four for the grandfather.
+  const carried = new Map<number, number>();
+  const grandfathers = new Set(world.creatures.filter((c) => c.grandfather).map((c) => c.id));
   for (const f of world.forts) {
-    if (f.carrierId !== null && (!titans.has(f.carrierId) || carried.has(f.carrierId))) f.carrierId = null;
-    if (f.carrierId !== null) carried.add(f.carrierId);
+    if (f.carrierId !== null
+      && (!titans.has(f.carrierId) || (carried.get(f.carrierId) ?? 0) >= (grandfathers.has(f.carrierId) ? MAX_GRANDFATHER_FORTS : 1))) f.carrierId = null;
+    if (f.carrierId !== null) carried.set(f.carrierId, (carried.get(f.carrierId) ?? 0) + 1);
     if (f.loaderId != null && !titans.has(f.loaderId)) f.loaderId = null;
     if (f.loaderId == null || f.carrierId !== null) { delete f.loaderId; delete f.loadStart; }
   }

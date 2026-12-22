@@ -106,6 +106,15 @@ export interface Creature {
   baseSize?: number;
   /** Titans: its age when it last had a baby. Absent means never. */
   lastBirth?: number;
+  /** Titans: the one grandfather titan. Absent for everyone else. */
+  grandfather?: true;
+  /** Titans: the tick its energy share first rose to the fed level, or null after a dip. Absent: never tracked. */
+  fedSince?: number | null;
+  /** The grandfather: the tick it was crowned and the size it had then; its size grows from one to 37 over 600 ticks. */
+  crownedAt?: number;
+  crownSize?: number;
+  /** The grandfather: the tick of its last remark about the forest it leaves behind. */
+  seedNoteAt?: number;
   /** Carnivores hunting a titan together: the id of the pack's leader, the titan hunted and the tick the hunt ends. Absent when not in a pack. */
   pack?: number;
   packTarget?: number;
@@ -181,6 +190,8 @@ export interface Monument {
   /** Blocks laid so far. */
   blocks: number;
   built: boolean;
+  /** A grandfather titan's memorial: bigger. */
+  grandfather?: true;
   /** The tick the site was marked. */
   born: number;
 }
@@ -192,6 +203,8 @@ export interface TitanRecord {
   /** Peak size. */
   size: number;
   babies: number; kills: number; forts: number;
+  /** The grandfather titan's record. */
+  grandfather?: true;
 }
 
 export interface Call { x: number; y: number; from: number; age: number }

@@ -9,7 +9,7 @@ import { crossoverBrain } from './brain';
 import { emit } from './events';
 import { CABBAGE_BITE, MOTHER_BITE_CAP, cabbageSize, foodReach } from './food';
 import {
-  BRUTE_ARMOUR, BRUTE_BITE, MAX_SPEED, maxTurn, moveCostFactor, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, FORM_CAP, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
+  BRUTE_ARMOUR, BRUTE_BITE, MAX_SPEED, maxTurn, moveCostFactor, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, formCap, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
 } from './forms';
 import { inShelter, SHELTER_DAMAGE } from './forts';
 import { biteOf, isThorned, thornDamage } from './guards';
@@ -338,7 +338,7 @@ function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
   if (c.form !== 'blob') {
     const alive = world.creatures.filter((o) => o.form === c.form).length
       + births.filter((b) => b.form === c.form).length;
-    if (alive >= FORM_CAP[c.form]) return;
+    if (alive >= formCap(world, c.form)) return;
   }
   let parents = [c];
   if (c.genome.sexuality > 0.5) {

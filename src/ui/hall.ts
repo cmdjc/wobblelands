@@ -16,6 +16,8 @@ export interface HallRow {
   forts: number;
   /** The memorial to a dead titan: none, being raised or built. */
   monument: 'none' | 'rising' | 'built';
+  /** The grandfather titan. */
+  grandfather: boolean;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -31,6 +33,7 @@ export function hallRow(world: World, r: TitanRecord): HallRow {
     cause: alive ? 'alive' : r.cause ?? 'unknown',
     babies: r.babies, kills: live ? live.kills : r.kills, forts: r.forts,
     monument: alive || !memorial ? 'none' : memorial.built ? 'built' : 'rising',
+    grandfather: !!r.grandfather || !!live?.grandfather,
   };
 }
 
@@ -45,5 +48,7 @@ export function hallLine(r: HallRow): string {
   const life = r.alive ? `alive, ${r.days} days so far` : `${r.days} days, ${r.cause}`;
   const memorial = r.monument === 'built' ? ' · monument built' : r.monument === 'rising' ? ' · monument rising' : '';
   const babies = r.babies === 1 ? '1 baby' : `${r.babies} babies`;
-  return `${r.name}: ${life} · peak size ${r.size} · ${babies} · ${r.forts} ${r.forts === 1 ? 'fort' : 'forts'} carried${memorial}`;
+  const crown = r.grandfather ? '👑 ' : '';
+  const title = r.grandfather ? ' · the Grandfather' : '';
+  return `${crown}${r.name}: ${life} · peak size ${r.size} · ${babies} · ${r.forts} ${r.forts === 1 ? 'fort' : 'forts'} carried${title}${memorial}`;
 }
