@@ -10,7 +10,7 @@ import { emit } from './events';
 import { CARNIVORE_DIET } from './forms';
 import { GRANDFATHER_FORT_CAPACITY, fortCapacity } from './crew';
 import { BODY_PER_SIZE, WEAR_PER_SHOT, addWear, fortBlocks, fortHalf, wearOf } from './forts';
-import { carriedHalfPx, carriedScale, fortSlot } from './titanbody';
+import { carriedHalfPx, carriedScale, fortSlot, longCannonSlot } from './titanbody';
 import { maxEnergy, radiusOf } from './lifecycle';
 
 /** Ticks between shots from one cannon. */
@@ -90,6 +90,21 @@ export function cannonSpot(
 export const carriedHalf = (f: Fort, titanSize: number, grandfather = false) =>
   carriedHalfPx(fortBlocks(f), grandfather ? GRANDFATHER_FORT_CAPACITY : fortCapacity(titanSize), BODY_PER_SIZE * titanSize, grandfather);
 
+/**
+ * Where cannon i stands on fort f carried by a titan of this size facing `heading`, as offsets from the titan's centre
+ * (a grandfather's fort ignores its slot offset here). A long fort's cannons are spread round its whole wall; a
+ * grandfather's small square forts keep the old square layout. The sim's shot origin and the drawing both use this.
+ */
+export function fortCannonLayout(f: Fort, titanSize: number, grandfather: boolean, i: number, heading = 0): CannonLayout {
+  const tr = BODY_PER_SIZE * titanSize;
+  if (grandfather) return cannonLayout(i, tr, carriedHalf(f, titanSize, true), heading);
+  const l = longCannonSlot(i, fortBlocks(f), fortCapacity(titanSize), tr);
+  const c = Math.cos(heading), s = Math.sin(heading);
+  const rot = (x: number, y: number): [number, number] => [x * c - y * s, x * s + y * c];
+  const [cx, cy] = rot(l.cx, l.cy), [mx, my] = rot(l.mx, l.my);
+  return { cx, cy, mx, my, angle: Math.atan2(l.ny, l.nx) + heading, unit: l.unit };
+}
+
 /** Whether the crew would shoot c: a brute, or a carnivore that is hungry or in the middle of a bite. */
 export const isCannonTarget = (c: Creature) =>
   c.health > 0 && c.rideOn == null
@@ -152,9 +167,9 @@ export function updateCannons(tick: Tick): void {
       if (!target) break;
       shots[i] = world.tick;
       addWear(f, WEAR_PER_SHOT);
-      const spot = cannonSpot(i, BODY_PER_SIZE * t.genome.size, carriedHalf(f, t.genome.size, !!t.grandfather), t.heading);
+      const spot = fortCannonLayout(f, t.genome.size, !!t.grandfather, i, t.heading);
       const at = t.grandfather ? fortSlot(slot, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
-      const mx = t.x + at.dx + spot.dx, my = t.y + at.dy + spot.dy;
+      const mx = t.x + at.dx + spot.mx, my = t.y + at.dy + spot.my;
       const who = gunner(world, t, riders!.get(t.id) ?? []);
       world.effects.push({ kind: 'cannonball', x: mx, y: my, tx: target.x, ty: target.y, radius: 5, age: 0, duration: CANNONBALL_LIFE });
       world.effects.push({ kind: 'dust', x: mx, y: my, radius: 12, age: 0, duration: 16 });

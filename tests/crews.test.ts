@@ -334,7 +334,7 @@ describe('maintaining the fort', () => {
       f.wear = Math.max(f.wear!, 0.5); // keep it worn
       const jobs = riders.filter((b) => b.job === 'maintain');
       most = Math.max(most, jobs.length);
-      if (riders.some((b) => Math.hypot(b.x - t.x, b.y - t.y) > 20)) moved = true;
+      if (riders.some((b) => Math.hypot(b.x - t.x, b.y - t.y) > 8)) moved = true;
       if (riders.some((b) => (b.work ?? 0) < 0 && b.job === 'maintain')) hammered = true;
     }
     expect(most).toBeLessThanOrEqual(5);

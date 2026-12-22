@@ -1,12 +1,14 @@
 /** Block piles and forts, drawn in the same chunky cartoon style as the giant food. */
 import { clamp } from '../core/rng';
 import type { Block, BlockPile, Fort } from '../core/types';
-import { CANNON_COOLDOWN, MUZZLE_REACH, cannonLayout } from '../sim/cannons';
+import { CANNON_COOLDOWN, MUZZLE_REACH, cannonLayout, fortCannonLayout } from '../sim/cannons';
 import { GRANDFATHER_FORT_CAPACITY, fortCapacity } from '../sim/crew';
 import {
   BODY_PER_SIZE, FORT_GROUND_CAP, FORT_WIDTH, READY_BLOCKS, fortBlocks, fortHalf, shelterRadius,
 } from '../sim/forts';
-import { FOOTPRINT_FULL, carriedHalfPx, walkways } from '../sim/titanbody';
+import {
+  type Walkways, FOOTPRINT_FULL, LONG_LEN_FULL, carriedHalfPx, fortOutline, fortRim, fortTowers, longFortDims, longWalkways, rimAt, walkways,
+} from '../sim/titanbody';
 import { TAU } from './creature';
 
 const INK = '#3a2a1c';
@@ -328,6 +330,10 @@ export interface FortLook {
   heading?: number;
   /** Blocks the footprint is full at; more blocks stack taller instead (a carried fort). Defaults to `cap`. */
   capacity?: number;
+  /** A carried fort on a titan: drawn as a long fort along the spine (it needs `tr`). Forts on the ground are unchanged. */
+  long?: boolean;
+  /** Body radius of the titan carrying the fort, px (long forts only): the outline is worked out from it and the block count. */
+  tr?: number;
 }
 
 /** How much taller than its footprint a fort is, 0..1: blocks past the footprint cap, over the rest of the capacity. */
@@ -337,13 +343,15 @@ export function towerHeight(blocks: number, footprintCap: number, capacity: numb
 }
 
 /** Planks laid along the titan's spine from the fort toward the head and the tail, with a rail on each side. */
-export function drawWalkways(ctx: CanvasRenderingContext2D, blocks: number, capacity: number, tr: number): void {
-  const w = walkways(blocks, capacity, tr);
+export function drawWalkways(ctx: CanvasRenderingContext2D, blocks: number, capacity: number, tr: number, long = false): void {
+  const w: (Walkways & { tailFrom?: number }) | null = long ? longWalkways(blocks, capacity, tr) : walkways(blocks, capacity, tr);
   if (!w) return;
+  const tailFrom = w.tailFrom ?? w.from;
+  const inset = long ? 0.9 : 0.8;
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'butt';
-  for (const [x0, x1] of [[w.from * 0.8, w.head], [-w.from * 0.8, w.tail]]) {
+  for (const [x0, x1] of [[w.from * inset, w.head], [-tailFrom * inset, w.tail]]) {
     const lo = Math.min(x0, x1), len = Math.abs(x1 - x0);
     ctx.lineWidth = Math.max(0.6, w.half * 0.28);
     ctx.strokeStyle = INK;
@@ -385,11 +393,12 @@ export function drawWalkways(ctx: CanvasRenderingContext2D, blocks: number, capa
  * Wear on a fort's footprint (drawn in the fort's turned frame, half-side h): a faint brown tint and soot from 0.3,
  * cracks across the walls and loose planks as it gets worse. Fixed by the fort's id, so it never jitters.
  */
-export function drawWear(ctx: CanvasRenderingContext2D, f: Fort, h: number): void {
+export function drawWear(ctx: CanvasRenderingContext2D, f: Fort, h: number, stretch = 1): void {
   const wear = f.wear ?? 0;
   if (wear <= 0.3) return;
   const k = Math.min(1, (wear - 0.3) / 0.7);
   ctx.save();
+  if (stretch !== 1) ctx.scale(stretch, 1); // a long fort: the same wear spread along its length
   ctx.fillStyle = `rgba(70,50,30,${0.08 + 0.2 * k})`;
   ctx.fillRect(-h, -h, h * 2, h * 2);
   // soot in the corners and above the keep
@@ -433,6 +442,136 @@ export function drawWear(ctx: CanvasRenderingContext2D, f: Fort, h: number): voi
 
 export { FORT_WIDTH, FOOTPRINT_FULL };
 
+/** The path of the long fort's outline, scaled by k (px to the fort's drawing units). */
+function outlinePath(ctx: CanvasRenderingContext2D, pts: [number, number][], k: number, dx = 0, dy = 0): void {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x * k + dx, y * k + dy) : ctx.lineTo(x * k + dx, y * k + dy)));
+  ctx.closePath();
+}
+
+/**
+ * A fort on a titan's back seen from above, as a long rounded castle that tapers to both ends: wooden floor, a wall of
+ * separate blocks round the outline (a gate gap at the head end), a keep in the middle, towers by block count, wear.
+ * Called in the fort's turned frame, already scaled by `scale`; `tr` is the titan's body radius in px.
+ */
+function drawLongFort(ctx: CanvasRenderingContext2D, f: Fort, tr: number, scale: number, capacity: number, timeMs: number): void {
+  const b = fortBlocks(f);
+  const k = 1 / scale;
+  const d = longFortDims(b, capacity, tr);
+  const pts = fortOutline(b, capacity, tr, 64);
+  const rim = fortRim(b, capacity, tr);
+  const tall = towerHeight(b, LONG_LEN_FULL * capacity, capacity);
+  const hw = d.hw * k, hl = d.hl * k, cx = d.cx * k;
+  const n = Math.max(4, Math.min(10, Math.round(hw / 3)));
+  const t = (2 * hw) / n;
+  const ready = b >= 25;
+  const gate = ready ? Math.max(t * 0.7, hw * 0.14) : 0;
+  const pal = PALETTE[dominant(f)];
+  // shadow, down and to the right
+  ctx.fillStyle = 'rgba(30,25,15,0.22)';
+  outlinePath(ctx, pts, k, hw * 0.14, hw * 0.18);
+  ctx.fill();
+  // floor
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = INK;
+  outlinePath(ctx, pts, k);
+  paint(ctx, WOOD[1]);
+  ctx.save();
+  outlinePath(ctx, pts, k);
+  ctx.clip();
+  ctx.strokeStyle = WOOD[2];
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (let y = -hw + t; y < hw - t * 0.5; y += t * 0.8) {
+    ctx.moveTo(cx - hl, y);
+    ctx.lineTo(cx + hl, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+  // the wall: separate blocks laid round the outline, leaving the gate gap at the head end
+  const count = Math.max(8, Math.round((rim.total * k) / t));
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = INK;
+  for (let j = 0; j < count; j++) {
+    const p = rimAt(rim, (j + 0.5) / count);
+    const px = (p.x - p.nx * t * 0.5 * scale) * k, py = (p.y - p.ny * t * 0.5 * scale) * k;
+    if (gate > 0 && p.x * k > cx + hl - t * 1.6 && Math.abs(py) < gate) continue;
+    const kind = pieceKind(f, j);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(Math.atan2(p.ny, p.nx));
+    rectPath(ctx, -t / 2, -t / 2, t, t);
+    if (kind === 'leaf') leafSlab(ctx, -t / 2, -t / 2, t, t, j);
+    else {
+      const colours = PALETTE[kind];
+      paint(ctx, colours[j % 2]);
+      ctx.fillStyle = colours[1];
+      ctx.fillRect(-t / 2 + t * 0.12, -t / 2 + t * 0.12, t * 0.5, t * 0.16);
+    }
+    if (ready) {
+      // a merlon on the rim
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = INK;
+      rectPath(ctx, t * 0.12, -t * 0.25, t * 0.32, t * 0.5);
+      paint(ctx, PALETTE[kind === 'leaf' ? 'stone' : kind][1]);
+      ctx.lineWidth = 1.2;
+    }
+    ctx.restore();
+  }
+  if (ready) {
+    ctx.save();
+    ctx.rotate(-Math.PI / 2); // the bridge lies across the gate gap, toward the head
+    drawbridge(ctx, cx + hl, t, gate);
+    ctx.restore();
+  }
+  // keep and towers
+  for (const tw of fortTowers(b, capacity, tr)) {
+    const x = tw.x * k, y = tw.y * k, r = tw.r * k;
+    if (tw.kind === 'keep') {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = INK;
+      rectPath(ctx, -r - 2, -r - 2, (r + 2) * 2, (r + 2) * 2);
+      paint(ctx, STONE[0]);
+      pyramidRoof(ctx, r);
+      if (tall > 0.45) {
+        const k2 = r * (0.7 - 0.2 * tall);
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = INK;
+        rectPath(ctx, -k2 - 1.5, -k2 - 1.5, (k2 + 1.5) * 2, (k2 + 1.5) * 2);
+        paint(ctx, STONE[1]);
+        pyramidRoof(ctx, k2);
+        ctx.fillStyle = `rgba(255,240,200,${0.1 + 0.14 * tall})`;
+        rectPath(ctx, -k2, -k2, k2 * 2, k2);
+        ctx.fill();
+      }
+      if (b >= READY_BLOCKS) flag(ctx, Math.max(8, hw * 0.5), timeMs);
+      ctx.restore();
+    } else if (tw.kind === 'gate') {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = INK;
+      rectPath(ctx, -r, -r * 1.3, r * 2, r * 2.6);
+      paint(ctx, pal[0]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.45, 0, TAU);
+      paint(ctx, pal[1]);
+      ctx.restore();
+    } else {
+      tower(ctx, x, y, r, tw.kind === 'corner' || tall > 0.5, pal);
+    }
+  }
+  if ((f.wear ?? 0) > 0.3) {
+    ctx.save();
+    outlinePath(ctx, pts, k);
+    ctx.clip();
+    drawWear(ctx, f, hw, hl / hw);
+    ctx.restore();
+  }
+}
+
 export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, look: FortLook = {}): void {
   const b = fortBlocks(f);
   const cap = look.cap ?? FORT_GROUND_CAP;
@@ -443,6 +582,12 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
   if (look.scale && look.scale !== 1) ctx.scale(look.scale, look.scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+  if (look.long && look.tr && look.capacity && b >= 5) {
+    ctx.rotate(look.heading ?? 0);
+    drawLongFort(ctx, f, look.tr, look.scale ?? 1, look.capacity, timeMs);
+    ctx.restore();
+    return;
+  }
   // soft drop shadow, down and to the right of the (turned) fort
   ctx.fillStyle = 'rgba(30,25,15,0.22)';
   ctx.save();
@@ -541,7 +686,7 @@ export function drawCannons(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   for (let i = 0; i < n; i++) {
-    const l = cannonLayout(i, titanRadius, half, heading);
+    const l = grandfather ? cannonLayout(i, titanRadius, half, heading) : fortCannonLayout(f, size, false, i, heading);
     const u = l.unit;
     const since = tick - (f.shots?.[i] ?? -CANNON_COOLDOWN);
     const kick = since >= 0 && since < RECOIL_TICKS ? 1 - since / RECOIL_TICKS : 0;

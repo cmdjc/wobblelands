@@ -138,3 +138,184 @@ export function legFoot(leg: number, size: number, phase: number, gait: number):
   const splay = pair === 0 ? 0.12 : pair === 2 ? -0.12 : 0;
   return { x: x + splay + along, y: side * (edge + reach * (1 + 0.15 * lift)), hx, hy, lift };
 }
+
+// ---- the long fort: a rounded rectangle along the spine that tapers at both ends ----
+
+/** Where the long fort's middle lies on the spine, in radii (a hair toward the tail, away from the face). */
+export const LONG_CX = -0.02;
+/** Half the length and half the width of a fully grown long fort, in radii. Its ends stay inside [TAIL_START + 0.1, FACE_START - 0.08]. */
+export const LONG_HALF_R = 0.47;
+export const LONG_WID_R = 0.36;
+/** The fort reaches its full width at this share of its capacity, its full length at this one; more blocks stack taller. */
+export const LONG_WID_FULL = 0.3;
+export const LONG_LEN_FULL = 0.6;
+/** The outline never goes wider than this share of the body's half-width at any x. */
+export const LONG_OVAL_SHARE = 0.7;
+/** The outline is a superellipse |x/hl|^p + |y/hw|^p = 1: p = 3 is a rounded rectangle that still tapers visibly to its tips. */
+export const LONG_P = 3;
+
+/** Middle (x, px from the titan's centre along its heading) and half-length and half-width, px, of a long fort. */
+export interface LongDims { cx: number; hl: number; hw: number }
+
+/** How big a long fort is: a small square at few blocks, widening first, then lengthening, then stacking taller. */
+export function longFortDims(blocks: number, capacity: number, tr: number): LongDims {
+  const sc = carriedScale(tr);
+  const min = 8 * sc;
+  const b = Math.max(0, blocks), cap = Math.max(1, capacity);
+  const tw = Math.sqrt(Math.min(1, b / (LONG_WID_FULL * cap)));
+  const tl = Math.sqrt(Math.min(1, b / (LONG_LEN_FULL * cap)));
+  const hw = min + Math.max(0, LONG_WID_R * tr - min) * tw;
+  const hl = Math.max(hw, min + Math.max(0, LONG_HALF_R * tr - min) * tl);
+  return { cx: LONG_CX * tr, hl, hw };
+}
+
+/** Half-width of the fort at x (px): the rounded rectangle, held inside LONG_OVAL_SHARE of the body oval. 0 beyond its ends. */
+export function fortHalfWidthAt(d: LongDims, x: number, tr: number): number {
+  const u = Math.abs(x - d.cx) / d.hl;
+  if (u >= 1) return 0;
+  return Math.min(d.hw * Math.pow(1 - u ** LONG_P, 1 / LONG_P), LONG_OVAL_SHARE * bodyHalfWidth(x / tr) * tr);
+}
+
+const caches = { outline: new Map<string, [number, number][]>(), rim: new Map<string, Rim>(), towers: new Map<string, FortTower[]>() };
+function memo<T>(m: Map<string, T>, key: string, make: () => T): T {
+  let v = m.get(key);
+  if (!v) {
+    if (m.size > 200) m.clear();
+    v = make();
+    m.set(key, v);
+  }
+  return v;
+}
+const keyOf = (blocks: number, capacity: number, tr: number, extra = '') => `${Math.round(blocks)}|${capacity}|${Math.round(tr * 10)}|${extra}`;
+
+/** n points round the long fort's outline in the titan's frame (px; +x toward the head), counter-clockwise from the front tip. Cached. */
+export function fortOutline(blocks: number, capacity: number, tr: number, n = 64): [number, number][] {
+  return memo(caches.outline, keyOf(blocks, capacity, tr, String(n)), () => {
+    const d = longFortDims(blocks, capacity, tr);
+    const pts: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const c = Math.cos(a), s = Math.sin(a);
+      const x = d.cx + d.hl * Math.sign(c) * Math.pow(Math.abs(c), 2 / LONG_P);
+      const y = d.hw * Math.sign(s) * Math.pow(Math.abs(s), 2 / LONG_P);
+      const lim = fortHalfWidthAt(d, x, tr);
+      pts.push([x, Math.max(-lim, Math.min(lim, y))]);
+    }
+    return pts;
+  });
+}
+
+/** The outline as a loop with its arc lengths, for placing things evenly along the wall. */
+export interface Rim { pts: [number, number][]; cum: number[]; total: number }
+export function fortRim(blocks: number, capacity: number, tr: number): Rim {
+  return memo(caches.rim, keyOf(blocks, capacity, tr), () => {
+    const pts = fortOutline(blocks, capacity, tr, 128);
+    const cum = [0];
+    for (let i = 1; i <= pts.length; i++) {
+      const a = pts[i - 1], b = pts[i % pts.length];
+      cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+    }
+    return { pts, cum, total: cum[pts.length] };
+  });
+}
+
+/** The point a fraction (0..1, wrapping) of the way round the rim from the front tip, with the outward unit normal. */
+export function rimAt(rim: Rim, frac: number): { x: number; y: number; nx: number; ny: number } {
+  const f = ((frac % 1) + 1) % 1;
+  const want = f * rim.total;
+  let lo = 0, hi = rim.pts.length;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (rim.cum[mid] <= want) lo = mid; else hi = mid;
+  }
+  const a = rim.pts[lo], b = rim.pts[(lo + 1) % rim.pts.length];
+  const seg = rim.cum[lo + 1] - rim.cum[lo];
+  const k = seg > 0 ? (want - rim.cum[lo]) / seg : 0;
+  const tx = b[0] - a[0], ty = b[1] - a[1];
+  const len = Math.hypot(tx, ty) || 1;
+  return { x: a[0] + tx * k, y: a[1] + ty * k, nx: ty / len, ny: -tx / len };
+}
+
+export interface FortTower { x: number; y: number; r: number; kind: 'keep' | 'gate' | 'corner' | 'side' }
+
+/** How many keeps and towers a long fort has: the keep from 9 blocks, two tail corners from 18, a gatehouse from 24, two front corners from 36, two side towers from 48. */
+export function fortTowerCount(blocks: number): number {
+  return (blocks >= 9 ? 1 : 0) + (blocks >= 18 ? 2 : 0) + (blocks >= 24 ? 1 : 0) + (blocks >= 36 ? 2 : 0) + (blocks >= 48 ? 2 : 0);
+}
+
+/** The keep and towers of a long fort, px in the titan's frame: keep first, then in the order they are added. Cached. */
+export function fortTowers(blocks: number, capacity: number, tr: number): FortTower[] {
+  return memo(caches.towers, keyOf(blocks, capacity, tr), () => {
+    const d = longFortDims(blocks, capacity, tr);
+    const out: FortTower[] = [];
+    const rt = d.hw * 0.27;
+    if (blocks >= 9) out.push({ x: d.cx, y: 0, r: Math.min(d.hw * 0.42, d.hl * 0.3), kind: 'keep' });
+    const corner = (end: number) => {
+      const x = d.cx + end * d.hl * 0.78;
+      const y = fortHalfWidthAt(d, x, tr) - rt * 0.85;
+      return [{ x, y: -y, r: rt, kind: 'corner' as const }, { x, y, r: rt, kind: 'corner' as const }];
+    };
+    if (blocks >= 18) out.push(...corner(-1));
+    if (blocks >= 24) out.push({ x: d.cx + d.hl - rt * 1.5, y: 0, r: rt * 0.9, kind: 'gate' });
+    if (blocks >= 36) out.push(...corner(1));
+    if (blocks >= 48) {
+      const x = d.cx - d.hl * 0.3;
+      const y = fortHalfWidthAt(d, x, tr) - rt * 0.7;
+      out.push({ x, y: -y, r: rt * 0.8, kind: 'side' }, { x, y, r: rt * 0.8, kind: 'side' });
+    }
+    return out;
+  });
+}
+
+/** Muzzle reach past the carriage, in units of the fort's half-width (the same as MUZZLE_REACH in cannons.ts). */
+const CANNON_MUZZLE = 0.14;
+/** Slots round the wall in firing order: any prefix is spread evenly (twelve slots a twelfth of the perimeter apart). */
+const SLOT_ORDER = [0, 6, 3, 9, 1, 7, 4, 10, 2, 8, 5, 11];
+
+export interface LongCannonSlot { cx: number; cy: number; mx: number; my: number; nx: number; ny: number; unit: number }
+
+/** Where cannon i stands on a long fort (px, titan's frame): on the wall, spread evenly round the whole perimeter. */
+export function longCannonSlot(i: number, blocks: number, capacity: number, tr: number): LongCannonSlot {
+  const rim = fortRim(blocks, capacity, tr);
+  const d = longFortDims(blocks, capacity, tr);
+  const p = rimAt(rim, (SLOT_ORDER[i % 12] + 0.5) / 12);
+  const inset = 0.2 * d.hw, reach = CANNON_MUZZLE * d.hw;
+  const cx = p.x - p.nx * inset, cy = p.y - p.ny * inset;
+  return { cx, cy, mx: cx + p.nx * reach, my: cy + p.ny * reach, nx: p.nx, ny: p.ny, unit: d.hw };
+}
+
+/** A rider's seat on a long fort (px, titan's frame): along its length in two rows, inside the walls, fixed by id. */
+export function fortSeatPoint(id: number, blocks: number, capacity: number, tr: number): { x: number; y: number } {
+  const d = longFortDims(blocks, capacity, tr);
+  const along = (id * 0.6180339887) % 1;
+  const x = d.cx + d.hl * 0.72 * (2 * along - 1);
+  const room = fortHalfWidthAt(d, x, tr);
+  const row = id % 2 === 0 ? 1 : -1;
+  const jitter = (((id * 0.754877666) % 1) - 0.5) * 0.3;
+  return { x, y: row * room * (0.45 + jitter * 0.5) };
+}
+
+/** Plank strips from a long fort's two ends toward the face and the tail root (same shape as Walkways; tailFrom is the tail end, px, positive). */
+export function longWalkways(blocks: number, capacity: number, tr: number): (Walkways & { tailFrom: number }) | null {
+  const k = walkwayGrowth(blocks, capacity);
+  if (k === 0) return null;
+  const d = longFortDims(blocks, capacity, tr);
+  const headFrom = d.cx + d.hl, tailFrom = -(d.cx - d.hl);
+  return {
+    from: headFrom, tailFrom,
+    head: headFrom + Math.max(0, WALKWAY_HEAD_R * tr - headFrom) * k,
+    tail: -(tailFrom + Math.max(0, -WALKWAY_TAIL_R * tr - tailFrom) * k),
+    half: WALKWAY_HALF_R * tr,
+  };
+}
+
+/**
+ * How the carried fort sways with each stride, in the titan's frame: a sideways shift (px) and a roll (radians), at twice
+ * the stride frequency, scaled by speed (0..1) and zero when standing. Render only.
+ */
+export function fortSway(phase: number, speed: number, tr: number): { dy: number; rot: number } {
+  const v = Math.min(1, Math.max(0, speed));
+  if (v < 0.05) return { dy: 0, rot: 0 };
+  const a = 2 * GAIT_RATE * phase;
+  return { dy: 0.02 * tr * v * Math.sin(a), rot: 0.03 * v * Math.sin(a + 1.2) };
+}
