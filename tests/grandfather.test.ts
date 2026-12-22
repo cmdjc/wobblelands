@@ -4,7 +4,7 @@ import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
 import type { Creature, Fort, Genome, World } from '../src/core/types';
 import { applyCommand } from '../src/sim/commands';
 import {
-  FORM_CAP, GRANDFATHER_SIZE, MAX_GRANDFATHER_FORTS, TITAN_MAX_SIZE, builderGenome, formCap, pinGenome,
+  FORM_CAP, GRANDFATHER_SIZE, MAX_GRANDFATHER_FORTS, GRANDFATHER_CREW, TITAN_MAX_SIZE, builderGenome, formCap, pinGenome,
 } from '../src/sim/forms';
 import { addBuilderCrew, addCreature, addTitan, lifespanTicks, maxAge, maxEnergy } from '../src/sim/lifecycle';
 import {
@@ -404,13 +404,14 @@ describe('many forts', () => {
     for (const n of near) expect(n).toBeGreaterThanOrEqual(3);
   });
 
-  it('a crew of at most 70 boards a grandfather', () => {
+  it('a crew of at most GRANDFATHER_CREW (45) boards a grandfather', () => {
     const w = lab();
     const t = grand(w);
     const f = carried(w, t);
     for (let i = 0; i < 90; i++) builder(w, t.x + (i % 10) * 3, t.y + Math.floor(i / 10) * 3);
     run(w, 3);
-    expect(w.creatures.filter((c) => c.rideOn === t.id).length).toBe(70);
+    expect(w.creatures.filter((c) => c.rideOn === t.id).length).toBe(GRANDFATHER_CREW);
+    expect(GRANDFATHER_CREW).toBeGreaterThan(30);
     expect(f.carrierId).toBe(t.id);
   });
 

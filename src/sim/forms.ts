@@ -55,7 +55,7 @@ export const GRANDFATHER_BUILDERS = 60;
 export const GRANDFATHER_SIZE = 37;
 export const MAX_GRANDFATHER_FORTS = 4;
 /** The most builders that can ride a grandfather. */
-export const GRANDFATHER_CREW = 70;
+export const GRANDFATHER_CREW = 45;
 
 /** The world's limit on a form: the builders' is doubled while a living grandfather carries the crew. */
 export function formCap(world: World, form: Form): number {
