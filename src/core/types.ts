@@ -44,7 +44,7 @@ export const BRAIN_OUTPUTS = [
 ] as const;
 
 export type DeathCause =
-  | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose' | 'mobbed' | 'pricked';
+  | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose' | 'mobbed' | 'pricked' | 'fought';
 
 /** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes; builders are tiny hard-hatted creatures that raise forts; magpies are small blue-black thieves that carry blocks off to a nest; guards are tiny armoured bugs that hatch from big cabbages and bite whoever overgrazes them. */
 export const FORMS = ['blob', 'brute', 'dart', 'titan', 'builder', 'magpie', 'guard'] as const;
@@ -129,6 +129,12 @@ export interface Creature {
   job?: Job;
   /** Which tribe this builder or titan (and anything they breed) belongs to: absent or 0 is the home tribe, 1 the rivals. */
   tribe?: number;
+  /** Builders: the id of the enemy fort being raided; absent when not raiding. */
+  raidId?: number;
+  /** Builders: flees (walks away from the enemy) until this tick, after being beaten below a quarter of its health. */
+  fleeUntil?: number;
+  /** Builders: the tick of the last blow it dealt in a fight (drawn as an angry mark for a few ticks). */
+  fightAt?: number;
 }
 
 /** What a builder crew can do besides raising forts and monuments. */
@@ -166,6 +172,8 @@ export interface Fort {
   wear?: number;
   /** The tribe whose fort this is: absent or 0 is the home tribe, 1 the rivals. */
   tribe?: number;
+  /** A ground fort being taken: the tribe that outnumbers its defenders, and the tick it began. Absent when nobody is. */
+  capture?: { tribe: number; since: number };
 }
 
 /** Giant food: a ham slab (meat) or a cabbage (a plant that regrows). */
@@ -394,8 +402,11 @@ export interface World {
   /** What builder crews have done. Absent in older saves and until they first work. */
   crewStats?: CrewStats;
   /** Set once the rival tribe has arrived (they come at most once): the tick, and their titan's name. Absent in older saves and until then. */
-  rivals?: { arrived: number; name: string };
+  rivals?: { arrived: number; name: string; stats?: RivalStats; raidNews?: number };
 }
+
+/** Running counts of the quarrel between the tribes; created when the first thing happens. */
+export interface RivalStats { raids: number; stolen: number; fights: number; kills: number; captures: number }
 
 /** State of the absurd events that outlives their visual effect. */
 export interface Visitors {

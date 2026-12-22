@@ -8,3 +8,6 @@ export const tribeOf = (x: { tribe?: number } | null | undefined): number => x?.
 
 /** Whether two things belong to the same tribe. */
 export const sameTribe = (a: { tribe?: number } | null | undefined, b: { tribe?: number } | null | undefined): boolean => tribeOf(a) === tribeOf(b);
+
+/** The colour a tribe flies: the home tribe is yellow, the rivals red (the narrator calls them that). */
+export const tribeColour = (tribe: number): string => (tribe === RIVAL_TRIBE ? 'red' : 'yellow');

@@ -10,6 +10,7 @@ import { processStrikes } from './strikes';
 import { riderInstincts } from './builders';
 import { groundInstincts, updateCrews } from './crews';
 import { magpieInstincts } from './magpies';
+import { updateCaptures, updateFights } from './raids';
 import { guardInstincts, hatchGuards, weakBlobsBackAway } from './guards';
 import { growVines } from './vines';
 import { updatePatch } from './patch';
@@ -147,6 +148,8 @@ export function stepWorld(world: World): void {
   }
 
   updateCannons(tick);
+  updateFights(tick);
+  updateCaptures(world);
   processStrikes(tick);
   updateHandover(world);
   resolveDeaths(tick);

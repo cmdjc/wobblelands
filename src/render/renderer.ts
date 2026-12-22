@@ -8,14 +8,18 @@ import type { Creature, World } from '../core/types';
 import {
   clampCamera, panBy, screenToWorld, visibleRect, worldToScreen, zoomAtPoint, type Camera, type View,
 } from './camera';
-import { TAU, drawCreature, stampCreature, type Hats, type Pose } from './creature';
+import { TAU, drawCreature, drawFightMark, stampCreature, type Hats, type Pose } from './creature';
 import { drawEffect } from './effects';
 import { MOTHER_VINE_REACH, VINE_REACH, drawCabbages, drawFood, drawVines } from './food';
 import { drawMonument, monumentRadius } from './legacy';
 import { corpseRadius } from '../sim/food';
-import { drawBlockPile, drawCannons, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
+import { drawBlockPile, drawCannons, drawCaptureBar, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
 import { PUFF_LIFE, createStepFx } from './steps';
+
+/** A fight mark stays over a builder this many ticks after its last blow. */
+const FIGHT_MARK_TICKS = 6;
 import { cannonCount } from '../sim/cannons';
+import { CAPTURE_TICKS } from '../sim/raids';
 import { LOAD_TICKS, fortCapacityOf } from '../sim/crew';
 import { bodyRadius, pickCreature, visionRange } from './pick';
 import { createSpriteCache } from './sprites';
@@ -204,6 +208,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           ctx.translate(0, Math.sin(view.timeMs / 70) * 1.4); // the fort wobbles as they heave
         }
         drawFort(ctx, f, view.timeMs);
+        if (f.capture) drawCaptureBar(ctx, f.x, f.y - 54, (world.tick - f.capture.since) / CAPTURE_TICKS, f.capture.tribe, zoom);
         if (loading) {
           drawLoadBar(ctx, f.x, f.y - 54, (world.tick - f.loadStart!) / LOAD_TICKS);
           ctx.restore();
@@ -271,6 +276,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
         if (pose.lod === 2) drawCreature(ctx, c.genome, pose, hats);
         else stampCreature(ctx, sprites, c.genome, pose, hats);
+        if (c.fightAt !== undefined && world.tick - c.fightAt < FIGHT_MARK_TICKS) drawFightMark(ctx, r, view.timeMs, zoom);
         ctx.restore();
       };
       const riders: Creature[] = [];
