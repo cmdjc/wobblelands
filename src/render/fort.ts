@@ -752,15 +752,28 @@ export function drawLoadBar(ctx: CanvasRenderingContext2D, x: number, y: number,
   ctx.restore();
 }
 
+/** A thin bar over a fort being taken, filling in the attackers' colour (the home tribe's yellow, the rivals' crimson). */
+export function drawCaptureBar(ctx: CanvasRenderingContext2D, x: number, y: number, progress: number, tribe: number, zoom = 1): void {
+  const k = 1 / clamp(zoom, 0.25, 1); // stays readable when zoomed out
+  const w = 44 * k, h = 4 * k;
+  ctx.save();
+  ctx.fillStyle = 'rgba(30,25,15,0.7)';
+  ctx.fillRect(x - w / 2 - k, y - k, w + 2 * k, h + 2 * k);
+  ctx.fillStyle = tribe ? RIVAL_BANNER : '#ffd21f';
+  ctx.fillRect(x - w / 2, y, w * clamp(progress, 0, 1), h);
+  ctx.restore();
+}
+
 /** A faint ring showing how far the fort's shelter reaches. */
 export function drawShelter(ctx: CanvasRenderingContext2D, f: Fort, zoom: number): void {
   const r = shelterRadius(f);
   ctx.save();
-  ctx.fillStyle = 'rgba(255,225,110,0.07)';
+  const rival = tribeOf(f) !== 0;
+  ctx.fillStyle = rival ? 'rgba(220,70,60,0.07)' : 'rgba(255,225,110,0.07)';
   ctx.beginPath();
   ctx.arc(f.x, f.y, r, 0, TAU);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,230,120,0.5)';
+  ctx.strokeStyle = rival ? 'rgba(230,90,80,0.5)' : 'rgba(255,230,120,0.5)';
   ctx.lineWidth = 1.4 / Math.max(zoom, 0.1);
   ctx.setLineDash([6 / Math.max(zoom, 0.1), 5 / Math.max(zoom, 0.1)]);
   ctx.stroke();

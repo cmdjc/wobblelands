@@ -1217,6 +1217,32 @@ function headgear(ctx: CanvasRenderingContext2D, p: Pose, hats: Hats): void {
   }
 }
 
+/** An angry spark over a builder in a fight: a red burst with a dark rim, drawn at the origin (the creature) in world units. */
+export function drawFightMark(ctx: CanvasRenderingContext2D, r: number, timeMs: number, zoom = 1): void {
+  const size = Math.max(r * 0.9, 5 / clamp(zoom, 0.05, 8));
+  const pulse = 1 + 0.2 * Math.sin(timeMs / 60);
+  ctx.save();
+  ctx.translate(0, -r - size * 0.9);
+  ctx.rotate(timeMs / 400);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const rad = (i % 2 ? 0.45 : 1) * size * pulse, a = (i / 16) * TAU;
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad); else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#ffcf2e';
+  ctx.strokeStyle = '#8c1512';
+  ctx.lineWidth = Math.max(size * 0.18, 0.8 / clamp(zoom, 0.05, 8));
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#d8231f';
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 0.32, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Draws one creature centred at the current origin. */
 export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, hats: Hats = {}, shadow = true): void {
   if (p.tribe && g.hue !== RIVAL_HUE) g = { ...g, hue: RIVAL_HUE };

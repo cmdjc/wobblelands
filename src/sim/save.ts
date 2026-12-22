@@ -1,7 +1,7 @@
 /** Save files and replay. Imported files are untrusted, so every field the app reads is checked. */
 import { COLS, HIDDEN, ROWS, WORLD_H, WORLD_W } from '../core/config';
 import { BLOCKS, BRAIN_INPUTS, BRAIN_OUTPUTS, FORMS, GIANTS, JOBS, TERRAIN } from '../core/types';
-import type { DeathCause, EventKind, LoggedCommand, Mood, Settings, Vine, World } from '../core/types';
+import type { DeathCause, EventKind, LoggedCommand, Mood, RivalStats, Settings, Vine, World } from '../core/types';
 import { randomBrain } from './brain';
 import { CANNON_COOLDOWN } from './cannons';
 import { applyCommand, cleanCommand, SETTING_RANGES } from './commands';
@@ -61,7 +61,7 @@ const shape = <T>(fields: { [K in keyof Required<T>]: Check }): Check => (v, p) 
 };
 
 const CAUSES = Object.keys({
-  starved: 0, 'old age': 0, eaten: 0, poisoned: 0, exposure: 0, smitten: 0, meteor: 0, goose: 0, mobbed: 0, pricked: 0,
+  starved: 0, 'old age': 0, eaten: 0, poisoned: 0, exposure: 0, smitten: 0, meteor: 0, goose: 0, mobbed: 0, pricked: 0, fought: 0,
 } satisfies Record<DeathCause, 0>);
 const MOODS = Object.keys({
   idle: 0, eating: 0, attacking: 0, hurt: 0, love: 0, calling: 0, sharing: 0,
@@ -118,6 +118,7 @@ function worldCheck(brainLength: number): Check {
       crownSize: optional(num(0.1, GRANDFATHER_SIZE)), seedNoteAt: optional(tick),
       pack: optional(id), packTarget: optional(id), packUntil: optional(tick), hunter: optional(oneOf([true])), packedAt: optional(tick),
       crewId: optional(id), job: optional(oneOf(JOBS)), tribe: optional(oneOf([1])),
+      raidId: optional(id), fleeUntil: optional(tick), fightAt: optional(tick),
     })),
     food: list(withCheck(shape<World['food'][number]>({
       id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: optional(tick),
@@ -135,6 +136,7 @@ function worldCheck(brainLength: number): Check {
       id, x, y, wood: int(0), stone: int(0), leaf: optional(int(0)), carrierId: nullable(id),
       loaderId: optional(nullable(id)), loadStart: optional(nullable(tick)),
       shots: optional(list(num(-CANNON_COOLDOWN))), wear: optional(share), tribe: optional(oneOf([1])),
+      capture: optional(shape<NonNullable<World['forts'][number]['capture']>>({ tribe: oneOf([0, 1]), since: tick })),
     }))),
     scent: list(share, COLS * ROWS),
     calls: list(shape<World['calls'][number]>({ x, y, from: id, age: tick })),
@@ -179,7 +181,10 @@ function worldCheck(brainLength: number): Check {
     crewStats: optional(shape<NonNullable<World['crewStats']>>({
       plantings: optional(int(0)), waterings: optional(int(0)), deliveries: optional(int(0)), gifts: optional(int(0)), hammers: optional(int(0)),
     })),
-    rivals: optional(shape<NonNullable<World['rivals']>>({ arrived: tick, name: name40 })),
+    rivals: optional(shape<NonNullable<World['rivals']>>({
+      arrived: tick, name: name40, raidNews: optional(tick),
+      stats: optional(shape<RivalStats>({ raids: int(0), stolen: int(0), fights: int(0), kills: int(0), captures: int(0) })),
+    })),
     visitors: shape<World['visitors']>({
       goose: nullable(shape<NonNullable<World['visitors']['goose']>>({ heading: num(), cooldown: num() })),
       souped: list(id),

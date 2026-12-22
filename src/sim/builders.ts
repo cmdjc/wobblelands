@@ -9,6 +9,7 @@ import {
   FORT_GROUND_CAP, FORT_SPACING, maxForts, QUARRY_TICKS, READY_BLOCKS, addBlocks, fortBlocks, scarcest,
 } from './forts';
 import { nearest, steer } from './forms';
+import { ALT_RANGE, crowded, crowdedSpots } from './compete';
 import { cabbageRadius } from './food';
 import { once } from './lifecycle';
 import { active, monumentBlocks } from './legacy';
@@ -38,7 +39,7 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.
 interface Source { kind: Block; x: number; y: number }
 
 /** The nearest forest (wood), rock (stone) and cabbage-patch (leaf) cells around c, by cell centre. */
-function scanSources(world: World, c: Creature, reach = SCAN_CELLS): Record<Block, Source | null> {
+function scanSources(world: World, c: Creature, reach = SCAN_CELLS, avoid?: { x: number; y: number }[]): Record<Block, Source | null> {
   const t = world.terrain;
   const c0 = Math.floor(c.x / CELL), r0 = Math.floor(c.y / CELL);
   const found: Record<Block, Source | null> = { wood: null, stone: null, leaf: null };
@@ -50,10 +51,37 @@ function scanSources(world: World, c: Creature, reach = SCAN_CELLS): Record<Bloc
       const block: Block | null = kind === 'forest' ? 'wood' : kind === 'rock' ? 'stone' : kind === 'patch' ? 'leaf' : null;
       if (!block) continue;
       const d = (x - c.x) ** 2 + (y - c.y) ** 2;
-      if (d < best[block]) { best[block] = d; found[block] = { kind: block, x, y }; }
+      if (d < best[block] && !(avoid && crowded(avoid, x, y))) { best[block] = d; found[block] = { kind: block, x, y }; }
     }
   }
   return found;
+}
+
+/** The distance to the nearest source of any kind in c's scan, or Infinity when there is none. */
+export function nearestSourceDistance(world: World, c: Creature): number {
+  let best = Infinity;
+  const found = scanSources(world, c);
+  for (const k of BLOCKS) { const s = found[k]; if (s) best = Math.min(best, dist(c, s)); }
+  return best;
+}
+
+/**
+ * Rival tribes compete for the same forests and rocks: a source that four or more of the other tribe are already working is
+ * swapped for the nearest free one of the same kind within ALT_RANGE, if there is one. Does nothing without rivals.
+ */
+function avoidCrowds(world: World, c: Creature, sources: Record<Block, Source | null>): Record<Block, Source | null> {
+  const spots = crowdedSpots(world, tribeOf(c));
+  if (spots.length === 0) return sources;
+  let alt: Record<Block, Source | null> | null = null;
+  const out = { ...sources };
+  for (const k of BLOCKS) {
+    const s = sources[k];
+    if (!s || !crowded(spots, s.x, s.y)) continue;
+    alt ??= scanSources(world, c, Math.ceil(ALT_RANGE / CELL), spots);
+    const a = alt[k];
+    if (a && dist(c, a) <= ALT_RANGE) out[k] = a;
+  }
+  return out;
 }
 
 /** Whether c is close enough to a source to work it. */
@@ -229,6 +257,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[], ha
   if (!sources.wood && !sources.stone && !sources.leaf) {
     sources = scanSources(world, c, Math.max(world.terrain.cols, world.terrain.rows));
   }
+  if (world.rivals) sources = avoidCrowds(world, c, sources);
   // Which kind: the old rule (stone while the fort has under half as much stone as wood) comes first; when stone is not
   // called for and leaf is within reach, take the kind among those nearby that the fort has the fewest of (ties wood,
   // stone, leaf); otherwise wood before stone. Leaf is only ever taken where the patch is within the builder's scan.

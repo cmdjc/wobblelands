@@ -21,6 +21,7 @@ import { hungryNow } from './motion';
 import { isMother } from './mother';
 import { fortSlot } from './titanbody';
 import { sproutBaby } from './vines';
+import { raidInstincts } from './raids';
 import { tribeOf } from './tribe';
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
@@ -410,6 +411,7 @@ function haulInstincts(world: World, c: Creature, nearFood: Food[], team: Creatu
 
 /** The ground builder's rules: in a team, jobs and formation on top of the old block work; alone, the old block work. */
 export function groundInstincts(world: World, c: Creature, nearFood: Food[]): void {
+  if (world.rivals && raidInstincts(world, c)) return;
   const team = teamOf(world, c);
   if (!team || c.carrying && jobOf(world, c) !== 'haul') return builderInstincts(world, c, nearFood);
   if (hungryNow(c, BUILDER_HUNGRY) || (c.work ?? 0) < 0) return builderInstincts(world, c, nearFood);

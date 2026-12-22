@@ -97,6 +97,12 @@ const DEATHS: Record<DeathCause | 'unknown', string[]> = {
     {actor} went in for lunch and came out as a cautionary tale. The leaves had barbs.
     The cabbage had thorns. {actor} had an appetite. These two facts did not get along.
     {actor} has died of a salad. A thorny, determined salad.`),
+  fought: pool(`
+    {actor} has died in a disagreement over blocks. The blocks were not worth it, and nobody is going to say so.
+    After {age}, {actor} lost a brawl with a builder in the wrong colour hat.
+    {actor} went to defend a fort, or to rob one, and was out-hammered.
+    {actor} has fallen in a fight between very small people with very small mallets.
+    The quarrel over the fort has claimed {actor}. The fort is, as ever, unmoved.`),
   mobbed: pool(`
     {actor} has been brought down by a crowd. It took all of them and most of the afternoon.
     After {age}, {actor} is defeated by sheer numbers and a very rude queue.
@@ -115,7 +121,7 @@ const DEATHS: Record<DeathCause | 'unknown', string[]> = {
 
 /** How often a death is worth a line; unlisted causes always are. */
 const DEATH_KEEP: Partial<Record<DeathCause | 'unknown', number>> = {
-  starved: 0.12, 'old age': 0.25, eaten: 0.12, poisoned: 0.3, exposure: 0.2, meteor: 0.35, pricked: 0.4, unknown: 0.2,
+  starved: 0.12, 'old age': 0.25, eaten: 0.12, poisoned: 0.3, exposure: 0.2, meteor: 0.35, pricked: 0.4, fought: 0.6, unknown: 0.2,
 };
 
 const KILL = pool(`
@@ -340,6 +346,21 @@ const STEAL_AGAIN = pool(`
   A pile is a little smaller than it was. {actor} is, as ever, innocent.
   The builders have counted their blocks twice. {actor} has counted them three times, and has some.
   {actor} adds to a nest that is no longer strictly a nest but a small and illegal quarry.`);
+
+const STEAL_RIVALS = pool(`
+  A {target} builder has walked off with a block from the other tribe's fort. The fort has noticed, and so has everyone else.
+  The {target} tribe is stealing. {actor} has a block that was not theirs this morning, and a look of complete innocence.
+  {actor} of the {target} tribe has carried a block home from the neighbours. Relations are described as "frank".
+  Theft between tribes has begun. {actor}, in {target}, would like it known that it was a loan.
+  A block is missing from one fort and present in another. {actor} wears {target} and is whistling.
+  The {target} tribe has found out that someone else's blocks are the same as your own, only free. {actor} leads the way.`);
+
+const BUILD_CAPTURE = pool(`
+  The fort is now under new management. The management is {target}.
+  A fort has changed hands and kept all its blocks. It is now flying {target}, and nobody asked the fort.
+  The {target} tribe has walked into a fort in numbers and stayed. The old tenants have been asked to leave, in a loud voice.
+  Possession is nine-tenths of the law, and the {target} tribe now has all ten tenths, in the form of a fort.
+  The walls are the same walls. The banner is {target}. The builders inside have changed, and they were not consulted.`);
 
 const BUILD_FIRST = pool(`
   {actor} has set down the first block in the world. The foremen have unionised on the spot.
@@ -753,8 +774,8 @@ function templates(event: SimEvent): [string[], number] {
     case 'patch': return [PATCH_FORMED, 1];
     case 'season': return [event.detail && Object.hasOwn(SEASONS, event.detail) ? SEASONS[event.detail] : SEASONS.spring, 1];
     case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
-    case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
-    case 'build': return [event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
+    case 'steal': return [event.detail === 'rivals' ? STEAL_RIVALS : event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
+    case 'build': return [event.detail === 'capture' ? BUILD_CAPTURE : event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
 
@@ -803,6 +824,10 @@ const EPITAPHS: Record<DeathCause | 'unknown', string[]> = {
     A cabbage did it, with thorns, which seems unfair on a salad.
     They were pricked to death by an outer leaf.
     The cabbage fought back, and for once it won.`),
+  fought: pool(`
+    They fell in a fight over a fort, which was not even a very good fort.
+    A builder from the other tribe did it, with a mallet, and a grievance.
+    They died as they lived: arguing about blocks.`),
   mobbed: pool(`
     They were mobbed, by a crowd that could not have done it alone.
     A mob did it, one small bite at a time.

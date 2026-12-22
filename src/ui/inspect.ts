@@ -35,6 +35,18 @@ export function crewLine(world: World, me: Creature): string {
     return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}`;
   }
   if (me.form !== 'builder') return '';
+  return crewTail(world, me) + quarrelTail(world, me);
+}
+
+/** What a builder is doing about the other tribe: running away, fighting or raiding. */
+function quarrelTail(world: World, me: Creature): string {
+  if (me.fleeUntil !== undefined && me.fleeUntil > world.tick) return ' · 🏃 running away';
+  if (me.fightAt !== undefined && world.tick - me.fightAt < 6) return ' · ⚔ fighting';
+  if (me.raidId !== undefined) return ' · 🏴 raiding an enemy fort';
+  return '';
+}
+
+function crewTail(world: World, me: Creature): string {
   const team = teamOf(world, me);
   if (team) {
     const job = jobOf(world, me);
