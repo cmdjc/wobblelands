@@ -11,7 +11,7 @@ import { CABBAGE_BITE, MOTHER_BITE_CAP, cabbageSize, foodReach } from './food';
 import {
   BRUTE_ARMOUR, BRUTE_BITE, MAX_SPEED, maxTurn, moveCostFactor, stompDamage, titanSpeedScale, titanUpkeep, BRUTE_BREED_WAIT, DART_FRAGILE, formCap, PACK_BITE, PACK_SIZE, SNACK_HUNGER, TITAN_SIZE, dartsAround, isHostile, isPrey, mobNeeded, type Mob,
 } from './forms';
-import { inShelter, SHELTER_DAMAGE } from './forts';
+import { inShelter, SHELTER_DAMAGE, wearBite } from './forts';
 import { biteOf, isThorned, thornDamage } from './guards';
 import { crossover, genomeDistance } from './genome';
 import { inherit, maxEnergy, once, radiusOf, type NewCreature } from './lifecycle';
@@ -265,6 +265,7 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   c.mood = 'attacking';
   const wound = Math.min(damage, target.health);
   hurt(tick, target, damage, target.form === 'titan' ? 'mobbed' : 'eaten');
+  if (target.form === 'titan' && damage > 0) wearBite(tick.world, target.id);
   // A transfer, not new energy: what the biter gains the bitten loses.
   // Brutes and darts are proper meals for whoever manages to catch them, whatever the biter's usual diet.
   const appetite = c.form === 'titan' || c.form === 'guard' ? 0 : target.form === 'blob' ? c.genome.diet : Math.max(c.genome.diet, 0.5);

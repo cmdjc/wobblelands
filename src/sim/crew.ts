@@ -203,6 +203,8 @@ function topple(world: World, f: Fort, crew: Creature[], quiet = false): void {
     const reach = 25 + ((i * 17) % 50);
     const at = dryPlace(world, spot.x, spot.y, spot.x + Math.cos(angle) * reach, spot.y + Math.sin(angle) * reach);
     b.rideOn = null;
+    delete b.crewId;
+    delete b.job;
     b.x = at.x;
     b.y = at.y;
     b.carrying = null;
@@ -340,7 +342,8 @@ export function updateCrew(world: World): void {
     }
     // Builders that walk up to a titan with a fort climb on too (newborns, stragglers).
     for (const b of builders) {
-      if (b.rideOn == null && b.health > 0 && dist(b, t) <= r + LOAD_REACH && (riders.get(t.id)?.length ?? 0) < crewCap(t)) {
+      // (A haul team keeps off the titan: it ferries blocks up the rope instead.)
+      if (b.rideOn == null && b.health > 0 && b.job !== 'haul' && dist(b, t) <= r + LOAD_REACH && (riders.get(t.id)?.length ?? 0) < crewCap(t)) {
         b.rideOn = t.id;
         let list = riders.get(t.id);
         if (!list) riders.set(t.id, (list = []));
@@ -354,10 +357,11 @@ export function updateCrew(world: World): void {
     const n = slotOf.get(id) ?? 0;
     for (const b of list) {
       const s = t.grandfather && n > 0 ? fortSeat(b.id, r, t.heading, b.id % n) : seat(b.id, r, t.heading);
+      if ((b.work ?? 0) < 0) b.work = (b.work ?? 0) + 1;
+      if (b.crewId !== undefined) continue; // a maintenance team walks the wall (see crews.ts)
       b.x = t.x + s.dx;
       b.y = t.y + s.dy;
       b.speed = 0;
-      if ((b.work ?? 0) < 0) b.work = (b.work ?? 0) + 1;
     }
   }
 
@@ -376,7 +380,7 @@ export function updateCrew(world: World): void {
     const capacity = fortCapacityOf(t);
     let ground: ReturnType<typeof quarryAround> | null = null;
     for (const b of crew) {
-      if ((world.tick + b.id) % MARKET_TICKS !== 0 || fortBlocks(f) >= capacity || b.energy < 1) continue;
+      if ((world.tick + b.id) % MARKET_TICKS !== 0 || fortBlocks(f) >= capacity || b.energy < 1 || b.job === 'maintain') continue;
       ground ??= quarryAround(world, t);
       // The old rule (stone while stone is under half the wood), else the kind the fort has the fewest of.
       const offered = BLOCKS.filter((k) => ground![k]);

@@ -393,6 +393,21 @@ const BUILD_MONUMENT = pool(`
   The memorial to {actor} is done. The builders stand back, admire it and then ask what else needs lifting.
   There is now a statue of {actor} in the valley. It has the right shape and, for once, none of the appetite.`);
 
+const JOB_MAINTAIN = pool(`
+  {actor} and two or three others are walking the wall of {target}'s fort with hammers. Nothing is broken yet; they are looking.
+  A repair crew has taken over the fort on {target}'s back. They hammer, step back, nod, and hammer something else.
+  {actor} leads a maintenance crew round {target}'s fort, tapping each plank to see which one is lying.`);
+
+const JOB_FARM = pool(`
+  {actor} and friends have taken up farming. They have no plans for the cabbages beyond being near them in a purposeful way.
+  A farming crew, led by {actor}, is watering a seedling. The seedling has made no promises.
+  {actor} has planted a cabbage. The crew now stands around it, as if that speeds anything up.`);
+
+const JOB_HAUL = pool(`
+  {actor}'s crew are hauling blocks up to {target}'s fort by rope. {target} has not been asked and is not helping.
+  Up goes a block, down goes a builder, and a rope hangs from {target} like a very long opinion.
+  A haul team, led by {actor}, is ferrying blocks to {target}. Everyone is very serious about the rope.`);
+
 const BUILD_FUNERAL = pool(`
   The builders have heard that {actor} is gone, and are measuring up a spot for something suitably large.
   {actor} has fallen. A small, hard-hatted funeral is being organised, mostly by clipboard.
@@ -733,7 +748,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'season': return [event.detail && Object.hasOwn(SEASONS, event.detail) ? SEASONS[event.detail] : SEASONS.spring, 1];
     case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
     case 'steal': return [event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
-    case 'build': return [event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
+    case 'build': return [event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
 

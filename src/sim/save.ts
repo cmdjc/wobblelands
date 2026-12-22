@@ -1,6 +1,6 @@
 /** Save files and replay. Imported files are untrusted, so every field the app reads is checked. */
 import { COLS, HIDDEN, ROWS, WORLD_H, WORLD_W } from '../core/config';
-import { BLOCKS, BRAIN_INPUTS, BRAIN_OUTPUTS, FORMS, GIANTS, TERRAIN } from '../core/types';
+import { BLOCKS, BRAIN_INPUTS, BRAIN_OUTPUTS, FORMS, GIANTS, JOBS, TERRAIN } from '../core/types';
 import type { DeathCause, EventKind, LoggedCommand, Mood, Settings, Vine, World } from '../core/types';
 import { randomBrain } from './brain';
 import { CANNON_COOLDOWN } from './cannons';
@@ -117,6 +117,7 @@ function worldCheck(brainLength: number): Check {
       grandfather: optional(oneOf([true])), fedSince: optional(nullable(tick)), crownedAt: optional(tick),
       crownSize: optional(num(0.1, GRANDFATHER_SIZE)), seedNoteAt: optional(tick),
       pack: optional(id), packTarget: optional(id), packUntil: optional(tick), hunter: optional(oneOf([true])), packedAt: optional(tick),
+      crewId: optional(id), job: optional(oneOf(JOBS)),
     })),
     food: list(withCheck(shape<World['food'][number]>({
       id, kind: oneOf(['plant', 'meat']), giant: optional(oneOf(GIANTS)), x, y, energy: num(), toxicity: share, age: optional(tick),
@@ -133,7 +134,7 @@ function worldCheck(brainLength: number): Check {
     forts: optional(list(shape<World['forts'][number]>({
       id, x, y, wood: int(0), stone: int(0), leaf: optional(int(0)), carrierId: nullable(id),
       loaderId: optional(nullable(id)), loadStart: optional(nullable(tick)),
-      shots: optional(list(num(-CANNON_COOLDOWN))),
+      shots: optional(list(num(-CANNON_COOLDOWN))), wear: optional(share),
     }))),
     scent: list(share, COLS * ROWS),
     calls: list(shape<World['calls'][number]>({ x, y, from: id, age: tick })),
@@ -142,7 +143,7 @@ function worldCheck(brainLength: number): Check {
       targetId: optional(id), gunnerId: optional(id), shooterId: optional(id), due: tick,
     }))),
     effects: list(shape<World['effects'][number]>({
-      kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain', 'dust', 'cannonball']), x, y,
+      kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain', 'dust', 'cannonball', 'drops', 'rope']), x, y,
       tx: optional(x), ty: optional(y), radius: num(0, 1000), age: tick, duration: tick,
     })),
     species: list(shape<World['species'][number]>({
@@ -175,6 +176,9 @@ function worldCheck(brainLength: number): Check {
       id, name: name40, born: tick, died: optional(tick), cause: optional(oneOf(CAUSES)),
       size: num(0.1, 100), babies: int(0), kills: int(0), forts: int(0), grandfather: optional(oneOf([true])),
     }), undefined, 200)),
+    crewStats: optional(shape<NonNullable<World['crewStats']>>({
+      plantings: optional(int(0)), waterings: optional(int(0)), deliveries: optional(int(0)), gifts: optional(int(0)), hammers: optional(int(0)),
+    })),
     visitors: shape<World['visitors']>({
       goose: nullable(shape<NonNullable<World['visitors']['goose']>>({ heading: num(), cooldown: num() })),
       souped: list(id),

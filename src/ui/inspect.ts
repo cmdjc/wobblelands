@@ -1,5 +1,7 @@
 import { GRANDFATHER_SIZE, MAX_GRANDFATHER_FORTS, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from '../sim/forms';
 import { carriedForts } from '../sim/crew';
+import { crewRole, jobOf, teamOf } from '../sim/crews';
+import { wearOf } from '../sim/forts';
 import { GENE_RANGES } from '../sim/genome';
 import { lifespanTicks } from '../sim/lifecycle';
 import { obituary } from '../flavor/narrator';
@@ -23,6 +25,27 @@ const MOODS: Record<Mood, string> = {
 const MAX_LINKS = 12;
 
 interface View { id: number; alive: boolean; el: HTMLElement; update(w: World, c?: Creature): void }
+
+/** The crew a builder works in, or the wear on the fort a titan carries, as a short tail for the tally line. */
+export function crewLine(world: World, me: Creature): string {
+  if (me.form === 'titan') {
+    const forts = carriedForts(world, me);
+    if (forts.length === 0) return '';
+    const wear = Math.max(...forts.map(wearOf));
+    return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}`;
+  }
+  if (me.form !== 'builder') return '';
+  const team = teamOf(world, me);
+  if (team) {
+    const job = jobOf(world, me);
+    return ` · 👷 ${crewRole(world, me) === 'foreman' ? 'Foreman' : 'Crew member'} of ${team.length}, ${job ? job : 'on block work'}`;
+  }
+  if (me.job === 'maintain' && me.crewId !== undefined) {
+    const n = world.creatures.reduce((k, o) => k + (o.rideOn === me.rideOn && o.job === 'maintain' && o.crewId === me.crewId ? 1 : 0), 0);
+    return ` · 👷 ${me.id === me.crewId ? 'Foreman' : 'Crew member'} of ${n}, maintain`;
+  }
+  return '';
+}
 
 export function inspectPanel(c: Controller, toast: (m: string) => void) {
   const el = h('section', { class: 'inspect' });
@@ -152,7 +175,7 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
           const crew = world.creatures.reduce((n, o) => n + (o.rideOn === me.id ? 1 : 0), 0);
           grandfather = ` · 👑 Grandfather: ${carriedForts(world, me).length}/${MAX_GRANDFATHER_FORTS} forts, ${crew} crew`;
         }
-        setText(tally, `🍽 ${me.meals} meals · 🐣 ${me.children} children · 🗡 ${me.kills} kills${rec ? ` · 🏰 ${rec.forts} forts carried` : ''}${grandfather}`);
+        setText(tally, `🍽 ${me.meals} meals · 🐣 ${me.children} children · 🗡 ${me.kills} kills${rec ? ` · 🏰 ${rec.forts} forts carried` : ''}${grandfather}${crewLine(world, me)}`);
         vision.classList.toggle('on', c.showVision());
         follow.classList.toggle('on', c.following() === id);
         protect.classList.toggle('on', me.protected);
