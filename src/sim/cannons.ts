@@ -29,6 +29,8 @@ export function cannonCooldown(f: Fort): number {
 export const CANNON_RANGE = 220;
 /** Health a cannonball takes, brutes' armour or not. */
 export const CANNON_DAMAGE = 0.12;
+/** Health a cannonball takes from a titan (the other tribe's): less than a brute's, or a duel of two titans would be over in a minute. */
+export const CANNON_TITAN_DAMAGE = 0.06;
 /** A carnivore below this share of its energy is hungry enough to be shot. */
 export const CANNON_HUNGRY = 0.6;
 /** A ball lands harmlessly unless its target is within this many units of the aimed point. */
@@ -194,7 +196,7 @@ export function strikeCannon(tick: Tick, s: Strike): void {
   if (!target || target.health <= 0 || dist(target, s) > CANNON_HIT_RADIUS) return;
   // No friendly fire: a ball never hurts the tribe that fired it.
   if ((target.form === 'titan' || target.form === 'builder') && tribeOf(target) === tribeOf(s)) return;
-  target.health = Math.max(target.protected ? 0.1 : 0, target.health - CANNON_DAMAGE);
+  target.health = Math.max(target.protected ? 0.1 : 0, target.health - (target.form === 'titan' ? CANNON_TITAN_DAMAGE : CANNON_DAMAGE));
   target.mood = 'hurt';
   if (target.health > 0) return;
   tick.causes.set(target.id, 'eaten');

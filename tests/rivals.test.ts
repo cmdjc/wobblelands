@@ -3,7 +3,7 @@ import { HIDDEN, WORLD_H, WORLD_W } from '../src/core/config';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
 import type { Creature, Fort, Genome, Monument, World } from '../src/core/types';
 import { CANNONBALL_FLIGHT } from '../src/core/config';
-import { CANNON_COOLDOWN, CANNON_DAMAGE, CANNON_RANGE, isCannonTarget, strikeCannon, updateCannons } from '../src/sim/cannons';
+import { CANNON_COOLDOWN, CANNON_DAMAGE, CANNON_TITAN_DAMAGE, CANNON_RANGE, isCannonTarget, strikeCannon, updateCannons } from '../src/sim/cannons';
 import { LOAD_TICKS, fortCapacity, loadTarget, updateHandover } from '../src/sim/crew';
 import { formTeams, teamOf } from '../src/sim/crews';
 import { maybeArrival } from '../src/sim/disasters';
@@ -358,13 +358,13 @@ describe('cannons across tribes', () => {
     expect(kin.health).toBe(1);
     const foe = titan(w, 1200, 1100, 1);
     strikeCannon(tick(w), { ...s, x: foe.x, y: foe.y, targetId: foe.id });
-    expect(foe.health).toBeCloseTo(1 - CANNON_DAMAGE, 5);
+    expect(foe.health).toBeCloseTo(1 - CANNON_TITAN_DAMAGE, 5);
   });
   it('shooting a rival titan dead credits the gunner and announces a cannon kill', () => {
     const w = lab();
     const { t, crew } = crewed(w, 1000, 800, 0, 30, 3);
     const foe = titan(w, 1000 + radiusOf(t.genome) + 120, 800, 1);
-    foe.health = CANNON_DAMAGE / 2;
+    foe.health = CANNON_TITAN_DAMAGE / 2;
     run(w, flight);
     expect(w.creatures.includes(foe)).toBe(false);
     const ev = w.events.find((e) => e.kind === 'kill' && e.detail === 'cannon' && e.targetId === foe.id);

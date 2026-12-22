@@ -447,8 +447,8 @@ function builder(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   }
   if (p.tribe) armband(ctx, p.lod);
   // the hard hat: a dome, a brim at the front and a ridge
-  ctx.fillStyle = '#ffd21f';
-  ctx.strokeStyle = '#6b4e00';
+  ctx.fillStyle = p.tribe ? RIVAL_BANNER : '#ffd21f';
+  ctx.strokeStyle = p.tribe ? '#4a0a08' : '#6b4e00';
   ctx.lineWidth = 0.14;
   ctx.beginPath();
   ctx.ellipse(0.28, 0, 0.18, 0.78, 0, 0, TAU);
@@ -456,7 +456,7 @@ function builder(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   ctx.stroke();
   ring(ctx, -0.1, 0, 0.72);
   if (p.lod > 0) {
-    ctx.strokeStyle = '#e0a800';
+    ctx.strokeStyle = p.tribe ? '#8c1512' : '#e0a800';
     ctx.lineWidth = 0.12;
     ctx.beginPath();
     ctx.moveTo(-0.7, 0);
@@ -1259,7 +1259,7 @@ export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, 
       ctx.restore();
     } else if (p.form === 'builder') {
       ring(ctx, 0, 0, 1.08);
-      ctx.fillStyle = '#ffd21f';
+      ctx.fillStyle = p.tribe ? RIVAL_BANNER : '#ffd21f';
       ring(ctx, 0, -0.1, 0.7);
     } else {
       ring(ctx, 0, 0, 1.08);
