@@ -96,6 +96,18 @@ Baron von Boulder, Maureen of the Meadows, Brian the Tectonic, Sir Reginald Slow
 Pamela Pondercrush, Professor Plod, Nigel the Considerable, Lady Moss-a-Lot, Terence the Tall-ish, Baroness Bulk, Mr Thump, Edna Earthshaker,
 Captain Clump, Sheila the Substantial, Humphrey Heavyfoot, Granny Granite, Cuthbert the Colossal, Deirdre the Dependable, Percival Plodsworth, Wilfred the Wide`);
 
+/** Twenty deadpan names for the rival tribe's titans. */
+export const RIVAL_NAMES = words(`
+Barnaby the Unbothered, Lady Imogen Overshadow, Gareth of the Other Side, Mr Pemberton-Stomp, Dame Prudence Plodmore,
+Sir Reginald the Second, Humbert the Adequate, Baroness Ennui, Cecil the Neighbourly, Philippa Pavingstone,
+Lord Hector Heavy-Handed, Mildred the Unavoidable, Rupert of Elsewhere, Duchess Dolores Dull, Montague the Moderately Menacing,
+Agatha Underpass, Lionel the Lateral, Sir Cuthbert Rivalry, Mrs Winifred Wideload, Ignatius the Impartial`);
+
+/** Deterministic: same (seed, id) gives the same rival titan name. */
+export function rivalName(seed: string, id: number): string {
+  return pick(stream(`rival:${seed}:${id}`), RIVAL_NAMES);
+}
+
 /** Deterministic: same (seed, id) gives the same titan name. */
 export function titanName(seed: string, id: number): string {
   return pick(stream(`titan:${seed}:${id}`), TITAN_NAMES);

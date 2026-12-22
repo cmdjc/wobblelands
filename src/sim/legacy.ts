@@ -17,7 +17,7 @@ export const recordOf = (world: World, id: number): TitanRecord | undefined => w
 /** A newborn titan enters the hall of fame. */
 export function startRecord(world: World, c: Creature): void {
   const list = (world.titanRecords ??= []);
-  list.push({ id: c.id, name: c.name, born: world.tick, size: c.genome.size, babies: 0, kills: 0, forts: 0 });
+  list.push({ id: c.id, name: c.name, born: world.tick, size: c.genome.size, babies: 0, kills: 0, forts: 0, ...(c.tribe ? { tribe: c.tribe } : {}) });
   while (list.length > MAX_RECORDS) {
     // The oldest of the dead go first; if everyone is alive, the oldest.
     let drop = list.findIndex((r) => r.died !== undefined);
@@ -66,7 +66,7 @@ export function titanDied(world: World, c: Creature, cause: DeathCause): void {
   }
   const list = (world.monuments ??= []);
   const at = dryNear(world, c.x, c.y);
-  list.push({ id: world.nextId++, x: at.x, y: at.y, name: c.name, size: c.genome.size, blocks: 0, built: false, born: world.tick, ...(c.grandfather ? { grandfather: true as const } : {}) });
+  list.push({ id: world.nextId++, x: at.x, y: at.y, name: c.name, size: c.genome.size, blocks: 0, built: false, born: world.tick, ...(c.grandfather ? { grandfather: true as const } : {}), ...(c.tribe ? { tribe: c.tribe } : {}) });
   while (list.length > MAX_MONUMENTS) {
     // Over the cap: an unbuilt site goes before a finished landmark, the oldest first.
     let drop = list.findIndex((m, i) => !m.built && i < list.length - 1);

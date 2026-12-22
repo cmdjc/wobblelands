@@ -16,6 +16,7 @@ import { hungryNow } from './motion';
 import { MOTHER_FORT_NEAR, MOTHER_FORT_SEEK, nearestMother } from './mother';
 import { visionRange } from './senses';
 import { terrainAt } from './terrain';
+import { tribeOf } from './tribe';
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
 
@@ -117,10 +118,10 @@ function monumentFor(world: World, c: Creature): Monument | null {
   let bestD = MONUMENT_SEEK;
   for (const m of list) {
     const d = dist(c, m);
-    if (d <= bestD && active(world, m)) [best, bestD] = [m, d];
+    if (d <= bestD && tribeOf(m) === tribeOf(c) && active(world, m)) [best, bestD] = [m, d];
   }
   if (!best) return null;
-  for (const f of world.forts) if (f.carrierId === null && fortBlocks(f) < READY_BLOCKS && dist(c, f) <= MONUMENT_SEEK) return null;
+  for (const f of world.forts) if (f.carrierId === null && tribeOf(f) === tribeOf(c) && fortBlocks(f) < READY_BLOCKS && dist(c, f) <= MONUMENT_SEEK) return null;
   return best;
 }
 
@@ -183,7 +184,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[], ha
     return;
   }
 
-  const open = world.forts.filter((f) => f.carrierId === null && fortBlocks(f) < FORT_GROUND_CAP);
+  const open = world.forts.filter((f) => f.carrierId === null && tribeOf(f) === tribeOf(c) && fortBlocks(f) < FORT_GROUND_CAP);
   const monument = monumentFor(world, c);
   // 2. Carrying: take it to the monument being raised, else the nearest fort with room, or start one.
   if (c.carrying && monument) {
@@ -198,7 +199,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[], ha
     if (!target) {
       const site = world.forts.length < maxForts(world) ? fortSite(world, c) : null;
       if (!site) return; // nowhere to put it: wander
-      target = { id: world.nextId++, x: site.x, y: site.y, wood: 0, stone: 0, leaf: 0, carrierId: null };
+      target = { id: world.nextId++, x: site.x, y: site.y, wood: 0, stone: 0, leaf: 0, carrierId: null, ...(c.tribe ? { tribe: c.tribe } : {}) };
       world.forts.push(target);
     }
     if (dist(c, target) <= FORT_REACH) {
@@ -211,7 +212,7 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[], ha
   // 3. Fetch a block, unless there is no fort that could take it. (A hauler fetches for the fort on a titan's back.)
   if (!haulFort && !monument && open.length === 0 && world.forts.length >= maxForts(world)) return;
   // A monument is a stone titan: stone first.
-  const home = haulFort ?? (monument ? null : nearest(c, world.forts.filter((f) => f.carrierId === null)));
+  const home = haulFort ?? (monument ? null : nearest(c, world.forts.filter((f) => f.carrierId === null && tribeOf(f) === tribeOf(c))));
   const wantStone = monument ? true : !!home && home.stone * 2 < home.wood;
 
   const pile = nearest(c, world.blocks.filter((p) => dist(c, p) <= visionRange(c)));

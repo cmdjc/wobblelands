@@ -26,7 +26,13 @@ export interface Pose {
   carrying?: Block | null; // a builder's or magpie's load
   building?: boolean;      // a builder hammering a block into place
   tending?: boolean;       // a builder on a farm crew, carrying a watering can
+  tribe?: number;          // 1: the rival tribe, drawn crimson (builders with an armband); absent or 0: the home tribe
 }
+
+/** The rival tribe's body hue, deep crimson, and the colours of its armbands and banners. */
+export const RIVAL_HUE = 352;
+export const RIVAL_BANNER = '#c8201e';
+export const RIVAL_BANNER_TRIM = '#fff4d6';
 export interface Hats { crown?: boolean; patch?: boolean; party?: boolean; halo?: boolean }
 
 /** Sprite half-edge in body radii: room for spikes and ears. */
@@ -38,13 +44,13 @@ const SPRITE_R = 18;   // body radius in sprite pixels
  * Facing right in the sprite; the caller's origin is the creature.
  */
 export function stampCreature(ctx: CanvasRenderingContext2D, sprites: SpriteCache, g: Genome, p: Pose, hats: Hats): void {
-  const hue = (Math.round(g.hue / 10) % 36) * 10;
+  const hue = p.tribe ? RIVAL_HUE : (Math.round(g.hue / 10) % 36) * 10;
   const diet = Math.round(g.diet * 5) / 5;
   const sense = g.sense > 1.25 ? 1.6 : 0.9;
   const youth = p.youth > 0.5 ? 1 : 0;
   const patch = !!hats.patch && p.lod === 1;
   const edge = Math.ceil(SPRITE_R * SPRITE_REACH * 2);
-  const sprite = sprites(`c${p.lod}|${p.form ?? 'blob'}|${hue}|${diet}|${sense}|${youth}|${patch}|${p.carrying ?? ''}|${p.grandfather ? 'g' : ''}`, edge, (s) => {
+  const sprite = sprites(`c${p.lod}|${p.form ?? 'blob'}|${hue}|${diet}|${sense}|${youth}|${patch}|${p.carrying ?? ''}|${p.grandfather ? 'g' : ''}|${p.tribe ? 't' : ''}`, edge, (s) => {
     drawCreature(s, { ...g, hue, diet, sense }, { ...p, r: SPRITE_R, heading: 0, phase: 1, youth, health: 1 }, { patch }, false);
   });
   const half = (edge / 2) * (p.r / SPRITE_R);
@@ -389,6 +395,29 @@ function load(ctx: CanvasRenderingContext2D, kind: Block, x: number, y: number):
 }
 
 /** A tiny round builder in a yellow hard hat, nose to the right. */
+/** A rival builder's armband: a cream band round the middle with a crimson stripe, seen from above. */
+function armband(ctx: CanvasRenderingContext2D, lod: 0 | 1 | 2): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, 1.0, 0, TAU);
+  ctx.clip();
+  ctx.fillStyle = RIVAL_BANNER_TRIM;
+  ctx.fillRect(-0.66, -1.1, 0.56, 2.2);
+  ctx.fillStyle = RIVAL_BANNER;
+  ctx.fillRect(-0.5, -1.1, 0.24, 2.2);
+  ctx.restore();
+  if (lod > 0) {
+    ctx.strokeStyle = '#3a0e0c';
+    ctx.lineWidth = 0.08;
+    ctx.beginPath();
+    ctx.moveTo(-0.66, -0.75);
+    ctx.lineTo(-0.66, 0.75);
+    ctx.moveTo(-0.1, -0.99);
+    ctx.lineTo(-0.1, 0.99);
+    ctx.stroke();
+  }
+}
+
 function builder(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   const c = colours(g, p.health);
   const full = p.lod === 2;
@@ -416,9 +445,10 @@ function builder(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
       disc(ctx, 0.68, side * 0.32, 0.1);
     }
   }
+  if (p.tribe) armband(ctx, p.lod);
   // the hard hat: a dome, a brim at the front and a ridge
-  ctx.fillStyle = '#ffd21f';
-  ctx.strokeStyle = '#6b4e00';
+  ctx.fillStyle = p.tribe ? RIVAL_BANNER : '#ffd21f';
+  ctx.strokeStyle = p.tribe ? '#4a0a08' : '#6b4e00';
   ctx.lineWidth = 0.14;
   ctx.beginPath();
   ctx.ellipse(0.28, 0, 0.18, 0.78, 0, 0, TAU);
@@ -426,7 +456,7 @@ function builder(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
   ctx.stroke();
   ring(ctx, -0.1, 0, 0.72);
   if (p.lod > 0) {
-    ctx.strokeStyle = '#e0a800';
+    ctx.strokeStyle = p.tribe ? '#8c1512' : '#e0a800';
     ctx.lineWidth = 0.12;
     ctx.beginPath();
     ctx.moveTo(-0.7, 0);
@@ -1189,6 +1219,7 @@ function headgear(ctx: CanvasRenderingContext2D, p: Pose, hats: Hats): void {
 
 /** Draws one creature centred at the current origin. */
 export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, hats: Hats = {}, shadow = true): void {
+  if (p.tribe && g.hue !== RIVAL_HUE) g = { ...g, hue: RIVAL_HUE };
   ctx.save();
   ctx.scale(p.r, p.r);
   ctx.lineJoin = 'round';
@@ -1228,7 +1259,7 @@ export function drawCreature(ctx: CanvasRenderingContext2D, g: Genome, p: Pose, 
       ctx.restore();
     } else if (p.form === 'builder') {
       ring(ctx, 0, 0, 1.08);
-      ctx.fillStyle = '#ffd21f';
+      ctx.fillStyle = p.tribe ? RIVAL_BANNER : '#ffd21f';
       ring(ctx, 0, -0.1, 0.7);
     } else {
       ring(ctx, 0, 0, 1.08);

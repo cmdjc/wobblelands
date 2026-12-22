@@ -158,10 +158,10 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
       id, alive: true, el: root,
       update(world, me) {
         if (!me) return;
-        const key = me.form + JSON.stringify(me.genome);
+        const key = me.form + (me.tribe ?? 0) + JSON.stringify(me.genome);
         if (key !== faceKey) {
           faceKey = key;
-          face.replaceChildren(portrait(me.genome, 76, me.form));
+          face.replaceChildren(portrait(me.genome, 76, me.form, me.tribe ?? 0));
         }
         setText(mood, MOODS[me.mood] ?? me.mood);
         setText(age, `${formatDuration(me.age)} old${me.form === 'titan' ? ` (lives about ${formatDuration(lifespanTicks(me))})` : ''} · generation ${me.generation}`);
@@ -175,7 +175,7 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
           const crew = world.creatures.reduce((n, o) => n + (o.rideOn === me.id ? 1 : 0), 0);
           grandfather = ` · 👑 Grandfather: ${carriedForts(world, me).length}/${MAX_GRANDFATHER_FORTS} forts, ${crew} crew`;
         }
-        setText(tally, `🍽 ${me.meals} meals · 🐣 ${me.children} children · 🗡 ${me.kills} kills${rec ? ` · 🏰 ${rec.forts} forts carried` : ''}${grandfather}${crewLine(world, me)}`);
+        setText(tally, `🍽 ${me.meals} meals · 🐣 ${me.children} children · 🗡 ${me.kills} kills${rec ? ` · 🏰 ${rec.forts} forts carried` : ''}${grandfather}${crewLine(world, me)}${me.tribe ? ' · 🚩 Tribe: rivals' : ''}`);
         vision.classList.toggle('on', c.showVision());
         follow.classList.toggle('on', c.following() === id);
         protect.classList.toggle('on', me.protected);

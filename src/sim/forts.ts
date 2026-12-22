@@ -1,6 +1,7 @@
 /** Forts and their shelter zone. Pure helpers, so that actions and forms can use them without import loops. */
 import { BLOCKS } from '../core/types';
 import type { Block, Creature, Fort, World } from '../core/types';
+import { tribeOf } from './tribe';
 
 /** A fort with this many blocks is ready to be loaded onto a titan. */
 export const READY_BLOCKS = 12;
@@ -67,7 +68,7 @@ export const shelterRadius = (f: Fort) => SHELTER_BASE + 4 * Math.sqrt(fortBlock
 export function inShelter(world: World, c: Creature): boolean {
   if (c.form !== 'builder') return false;
   for (const f of world.forts) {
-    if (f.carrierId !== null) continue; // a carried fort protects its riders by other means
+    if (f.carrierId !== null || tribeOf(f) !== tribeOf(c)) continue; // a carried fort protects its riders by other means; a rival's walls shelter no one else
     if (Math.hypot(c.x - f.x, c.y - f.y) <= shelterRadius(f)) return true;
   }
   return false;

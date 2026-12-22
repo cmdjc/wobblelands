@@ -13,6 +13,7 @@ import { noteFort } from './legacy';
 import { isBlocked, terrainAt } from './terrain';
 import { TITAN_HALF_LEN, TITAN_HALF_WID, fortSeatPoint, fortSlot } from './titanbody';
 import { GRANDFATHER_CREW, MAX_GRANDFATHER_FORTS } from './forms';
+import { tribeOf } from './tribe';
 
 /** A free titan goes for the nearest ready fort within this distance (the whole 2400 x 1600 world). */
 export const TITAN_SEEK_RANGE = 3000;
@@ -84,7 +85,7 @@ export function loadTarget(world: World, t: Creature): Fort | null {
   // A grandfather keeps loading until it carries its fill; anyone else stops at one.
   if (have > 0 && !(t.grandfather && have < MAX_GRANDFATHER_FORTS)) return null;
   for (const f of world.forts) {
-    if (f.carrierId !== null || fortBlocks(f) < READY_BLOCKS) continue;
+    if (f.carrierId !== null || fortBlocks(f) < READY_BLOCKS || tribeOf(f) !== tribeOf(t)) continue;
     if (f.loaderId === t.id) return f; // already on it
     if (f.loaderId != null) continue;
     const d = dist(f, t);
@@ -154,7 +155,7 @@ function complete(world: World, f: Fort, t: Creature): void {
   let aboard = 0;
   if (t.grandfather) for (const b of world.creatures) if (b.rideOn === t.id) aboard++;
   for (const b of world.creatures) {
-    if (b.form !== 'builder' || b.health <= 0 || b.rideOn != null || aboard + crew >= crewCap(t)) continue;
+    if (b.form !== 'builder' || b.health <= 0 || b.rideOn != null || aboard + crew >= crewCap(t) || tribeOf(b) !== tribeOf(t)) continue;
     if (dist(b, f) <= CREW_RANGE || dist(b, t) <= CREW_RANGE) { b.rideOn = t.id; crew++; }
   }
   noteFort(world, t.id);
@@ -258,7 +259,7 @@ export function updateHandover(world: World): void {
     let next: Creature | null = null;
     let bestScore = Infinity;
     for (const c of titans) {
-      if (c === old || busy.has(c.id) || isDying(c) || c.energy < TITAN_LOAD_FLOOR * maxEnergy(c.genome)) continue;
+      if (c === old || busy.has(c.id) || tribeOf(c) !== tribeOf(old) || isDying(c) || c.energy < TITAN_LOAD_FLOOR * maxEnergy(c.genome)) continue;
       const edge = dist(c, old) - radiusOf(c.genome) - radiusOf(old.genome);
       if (edge > HANDOVER_RANGE) continue;
       const score = edge - 25 * c.genome.size; // the nearest, a bigger one winning a close call
@@ -350,7 +351,7 @@ export function updateCrew(world: World): void {
     // Builders that walk up to a titan with a fort climb on too (newborns, stragglers).
     for (const b of builders) {
       // (A haul team keeps off the titan: it ferries blocks up the rope instead.)
-      if (b.rideOn == null && b.health > 0 && b.job !== 'haul' && dist(b, t) <= r + LOAD_REACH && (riders.get(t.id)?.length ?? 0) < crewCap(t)) {
+      if (b.rideOn == null && b.health > 0 && b.job !== 'haul' && tribeOf(b) === tribeOf(t) && dist(b, t) <= r + LOAD_REACH && (riders.get(t.id)?.length ?? 0) < crewCap(t)) {
         b.rideOn = t.id;
         let list = riders.get(t.id);
         if (!list) riders.set(t.id, (list = []));
@@ -411,7 +412,7 @@ export function updateCrew(world: World): void {
       f.loadStart = null;
       let bestD = Infinity;
       for (const c of titans.values()) {
-        if (busy.has(c.id) || c.energy < TITAN_LOAD_FLOOR * maxEnergy(c.genome) || !atFort(f, c)) continue;
+        if (busy.has(c.id) || tribeOf(c) !== tribeOf(f) || c.energy < TITAN_LOAD_FLOOR * maxEnergy(c.genome) || !atFort(f, c)) continue;
         const d = dist(f, c);
         if (d < bestD) [t, bestD] = [c, d];
       }

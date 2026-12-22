@@ -442,7 +442,13 @@ const PACK_FORMED = pool(`
   The meat-eaters have counted themselves and {target}, and decided the numbers are in their favour.
   {actor} has gathered a hungry crowd. They are looking up at {target} in a way that does not bode well.`);
 
-const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan' | 'builders' | 'magpies' | 'hunters', string[]> = {
+const ARRIVAL: Record<'brute' | 'darts' | 'slab' | 'titan' | 'builders' | 'magpies' | 'hunters' | 'rivals', string[]> = {
+  rivals: pool(`
+    A second castle has appeared on the horizon. It belongs to {target}, and it is also on a titan. Nobody is pleased.
+    {target} has arrived at the edge of the map with a fort, a crew and a banner in a colour nobody asked for. The neighbours have been informed.
+    There is another titan out there, and it is {target}. It is carrying another fort and looking at the first titan in a way that suggests a long and polite rivalry.
+    A rival tribe has turned up behind {target}. They are built like us, they are loaded like us, and they would like it noted that they got here second.
+    {target} and a crew in the wrong colour have walked in from the edge of the world. It is not clear who invited them, but the cannons have been dusted.`),
   hunters: pool(`
     A rumour has reached the carnivores that {target} is very large, and very edible. A party has set out.
     A very serious party of blobs has arrived at the edge of the map. They have brought nothing but appetite, and they know where {target} lives.
@@ -739,7 +745,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'goose': return [GOOSE, 1];
     case 'soup': return [SOUP, 1];
     case 'rain': return [RAIN, 1];
-    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' || event.detail === 'magpies' || event.detail === 'hunters' ? event.detail : 'darts'], 1];
+    case 'arrival': return [ARRIVAL[event.detail === 'brute' || event.detail === 'slab' || event.detail === 'titan' || event.detail === 'builders' || event.detail === 'magpies' || event.detail === 'hunters' || event.detail === 'rivals' ? event.detail : 'darts'], 1];
     case 'pack': return [PACK_FORMED, 1];
     case 'god': return [GOD[has(GOD, event.detail) ? event.detail : 'unknown'], 1];
     case 'guard': return [GUARD_HATCHED, 1];
