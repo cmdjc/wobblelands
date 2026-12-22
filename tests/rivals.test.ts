@@ -3,7 +3,7 @@ import { HIDDEN, WORLD_H, WORLD_W } from '../src/core/config';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
 import type { Creature, Fort, Genome, Monument, World } from '../src/core/types';
 import { CANNONBALL_FLIGHT } from '../src/core/config';
-import { CANNON_COOLDOWN, CANNON_DAMAGE, CANNON_TITAN_DAMAGE, CANNON_RANGE, isCannonTarget, strikeCannon, updateCannons } from '../src/sim/cannons';
+import { CANNON_COOLDOWN, CANNON_TITAN_DAMAGE, CANNON_RANGE, isCannonTarget, strikeCannon, updateCannons } from '../src/sim/cannons';
 import { LOAD_TICKS, fortCapacity, loadTarget, updateHandover } from '../src/sim/crew';
 import { formTeams, teamOf } from '../src/sim/crews';
 import { maybeArrival } from '../src/sim/disasters';
