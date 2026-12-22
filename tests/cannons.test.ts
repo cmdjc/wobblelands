@@ -144,7 +144,7 @@ describe('firing', () => {
       if (last !== undefined && seen[seen.length - 1] !== last) seen.push(last);
     }
     expect(seen.length).toBeGreaterThanOrEqual(4);
-    for (let i = 1; i < seen.length; i++) expect(seen[i] - seen[i - 1]).toBeGreaterThanOrEqual(CANNON_COOLDOWN);
+    for (let i = 1; i < seen.length; i++) expect(seen[i] - seen[i - 1]).toBeGreaterThanOrEqual(Math.ceil(CANNON_COOLDOWN * 0.85)); // a kept-up fort fires 15% faster
     expect(f.shots).toHaveLength(1);
   });
 

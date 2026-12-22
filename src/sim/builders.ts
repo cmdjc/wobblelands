@@ -163,8 +163,8 @@ export function riderInstincts(c: Creature): void {
   c.carrying = null;
 }
 
-/** Overrides this tick's outputs for a builder. Builders never attack. */
-export function builderInstincts(world: World, c: Creature, nearFood: Food[]): void {
+/** Overrides this tick's outputs for a builder. Builders never attack. A hauler passes the carried fort it is fetching blocks for. */
+export function builderInstincts(world: World, c: Creature, nearFood: Food[], haulFort?: Fort): void {
   c.outputs[OUT.attack] = -1;
   const work = c.work ?? 0;
 
@@ -208,10 +208,10 @@ export function builderInstincts(world: World, c: Creature, nearFood: Food[]): v
     return;
   }
 
-  // 3. Fetch a block, unless there is no fort that could take it.
-  if (!monument && open.length === 0 && world.forts.length >= maxForts(world)) return;
+  // 3. Fetch a block, unless there is no fort that could take it. (A hauler fetches for the fort on a titan's back.)
+  if (!haulFort && !monument && open.length === 0 && world.forts.length >= maxForts(world)) return;
   // A monument is a stone titan: stone first.
-  const home = monument ? null : nearest(c, world.forts.filter((f) => f.carrierId === null));
+  const home = haulFort ?? (monument ? null : nearest(c, world.forts.filter((f) => f.carrierId === null)));
   const wantStone = monument ? true : !!home && home.stone * 2 < home.wood;
 
   const pile = nearest(c, world.blocks.filter((p) => dist(c, p) <= visionRange(c)));

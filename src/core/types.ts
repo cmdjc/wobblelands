@@ -123,6 +123,23 @@ export interface Creature {
   packedAt?: number;
   /** A titan hunter: it arrived to kill a titan, never breeds and lives briefly. */
   hunter?: true;
+  /** Builders in a crew: the foreman's creature id (the lowest id in the team). Absent when working alone. */
+  crewId?: number;
+  /** Builders in a crew: what the team does when no fort or monument needs blocks. Absent: the old block work. */
+  job?: Job;
+}
+
+/** What a builder crew can do besides raising forts and monuments. */
+export const JOBS = ['maintain', 'farm', 'haul'] as const;
+export type Job = (typeof JOBS)[number];
+
+/** Running totals of what crews have done, for the balance reports. Absent until a crew first does something. */
+export interface CrewStats {
+  plantings?: number;
+  waterings?: number;
+  deliveries?: number;
+  gifts?: number;
+  hammers?: number;
 }
 
 /** What builders carry. */
@@ -143,6 +160,8 @@ export interface Fort {
   loaderId?: number | null; loadStart?: number | null;
   /** The tick each cannon last fired, by cannon number. */
   shots?: number[];
+  /** Damage from shots, rides and bites, 0 (kept up) to 1 (neglected); riders hammer it away. Absent: 0. */
+  wear?: number;
 }
 
 /** Giant food: a ham slab (meat) or a cabbage (a plant that regrows). */
@@ -256,7 +275,7 @@ export interface SimEvent {
 }
 
 export interface Effect {
-  kind: 'meteor' | 'lightning' | 'goose' | 'soup' | 'rain' | 'dust' | 'cannonball';
+  kind: 'meteor' | 'lightning' | 'goose' | 'soup' | 'rain' | 'dust' | 'cannonball' | 'drops' | 'rope';
   x: number;
   y: number;
   /** Where a cannonball lands. */
@@ -362,6 +381,8 @@ export interface World {
   monuments?: Monument[];
   /** Titan hall of fame. Absent in older saves. */
   titanRecords?: TitanRecord[];
+  /** What builder crews have done. Absent in older saves and until they first work. */
+  crewStats?: CrewStats;
 }
 
 /** State of the absurd events that outlives their visual effect. */

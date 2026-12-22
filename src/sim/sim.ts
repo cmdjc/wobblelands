@@ -7,7 +7,8 @@ import { act, type Tick } from './actions';
 import { think } from './brain';
 import { updateCannons } from './cannons';
 import { processStrikes } from './strikes';
-import { builderInstincts, riderInstincts } from './builders';
+import { riderInstincts } from './builders';
+import { groundInstincts, updateCrews } from './crews';
 import { magpieInstincts } from './magpies';
 import { guardInstincts, hatchGuards, weakBlobsBackAway } from './guards';
 import { growVines } from './vines';
@@ -136,7 +137,7 @@ export function stepWorld(world: World): void {
     const thought = think(c.brain, c.inputs, c.hidden);
     c.hidden = thought.hidden;
     c.outputs = thought.outputs;
-    if (c.form === 'builder') (c.rideOn == null ? builderInstincts(world, c, nearFood) : riderInstincts(c));
+    if (c.form === 'builder') (c.rideOn == null ? groundInstincts(world, c, nearFood) : riderInstincts(c));
     else if (c.form === 'magpie') magpieInstincts(world, c, nearFood, nearCreatures);
     else if (c.form === 'guard') guardInstincts(c, c.home === undefined ? undefined : cabbages.get(c.home), tick.creatures);
     else applyInstincts(c, nearCreatures, nearFood, world, tick.crew.get(c.id) ?? 0);
@@ -154,6 +155,7 @@ export function stepWorld(world: World): void {
   updateGrandfather(world);
   applySafetyNet(world);
   updateCrew(world);
+  updateCrews(world);
 
   updateRecords(world);
   updatePopulationMilestones(world);

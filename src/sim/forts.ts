@@ -44,6 +44,22 @@ export function scarcest(f: Fort, kinds: readonly Block[]): Block | null {
   return best;
 }
 
+/** Wear a fort takes per cannon shot, per tick its carrier walks, and per bite its carrier takes. */
+export const WEAR_PER_SHOT = 0.002;
+export const WEAR_WALK = 0.0001;
+export const WEAR_BITE = 0.004;
+/** A fort's wear, 0 (kept up) to 1 (neglected). */
+export const wearOf = (f: Fort): number => f.wear ?? 0;
+/** Adds (or with a negative n, mends) wear, keeping it between 0 and 1. */
+export function addWear(f: Fort, n: number): void {
+  const w = Math.min(1, Math.max(0, wearOf(f) + n));
+  if (w > 0 || f.wear !== undefined) f.wear = w;
+}
+/** The titan with this id has been bitten: the forts on its back take a little damage. */
+export function wearBite(world: World, titanId: number): void {
+  for (const f of world.forts) if (f.carrierId === titanId) addWear(f, WEAR_BITE);
+}
+
 /** Builders within this of a fort are sheltered. */
 export const shelterRadius = (f: Fort) => SHELTER_BASE + 4 * Math.sqrt(fortBlocks(f));
 

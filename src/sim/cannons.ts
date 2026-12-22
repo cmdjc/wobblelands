@@ -9,12 +9,21 @@ import type { Tick } from './actions';
 import { emit } from './events';
 import { CARNIVORE_DIET } from './forms';
 import { GRANDFATHER_FORT_CAPACITY, fortCapacity } from './crew';
-import { BODY_PER_SIZE, fortBlocks, fortHalf } from './forts';
+import { BODY_PER_SIZE, WEAR_PER_SHOT, addWear, fortBlocks, fortHalf, wearOf } from './forts';
 import { carriedHalfPx, carriedScale, fortSlot } from './titanbody';
 import { maxEnergy, radiusOf } from './lifecycle';
 
 /** Ticks between shots from one cannon. */
 export const CANNON_COOLDOWN = 45;
+/** A kept-up fort (no wear) fires this much faster; a neglected one (wear above WEAR_NEGLECT) this much slower. */
+export const WELL_KEPT_BONUS = 0.15;
+export const WEAR_NEGLECT = 0.8;
+export const NEGLECT_RATE = 0.75;
+/** Ticks between shots from one cannon of this fort: 15% shorter with no wear, and a quarter slower past 0.8 wear. */
+export function cannonCooldown(f: Fort): number {
+  const w = wearOf(f);
+  return CANNON_COOLDOWN * (1 - WELL_KEPT_BONUS * (1 - w)) / (w > WEAR_NEGLECT ? NEGLECT_RATE : 1);
+}
 /** How far past the titan's body a cannon reaches. */
 export const CANNON_RANGE = 220;
 /** Health a cannonball takes, brutes' armour or not. */
@@ -130,8 +139,9 @@ export function updateCannons(tick: Tick): void {
     for (let i = shots.length; i < n; i++) shots[i] = world.tick - CANNON_COOLDOWN + (i * 7) % CANNON_COOLDOWN;
     const targets = tick.creatures.query(t.x, t.y, range).filter(isCannonTarget);
     if (targets.length === 0) continue;
+    const cooldown = cannonCooldown(f);
     for (let i = 0; i < n; i++) {
-      if (world.tick - shots[i] < CANNON_COOLDOWN) continue;
+      if (world.tick - shots[i] < cooldown) continue;
       let target: Creature | undefined;
       let best = Infinity;
       for (const o of targets) {
@@ -141,6 +151,7 @@ export function updateCannons(tick: Tick): void {
       }
       if (!target) break;
       shots[i] = world.tick;
+      addWear(f, WEAR_PER_SHOT);
       const spot = cannonSpot(i, BODY_PER_SIZE * t.genome.size, carriedHalf(f, t.genome.size, !!t.grandfather), t.heading);
       const at = t.grandfather ? fortSlot(slot, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
       const mx = t.x + at.dx + spot.dx, my = t.y + at.dy + spot.dy;
