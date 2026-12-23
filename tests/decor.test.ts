@@ -7,7 +7,7 @@ import { crewLine } from '../src/ui/inspect';
 import { createRenderer } from '../src/render/renderer';
 import { fortCapacity } from '../src/sim/crew';
 import {
-  DAY_TICKS, DECOR_CLEAR, MORALE_PER_LEVEL, decorOf, decorSlots, isNight, moraleOf, nightness,
+  DAY_TICKS, DECOR_CLEAR, GARDEN_CLEAR, MORALE_PER_LEVEL, decorOf, decorSlots, isNight, moraleOf, nightness,
 } from '../src/sim/decor';
 import { BODY_PER_SIZE, READY_BLOCKS } from '../src/sim/forts';
 import { builderGenome } from '../src/sim/forms';
@@ -121,15 +121,16 @@ describe.each(SIZES)('decorSlots, size %i', (size) => {
     const keep = towers.find((t) => t.kind === 'keep');
     const big = tr >= 300;
     const cannons = Array.from({ length: big ? 20 : 12 }, (_, i) => longCannonSlot(i, b, cap, tr, big));
-    const free = (x: number, y: number, rad: number, label: string) => {
+    const free = (x: number, y: number, rad: number, label: string, garden = false) => {
       expect(inside(out, x, y), `${label} inside`).toBe(true);
       if (keep) expect(Math.max(Math.abs(x - keep.x), Math.abs(y - keep.y)), `${label} off keep`).toBeGreaterThan(keep.r);
-      for (const c of cannons) expect(Math.hypot(x - c.cx, y - c.cy), `${label} off cannon`).toBeGreaterThanOrEqual(DECOR_CLEAR * d.hw - 1e-6);
+      if (!garden) for (const c of cannons) expect(Math.hypot(x - c.cx, y - c.cy), `${label} off cannon`).toBeGreaterThanOrEqual(DECOR_CLEAR * d.hw - 1e-6);
       void rad;
     };
     for (const p of s.banners) if (p.kind === 'rim') free(p.x, p.y, 0, 'pennant');
     for (const g of s.gardens) {
-      free(g.x, g.y, g.r, 'garden');
+      free(g.x, g.y, g.r, 'garden', true);
+      for (const c of cannons) expect(Math.hypot(g.x - c.cx, g.y - c.cy)).toBeGreaterThanOrEqual(g.r + GARDEN_CLEAR * d.hw - 1e-6);
       expect(Math.abs(g.y), 'garden clear of the spine').toBeGreaterThanOrEqual(0.2 * d.hw - 1e-6);
       for (const t of towers) expect(Math.hypot(g.x - t.x, g.y - t.y)).toBeGreaterThan(t.r);
     }

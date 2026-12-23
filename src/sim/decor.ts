@@ -42,6 +42,8 @@ export const LEVEL2_FROM = 30;
 export const MORALE_PER_LEVEL = 0.05;
 /** Decor keeps this far (in half-widths of the fort) from every cannon. */
 export const DECOR_CLEAR = 0.28;
+/** Gardens keep their own radius plus this (in half-widths) from every cannon. */
+export const GARDEN_CLEAR = 0.1;
 
 export interface Decor {
   banners: number; gardens: number; lanterns: number; campfire: boolean;
@@ -117,8 +119,6 @@ export interface DecorSlots {
   campfire: { x: number; y: number; r: number } | null;
 }
 
-/** The order the rim's twelve pennant spots fill: spread round the wall whatever the count. */
-const PENNANT_ORDER = [3, 9, 6, 0, 1, 7, 4, 10, 2, 8, 5, 11];
 const cache = new Map<string, DecorSlots>();
 
 /**
@@ -145,7 +145,6 @@ function place(blocks: number, capacity: number, tr: number, decor: Decor): Deco
   const cannons = Array.from({ length: nCannon }, (_, i) => longCannonSlot(i, blocks, capacity, tr, big));
   const clear = DECOR_CLEAR * d.hw;
   const rim = fortRim(blocks, capacity, tr);
-  const offCannons = (x: number, y: number, extra = 0) => cannons.every((c) => Math.hypot(x - c.cx, y - c.cy) >= clear + extra);
   const offTowers = (x: number, y: number, extra = 0) => towers.every((t) => Math.hypot(x - t.x, y - t.y) > t.r * 1.25 + extra);
   const offKeep = (x: number, y: number, extra = 0) => !keep || Math.max(Math.abs(x - keep.x), Math.abs(y - keep.y)) > keep.r * 1.2 + 2 + extra;
 
@@ -153,15 +152,24 @@ function place(blocks: number, capacity: number, tr: number, decor: Decor): Deco
   const banners: DecorBanner[] = [];
   for (const t of towers) if (banners.length < decor.banners) banners.push({ x: t.x, y: t.y, kind: t.kind === 'keep' ? 'keep' : 'tower' });
   const inset = 0.12 * d.hw;
-  const cands: number[] = [];
-  for (const o of PENNANT_ORDER) cands.push(o / 12);
-  for (const o of PENNANT_ORDER) cands.push((o + 0.25) / 12);
-  for (const fr of cands) {
-    if (banners.length >= decor.banners) break;
-    const p = rimAt(rim, fr);
+  // pennants: greedily the rim spot farthest from the cannons and the banners already up, so any count is spread
+  const spots: { x: number; y: number; cd: number }[] = [];
+  for (let i = 0; i < 96; i++) {
+    const p = rimAt(rim, (i + 0.5) / 96);
     const x = p.x - p.nx * inset, y = p.y - p.ny * inset;
-    if (!offCannons(x, y) || !offTowers(x, y) || banners.some((q) => Math.hypot(q.x - x, q.y - y) < 0.3 * d.hw)) continue;
-    banners.push({ x, y, kind: 'rim' });
+    if (!offTowers(x, y)) continue;
+    spots.push({ x, y, cd: Math.min(...cannons.map((c) => Math.hypot(x - c.cx, y - c.cy))) });
+  }
+  while (banners.length < decor.banners) {
+    let best = -1, bestScore = 0;
+    spots.forEach((q, i) => {
+      const bd = banners.reduce((m, o) => Math.min(m, Math.hypot(o.x - q.x, o.y - q.y)), Infinity);
+      const score = Math.min(q.cd / clear, bd / (0.3 * d.hw));
+      if (score >= 1 && score > bestScore) { best = i; bestScore = score; }
+    });
+    if (best < 0) break;
+    banners.push({ x: spots[best].x, y: spots[best].y, kind: 'rim' });
+    spots.splice(best, 1);
   }
 
   const lanterns = towers.slice(0, decor.lanterns).map((t) => ({ x: t.x, y: t.y, r: t.r }));
@@ -169,12 +177,12 @@ function place(blocks: number, capacity: number, tr: number, decor: Decor): Deco
   // campfire: on the spine, a good way from the keep, at the first spot clear of towers
   let campfire: DecorSlots['campfire'] = null;
   if (decor.campfire) {
-    const r = 0.12 * d.hw;
-    search: for (const dy of [0, 0.3, -0.3]) {
-      for (const f of [0.5, 0.62, 0.4, 0.72, 0.3, 0.82]) for (const side of [-1, 1]) {
+    const r = 0.15 * d.hw;
+    search: for (const dy of [0, 0.3, -0.3, 0.5, -0.5]) {
+      for (const f of [0.5, 0.62, 0.4, 0.72, 0.3, 0.82, 0.2, 0.9]) for (const side of [-1, 1]) {
         const x = d.cx + side * d.hl * f, y = dy * d.hw;
         if (Math.abs(y) + r > fortHalfWidthAt(d, x, tr) * 0.8) continue;
-        if (cannons.every((c) => Math.hypot(x - c.cx, y - c.cy) >= 0.6 * clear + r) && offTowers(x, y, r * 0.5) && offKeep(x, y, r)) { campfire = { x, y, r }; break search; }
+        if (cannons.every((c) => Math.hypot(x - c.cx, y - c.cy) >= 0.5 * clear + r) && offTowers(x, y, r * 0.5) && offKeep(x, y, r * 0.5)) { campfire = { x, y, r }; break search; }
       }
     }
   }
@@ -184,17 +192,17 @@ function place(blocks: number, capacity: number, tr: number, decor: Decor): Deco
   if (decor.gardens > 0) {
     const spots: [number, number, number][] = [];
     let i = 0;
-    for (let u = -0.85; u <= 0.851; u += 0.1) {
-      for (const v of [0.38, 0.55, 0.7]) for (const s of [-1, 1]) spots.push([u, v * s, unit(decor.seed * 977 + i++)]);
+    for (let u = -0.9; u <= 0.901; u += 0.05) {
+      for (const v of [0.3, 0.45, 0.6, 0.75]) for (const s of [-1, 1]) spots.push([u, v * s, unit(decor.seed * 977 + i++)]);
     }
     spots.sort((a, b) => a[2] - b[2]);
     for (const [u, v, h] of spots) {
       if (gardens.length >= decor.gardens) break;
       const x = d.cx + u * d.hl;
       const y = v * fortHalfWidthAt(d, x, tr);
-      const r = 0.1 * d.hw;
+      const r = 0.12 * d.hw;
       if (Math.abs(y) < 0.2 * d.hw + r * 0.0 || Math.abs(y) + r > fortHalfWidthAt(d, x, tr) * 0.88) continue;
-      if (!offCannons(x, y, r) || !offTowers(x, y, r) || !offKeep(x, y, r)) continue;
+      if (cannons.some((c) => Math.hypot(x - c.cx, y - c.cy) < r + GARDEN_CLEAR * d.hw) || !offTowers(x, y, r) || !offKeep(x, y, r)) continue;
       if (campfire && Math.hypot(x - campfire.x, y - campfire.y) < 0.35 * d.hw + r) continue;
       if (gardens.some((g) => Math.hypot(g.x - x, g.y - y) < 0.3 * d.hw)) continue;
       const k = gardens.length;

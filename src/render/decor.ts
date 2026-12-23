@@ -196,7 +196,7 @@ function campfire(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
     ctx.fillStyle = `rgba(210,205,200,${0.3 * (1 - ph)})`;
     ctx.fill();
   }
-  glow(ctx, x, y, r * 6, '255,160,60', (0.1 + 0.5 * night) * flick, soft);
+  glow(ctx, x, y, r * 4, '255,150,50', (0.06 + 0.32 * night) * flick, soft);
 }
 
 /**
@@ -220,7 +220,7 @@ export function drawLongDecor(ctx: CanvasRenderingContext2D, slots: DecorSlots, 
   }
   // banners: the keep's has its own flag; a tattered fort has lost every other pennant
   let n = 0;
-  const len = Math.max(5, hw * 0.3);
+  const len = Math.max(6, hw * 0.42);
   for (const b of slots.banners) {
     if (b.kind === 'keep' && o.keepFlag) continue;
     if (tattered && n++ % 2 === 1) continue;
@@ -237,12 +237,12 @@ export function drawLongDecor(ctx: CanvasRenderingContext2D, slots: DecorSlots, 
     ctx.lineWidth = 0.8;
     ctx.strokeStyle = INK;
     ctx.beginPath();
-    ctx.arc(x, y, Math.max(1.3, hw * 0.045), 0, TAU);
+    ctx.arc(x, y, Math.max(1.6, hw * 0.06), 0, TAU);
     ctx.fillStyle = o.night > 0.3 ? '#fff0b0' : '#e8b34a';
     ctx.fill();
     ctx.stroke();
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, x, y, Math.max(6, hw * (0.35 + 0.25 * o.night)), '255,190,80', (tattered ? 0.5 : 1) * (0.12 + 0.6 * o.night) * flick, full);
+    glow(ctx, x, y, Math.max(8, hw * (0.5 + 0.4 * o.night)), '255,190,80', (tattered ? 0.5 : 1) * (0.1 + 0.4 * o.night) * flick, full);
     ctx.globalCompositeOperation = prev;
   }
   ctx.restore();
