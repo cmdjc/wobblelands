@@ -404,10 +404,10 @@ describe('the arrival of the rivals', () => {
   const rngOf = (w: World) => w.rngState;
 
   it('has the numbers the design asks for', () => {
-    expect(RIVAL_ODDS).toBe(0.05);
+    expect(RIVAL_ODDS).toBe(0.35);
     expect(RIVAL_MIN_TICK).toBe(3500);
     expect(RIVAL_FORT_BLOCKS).toBe(30);
-    expect(RIVAL_CREW).toBe(12);
+    expect(RIVAL_CREW).toBe(6);
     expect(RIVAL_NAMES.length).toBe(20);
   });
   it('conditions hold for a ready world', () => {
@@ -422,7 +422,7 @@ describe('the arrival of the rivals', () => {
       ['too few riders', (w, t) => { for (const c of w.creatures.filter((b) => b.rideOn === t.id).slice(0, 4)) c.rideOn = null; fewBuilders(w); }],
       ['fort not on a titan', (w) => { for (const f of w.forts) f.carrierId = null; for (const c of w.creatures) c.rideOn = null; fewBuilders(w); }],
       ['titan cap', (w) => { while (w.creatures.filter((c) => c.form === 'titan').length < FORM_CAP.titan - 1) titan(w, 100, 100); }],
-      ['builder cap', (w) => { while (w.creatures.filter((c) => c.form === 'builder').length < formCap(w, 'builder') - 12) builder(w, 50, 50); }],
+      ['builder cap', (w) => { while (w.creatures.filter((c) => c.form === 'builder').length < formCap(w, 'builder') - RIVAL_CREW) builder(w, 50, 50); }],
       ['world full', (w) => { w.settings.maxCreatures = w.creatures.length + 5; }],
     ];
     for (const [name, mutate] of cases) {
@@ -456,7 +456,7 @@ describe('the arrival of the rivals', () => {
     expect(arrived / N).toBeGreaterThan(RIVAL_ODDS * 0.5);
     expect(arrived / N).toBeLessThan(RIVAL_ODDS * 1.8);
   });
-  it('the party: a size 5 titan, a 30-block fort on its back, twelve riders, all of tribe 1, a banner and an announcement', () => {
+  it('the party: a size 5 titan, a 30-block fort on its back, six riders, all of tribe 1, a banner and an announcement', () => {
     const { w, t } = ready();
     const titansBefore = w.creatures.filter((c) => c.form === 'titan').length;
     const buildersBefore = w.creatures.filter((c) => c.form === 'builder').length;

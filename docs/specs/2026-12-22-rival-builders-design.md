@@ -30,3 +30,12 @@ Status: answers recorded (2026-12-22), queued after Stage 6 (long forts). **(use
 1. Tribe tag, rival arrival, look (colour, banner), friendly-fire rules and target rules for cannons.
 2. Raids and theft, ground fort capture, resource competition.
 3. Titan-versus-titan fights (cannons at range, stomps, mobs vs fort), handover to rival titans on death, narrator and balance.
+
+## Balance and capture decisions (2026-12-23)
+- Rival crew is 6 builders (`RIVAL_CREW`), matching a typical home crew, down from 12.
+- Defection: when a fort-carrying titan dies and no free titan can take the fort, the fort topples as always, but surviving
+  riders defect to the nearest living enemy-tribe titan within `CAPTURE_REACH` (edge to edge; not dying, not loading), even one
+  carrying its own fort, up to its crew cap. Riders flip tribe and join its crew; the taker's fort and carrier are unchanged.
+  Riders who do not fit fall with the fort. A free enemy titan is still preferred and takes fort and riders together.
+  Same-tribe handover is untouched. Narrator event: `build` / `defected`.
+- Arrival odds: `RIVAL_ODDS` raised so about half of natural worlds see rivals within ~15000 ticks (`RIVAL_ODDS` 0.05 -> 0.35 per 300-tick check; 12 seeds x 15000 ticks: 3/12 arrived before, 4/12 at 0.2, 5/12 at 0.35. 5/12 is the ceiling: in the other 7 seeds the arrival conditions never held).
