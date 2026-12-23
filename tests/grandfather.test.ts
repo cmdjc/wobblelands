@@ -604,7 +604,7 @@ describe('seeding the land', () => {
   it('only when it is walking, and not on water or rock', () => {
     const w = lab();
     const t = walker(w);
-    t.speed = 0.1;
+    t.speed = 0.03;
     const before = w.rngState;
     updateGrandfather(w);
     expect(w.rngState).toBe(before);

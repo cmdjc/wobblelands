@@ -158,7 +158,7 @@ describe('loading a fort', () => {
     const w = lab();
     const t = titan(w, 100, 100);
     const f = fort(w, 2300, 1500);
-    run(w, 100);
+    run(w, 300); // a pivot first, then the walk
     expect(Math.hypot(t.x - 100, t.y - 100)).toBeGreaterThan(100);
     expect(f.carrierId).toBeNull();
   });
@@ -175,7 +175,7 @@ describe('loading a fort', () => {
     titan(w, 500, 500);
     fort(w, 600, 500);
     builder(w, 600, 520);
-    run(w, LOAD_TICKS + 80);
+    run(w, LOAD_TICKS + 300); // the titan pivots to face the fort first
     expect(events(w, 'build').some((e) => e.detail === 'loaded')).toBe(true);
     const lines = new Set<string>();
     for (let i = 1; i <= 80; i++) {

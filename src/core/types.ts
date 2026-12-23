@@ -93,6 +93,11 @@ export interface Creature {
   home?: number;
   /** Smoothed turn command (momentum): -1..1, see live() in sim/actions.ts. Absent in old saves (0). */
   turnCmd?: number;
+  /** Titans: turn rate (radians per tick, signed) and whether the titan is standing and pivoting to face its goal. Absent in old saves (0, false). */
+  yaw?: number;
+  pivoting?: boolean;
+  /** Titans: the angle (radians, relative to the heading) to this tick's steering goal; set by steer() and consumed by live(), never kept between ticks. */
+  aim?: number;
   /** Smoothed thrust command, -1..1; absent in old saves (starts at the brain's output). */
   thrustCmd?: number;
   /** Builders, magpies and titans: true while hungry, entering below 35% and leaving above 50% of max energy. */

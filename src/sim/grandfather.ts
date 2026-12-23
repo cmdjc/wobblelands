@@ -101,7 +101,7 @@ function track(world: World, c: Creature): void {
 /** A grandfather seeds the land this often, while it walks. */
 export const SEED_INTERVAL = 150;
 /** It must be walking faster than this to seed. */
-export const SEED_SPEED = 0.2;
+export const SEED_SPEED = 0.04;
 /** Shares of a seeding that drop plants, then a baby cabbage; the rest drops nothing. */
 export const SEED_PLANTS = 0.7;
 export const SEED_CABBAGE = 0.95;

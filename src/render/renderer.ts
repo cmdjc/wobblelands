@@ -16,6 +16,7 @@ import { corpseRadius } from '../sim/food';
 import { decorOf, nightness } from '../sim/decor';
 import { drawBlockPile, drawCannons, drawCaptureBar, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
 import { createGait } from './gait';
+import { titanSpeedScale } from '../sim/forms';
 import { PUFF_LIFE, createStepFx } from './steps';
 
 /** A fight mark stays over a builder this many ticks after its last blow. */
@@ -65,6 +66,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   const stepFx = createStepFx();
   /** Each titan's stride phase, driven by ground covered so the feet do not skate. */
   const gaits = createGait();
+  let lastFrameMs: number | null = null;
 
   const size = (): View => ({ w: canvas.clientWidth || canvas.width || 1, h: canvas.clientHeight || canvas.height || 1 });
   const dpr = () => globalThis.devicePixelRatio || 1;
@@ -162,6 +164,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
       const key = terrainKey(world.terrain);
       groundAge++;
+      const frameMs = lastFrameMs === null ? 0 : Math.max(0, view.timeMs - lastFrameMs);
+      lastFrameMs = view.timeMs;
       if (key !== groundKey && (groundKey === null || groundAge >= GROUND_GAP || world.commandLog.length !== groundCommands)) {
         groundKey = key;
         groundAge = 0;
@@ -261,8 +265,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         const pose: Pose = {
           r, heading: c.heading, mood: c.goalKind === 'rival' && c.mood === 'idle' ? 'attacking' : c.mood, // squaring up, not asleep
           youth, health: c.health,
-          phase: c.form === 'titan' ? gaits.advance(c.id, c.x, c.y, c.genome.size, clamp(c.speed, 0, 1)) : view.timeMs * 0.012 + c.id * 1.7,
-          gait: clamp(c.speed, 0, 1),
+          phase: c.form === 'titan' ? gaits.advance(c.id, c.x, c.y, c.genome.size, clamp(c.speed / titanSpeedScale(c.genome.size), 0, 1), c.heading, frameMs) : view.timeMs * 0.012 + c.id * 1.7,
+          gait: c.form === 'titan' ? clamp(c.speed / titanSpeedScale(c.genome.size), 0, 1) : clamp(c.speed, 0, 1),
+          ...(c.form === 'titan' ? { feet: gaits.feetOf(c.id) } : {}),
           lod: px < 3.6 ? 0 : px < 12 ? 1 : 2, form: c.form,
           seed: c.id, hunger: 1 - clamp(c.energy / maxEnergy(c.genome), 0, 1),
           age01: c.form === 'titan' ? clamp(c.age / lifespanTicks(c), 0, 1) : undefined,
@@ -278,7 +283,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           const s = worldToScreen(cam, v, c.x, c.y);
           const centre = Math.min(1, Math.hypot((s.x - v.w / 2) / (v.w / 2), (s.y - v.h / 2) / (v.h / 2)) / Math.SQRT2);
           stepFx.step({
-            id: c.id, x: c.x, y: c.y, heading: c.heading, size: c.genome.size, phase: pose.phase, gait: pose.gait, centre,
+            id: c.id, x: c.x, y: c.y, heading: c.heading, size: c.genome.size, phase: pose.phase, gait: pose.gait, centre, feet: pose.feet,
           }, zoom);
         }
         if (pose.lod === 2) drawCreature(ctx, c.genome, pose, hats);
@@ -315,7 +320,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         const gf = !!t.grandfather && (carriedBy.get(t.id) ?? 1) > 1;
         const scale = carriedScale(tr, gf);
         // the whole fort sways a little with each stride (a grandfather's four forts stay put)
-        const sway = gf ? { dy: 0, rot: 0 } : fortSway(gaits.phaseOf(t.id) ?? t.id * 1.7, clamp(t.speed, 0, 1), tr);
+        const swing = gaits.swayOf(t.id);
+        const sway = gf ? { dy: 0, rot: 0 } : swing ? fortSway(swing.phase, swing.amp, tr) : fortSway(gaits.phaseOf(t.id) ?? t.id * 1.7, clamp(t.speed / titanSpeedScale(t.genome.size), 0, 1), tr);
         if (!gf) swayOf.set(t.id, { x: t.x, y: t.y, heading: t.heading, ...sway });
         const capacity = fortCapacityOf(t, carriedBy.get(t.id) ?? 1);
         // The fort sits on the middle of the back and turns with the titan; plank walkways run to the head and the tail.
