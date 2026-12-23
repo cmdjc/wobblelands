@@ -1,6 +1,6 @@
 import { CELL, WORLD_H, WORLD_W } from '../core/config';
 import { clamp } from '../core/rng';
-import { fortBlocks, shelterRadius } from '../sim/forts';
+import { FORT_GROUND_CAP, fortBlocks, shelterRadius } from '../sim/forts';
 import { LONG_LEN_FULL, carriedScale, fortSlot, fortSway } from '../sim/titanbody';
 import { lifespanTicks, maxEnergy } from '../sim/lifecycle';
 import { CABBAGE_MAX_SCALE, GIANT_RADIUS, MAX_CABBAGE_RADIUS } from '../sim/food';
@@ -13,6 +13,7 @@ import { drawEffect } from './effects';
 import { MOTHER_VINE_REACH, VINE_REACH, drawCabbages, drawFood, drawVines } from './food';
 import { drawMonument, monumentRadius } from './legacy';
 import { corpseRadius } from '../sim/food';
+import { decorOf, nightness } from '../sim/decor';
 import { drawBlockPile, drawCannons, drawCaptureBar, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
 import { createGait } from './gait';
 import { PUFF_LIFE, createStepFx } from './steps';
@@ -211,7 +212,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           ctx.save();
           ctx.translate(0, Math.sin(view.timeMs / 70) * 1.4); // the fort wobbles as they heave
         }
-        drawFort(ctx, f, view.timeMs);
+        drawFort(ctx, f, view.timeMs, { decor: decorOf(f, 0, FORT_GROUND_CAP), zoom, night: nightness(world.tick) });
         if (f.capture) drawCaptureBar(ctx, f.x, f.y - 54, (world.tick - f.capture.since) / CAPTURE_TICKS, f.capture.tribe, zoom);
         if (loading) {
           drawLoadBar(ctx, f.x, f.y - 54, (world.tick - f.loadStart!) / LOAD_TICKS);
@@ -296,6 +297,11 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       // A carried fort sits on its titan's back, with its crew on and around it.
       const slotOf = new Map<number, number>();
       const carriedBy = new Map<number, number>();
+      const crewOf = new Map<number, number>(), farmOf = new Map<number, number>();
+      for (const r of riders) {
+        crewOf.set(r.rideOn!, (crewOf.get(r.rideOn!) ?? 0) + 1);
+        if (r.job === 'farm' && r.health > 0) farmOf.set(r.rideOn!, (farmOf.get(r.rideOn!) ?? 0) + 1);
+      }
       for (const f of world.forts) if (f.carrierId !== null) carriedBy.set(f.carrierId, (carriedBy.get(f.carrierId) ?? 0) + 1);
       for (const f of world.forts) {
         if (f.carrierId === null) continue;
@@ -333,7 +339,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
         drawFort(ctx, f, view.timeMs, {
           scale, cap: capacity * (gf ? 0.5 : LONG_LEN_FULL), capacity, at: { x: t.x + at.dx, y: t.y + at.dy }, heading: t.heading,
-          long: !gf, tr,
+          long: !gf, tr, zoom, night: nightness(world.tick),
+          ...(gf ? {} : { decor: decorOf(f, crewOf.get(t.id) ?? 0, capacity, farmOf.get(t.id) ?? 0) }),
         });
         drawCannons(ctx, f, t.x + at.dx, t.y + at.dy, tr, cannonCount(f, t.genome.size), world.tick, t.heading, gf, !!t.grandfather);
         ctx.restore();

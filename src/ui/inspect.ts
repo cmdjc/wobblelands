@@ -1,11 +1,12 @@
 import { GRANDFATHER_SIZE, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from '../sim/forms';
 import { carriedForts, fortCapacityOf } from '../sim/crew';
 import { crewRole, jobOf, teamOf } from '../sim/crews';
+import { decorOf } from '../sim/decor';
 import { fortBlocks, wearOf } from '../sim/forts';
 import { GENE_RANGES } from '../sim/genome';
 import { lifespanTicks } from '../sim/lifecycle';
 import { obituary } from '../flavor/narrator';
-import type { Creature, GeneName, Mood, World } from '../core/types';
+import type { Creature, Fort, GeneName, Mood, World } from '../core/types';
 import { drawBrain } from './brain-view';
 import type { Controller } from './controller';
 import { button, h, portrait, setText, slider } from './dom';
@@ -36,6 +37,14 @@ export function grandfatherLine(world: World, me: Creature): string {
   return ` · 👑 Grandfather: ${fort}, crew ${crew}`;
 }
 
+/** What a titan's fort carries, as a short tail ('' while it has none). */
+function decorLine(world: World, me: Creature, fort: Fort): string {
+  let crew = 0, farmers = 0;
+  for (const c of world.creatures) if (c.rideOn === me.id && c.health > 0) { crew++; if (c.job === 'farm') farmers++; }
+  const d = decorOf(fort, crew, fortCapacityOf(me, 1), farmers);
+  return d.level === 0 ? '' : ` · 🎏 decor: ${d.banners} banners, ${d.gardens} gardens, ${d.lanterns} lanterns${d.campfire ? ', campfire' : ''}`;
+}
+
 /** The crew a builder works in, or the wear on the fort a titan carries, as a short tail for the tally line. */
 export function crewLine(world: World, me: Creature): string {
   if (me.form === 'titan') {
@@ -44,7 +53,8 @@ export function crewLine(world: World, me: Creature): string {
     const duel = me.goalKind === 'rival' ? ` · ⚔ squaring up to ${foe ?? 'a rival titan'}` : me.goalKind === 'flee' ? ' · 🏃 retreating to mend' : '';
     if (forts.length === 0) return duel;
     const wear = Math.max(...forts.map(wearOf));
-    return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}${duel}`;
+    const decor = forts.length === 1 ? decorLine(world, me, forts[0]) : '';
+    return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}${decor}${duel}`;
   }
   if (me.form !== 'builder') return '';
   return crewTail(world, me) + quarrelTail(world, me);

@@ -11,6 +11,8 @@ import {
 } from '../sim/titanbody';
 import { tribeOf } from '../sim/tribe';
 import { RIVAL_BANNER, RIVAL_BANNER_TRIM, TAU } from './creature';
+import { drawGroundBanners, drawLongDecor } from './decor';
+import { type Decor, decorSlots } from '../sim/decor';
 
 const INK = '#3a2a1c';
 const STONE = ['#a9a5b0', '#c3c0c9', '#8b8794'];
@@ -346,6 +348,12 @@ export interface FortLook {
   tr?: number;
   /** The rival tribe's fort (1): it flies a crimson banner on every keep. Absent or 0: the home tribe's yellow. */
   tribe?: number;
+  /** What the fort carries (sim/decor.ts's decorOf); absent: none is drawn. */
+  decor?: Decor;
+  /** How dark it is, 0..1 (lanterns and campfire glow brighter). Default 0. */
+  night?: number;
+  /** The camera's zoom, for the decor's level of detail. Default 1. */
+  zoom?: number;
 }
 
 /** How much taller than its footprint a fort is, 0..1: blocks past the footprint cap, over the rest of the capacity. */
@@ -466,7 +474,7 @@ function outlinePath(ctx: CanvasRenderingContext2D, pts: [number, number][], k: 
  * separate blocks round the outline (a gate gap at the head end), a keep in the middle, towers by block count, wear.
  * Called in the fort's turned frame, already scaled by `scale`; `tr` is the titan's body radius in px.
  */
-function drawLongFort(ctx: CanvasRenderingContext2D, f: Fort, tr: number, scale: number, capacity: number, timeMs: number, tribe = 0): void {
+function drawLongFort(ctx: CanvasRenderingContext2D, f: Fort, tr: number, scale: number, capacity: number, timeMs: number, tribe = 0, look: FortLook = {}): void {
   const b = fortBlocks(f);
   const k = 1 / scale;
   const d = longFortDims(b, capacity, tr);
@@ -582,6 +590,11 @@ function drawLongFort(ctx: CanvasRenderingContext2D, f: Fort, tr: number, scale:
     drawWear(ctx, f, hw, hl / hw);
     ctx.restore();
   }
+  if (look.decor && look.decor.level > 0) {
+    drawLongDecor(ctx, decorSlots(b, capacity, tr, look.decor), look.decor, {
+      k, hw, timeMs, tribe, wear: f.wear ?? 0, night: look.night ?? 0, zoom: look.zoom ?? 1, keepFlag: b >= READY_BLOCKS || !!tribe,
+    });
+  }
 }
 
 export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, look: FortLook = {}): void {
@@ -596,7 +609,7 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
   ctx.lineCap = 'round';
   if (look.long && look.tr && look.capacity && b >= 5) {
     ctx.rotate(look.heading ?? 0);
-    drawLongFort(ctx, f, look.tr, look.scale ?? 1, look.capacity, timeMs, look.tribe ?? tribeOf(f));
+    drawLongFort(ctx, f, look.tr, look.scale ?? 1, look.capacity, timeMs, look.tribe ?? tribeOf(f), look);
     ctx.restore();
     return;
   }
@@ -672,6 +685,7 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
       }
     }
     drawWear(ctx, f, h);
+    if (look.decor && look.decor.banners > 0 && b >= READY_BLOCKS) drawGroundBanners(ctx, look.decor, h, timeMs, look.tribe ?? tribeOf(f), f.wear ?? 0, look.zoom ?? 1);
   }
   ctx.restore();
 }

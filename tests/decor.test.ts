@@ -3,6 +3,7 @@ import { HIDDEN } from '../src/core/config';
 import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
 import type { Creature, Fort, Genome, World } from '../src/core/types';
 import { drawFort } from '../src/render/fort';
+import { crewLine } from '../src/ui/inspect';
 import { createRenderer } from '../src/render/renderer';
 import { fortCapacity } from '../src/sim/crew';
 import {
@@ -120,7 +121,7 @@ describe.each(SIZES)('decorSlots, size %i', (size) => {
     const keep = towers.find((t) => t.kind === 'keep');
     const big = tr >= 300;
     const cannons = Array.from({ length: big ? 20 : 12 }, (_, i) => longCannonSlot(i, b, cap, tr, big));
-    const free = (x: number, y: number, rad: number, label: string, clr = DECOR_CLEAR) => {
+    const free = (x: number, y: number, rad: number, label: string) => {
       expect(inside(out, x, y), `${label} inside`).toBe(true);
       if (keep) expect(Math.max(Math.abs(x - keep.x), Math.abs(y - keep.y)), `${label} off keep`).toBeGreaterThan(keep.r);
       for (const c of cannons) expect(Math.hypot(x - c.cx, y - c.cy), `${label} off cannon`).toBeGreaterThanOrEqual(DECOR_CLEAR * d.hw - 1e-6);
@@ -327,12 +328,31 @@ describe('decor rendering', () => {
     const per = (performance.now() - t0) / 60;
     expect(per).toBeLessThan(60); // ms per frame of four, the fake context makes this the JS cost only
   });
-  it('the renderer draws a world with a decorated carried fort', () => {
+  it('the renderer draws a world with a decorated carried fort, by day and by night, and a ground fort', () => {
     const w = lab();
     crewed(w, 6, 70);
+    w.forts.push({ id: w.nextId++, x: 300, y: 300, wood: 30, stone: 10, carrierId: null });
     const { ctx } = fakeCtx();
-    const canvas = { getContext: () => ctx, width: 800, height: 600, clientWidth: 800, clientHeight: 600 } as unknown as HTMLCanvasElement;
+    const off = { width: 0, height: 0, getContext: () => ctx };
+    const canvas = { width: 0, height: 0, clientWidth: 800, clientHeight: 600, getContext: () => ctx, ownerDocument: { createElement: () => off } } as unknown as HTMLCanvasElement;
     const r = createRenderer(canvas);
-    expect(() => r.render(w, { timeMs: 100, selectedId: null, showVision: false } as never)).not.toThrow();
+    for (const tick of [10, 250]) {
+      w.tick = tick;
+      for (const zoom of [0.05, 0.3, 1, 3]) {
+        r.camera = { x: 800, y: 800, zoom };
+        expect(() => r.render(w, { selectedId: null, showVision: false, timeMs: 100 })).not.toThrow();
+      }
+    }
+  });
+});
+
+describe('inspector', () => {
+  it('a titan with a decorated fort lists its decor; a bare one does not', () => {
+    const w = lab();
+    const { t } = crewed(w, 6, 70);
+    expect(crewLine(w, t)).toMatch(/decor: \d+ banners, \d+ gardens, \d+ lanterns/);
+    const w2 = lab();
+    const b = crewed(w2, 6, 8);
+    expect(crewLine(w2, b.t)).not.toMatch(/decor/);
   });
 });
