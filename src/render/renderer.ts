@@ -258,7 +258,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           ctx.translate(sway.x + sx * co - sy * si, sway.y + sx * si + sy * co);
         } else ctx.translate(c.x, c.y);
         const pose: Pose = {
-          r, heading: c.heading, mood: c.mood, youth, health: c.health,
+          r, heading: c.heading, mood: c.goalKind === 'rival' && c.mood === 'idle' ? 'attacking' : c.mood, // squaring up, not asleep
+          youth, health: c.health,
           phase: c.form === 'titan' ? gaits.advance(c.id, c.x, c.y, c.genome.size, clamp(c.speed, 0, 1)) : view.timeMs * 0.012 + c.id * 1.7,
           gait: clamp(c.speed, 0, 1),
           lod: px < 3.6 ? 0 : px < 12 ? 1 : 2, form: c.form,

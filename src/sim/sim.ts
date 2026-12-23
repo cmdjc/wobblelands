@@ -6,6 +6,7 @@ import type { Call, Creature, Food, Settings, World } from '../core/types';
 import { act, type Tick } from './actions';
 import { think } from './brain';
 import { updateCannons } from './cannons';
+import { updateDuelNews } from './duel';
 import { processStrikes } from './strikes';
 import { riderInstincts } from './builders';
 import { groundInstincts, updateCrews } from './crews';
@@ -150,6 +151,7 @@ export function stepWorld(world: World): void {
   updateCannons(tick);
   updateFights(tick);
   updateCaptures(world);
+  updateDuelNews(world);
   processStrikes(tick);
   updateHandover(world);
   resolveDeaths(tick);

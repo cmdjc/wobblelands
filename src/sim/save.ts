@@ -61,7 +61,7 @@ const shape = <T>(fields: { [K in keyof Required<T>]: Check }): Check => (v, p) 
 };
 
 const CAUSES = Object.keys({
-  starved: 0, 'old age': 0, eaten: 0, poisoned: 0, exposure: 0, smitten: 0, meteor: 0, goose: 0, mobbed: 0, pricked: 0, fought: 0,
+  starved: 0, 'old age': 0, eaten: 0, poisoned: 0, exposure: 0, smitten: 0, meteor: 0, goose: 0, mobbed: 0, pricked: 0, fought: 0, rival: 0,
 } satisfies Record<DeathCause, 0>);
 const MOODS = Object.keys({
   idle: 0, eating: 0, attacking: 0, hurt: 0, love: 0, calling: 0, sharing: 0,
@@ -112,7 +112,7 @@ function worldCheck(brainLength: number): Check {
       carrying: optional(nullable(oneOf(BLOCKS))), work: optional(num()), rideOn: optional(nullable(id)),
       nest: optional(shape<{ x: number; y: number }>({ x, y })), stoleAt: optional(tick), home: optional(id),
       turnCmd: optional(num(-1, 1)), thrustCmd: optional(num(-1, 1)), hungry: optional(bool),
-      goalX: optional(num()), goalY: optional(num()), goalKind: optional(oneOf(['food', 'wander', 'rest'] as const)), goalUntil: optional(tick),
+      goalX: optional(num()), goalY: optional(num()), goalKind: optional(oneOf(['food', 'wander', 'rest', 'rival', 'flee'] as const)), goalUntil: optional(tick), goalTarget: optional(id),
       baseSize: optional(num(0.1, TITAN_MAX_SIZE)), lastBirth: optional(tick),
       grandfather: optional(oneOf([true])), fedSince: optional(nullable(tick)), crownedAt: optional(tick),
       crownSize: optional(num(0.1, GRANDFATHER_SIZE)), seedNoteAt: optional(tick),

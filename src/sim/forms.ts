@@ -6,6 +6,7 @@
 import { BRAIN_OUTPUTS } from '../core/types';
 import type { Creature, Food, Form, Genome, World } from '../core/types';
 import { clamp, rand } from '../core/rng';
+import { duelDrive } from './duel';
 import { atFort, loadTarget, LOAD_REACH, TITAN_HUNGRY, TITAN_LOAD_FLOOR } from './crew';
 import { inShelter } from './forts';
 import { cabbageExtra, cabbageRadius } from './food';
@@ -313,6 +314,8 @@ function titanDrive(c: Creature, nearFood: Food[], world: World | undefined, cre
     else { steer(c, fort.x, fort.y); easeIn(c, dist(c, fort) - radiusOf(c.genome) - LOAD_REACH); }
     return;
   }
+  // Square up to an enemy titan (rival worlds only; never when hungry).
+  if (duelDrive(world, c, crew, hungry)) return;
   if (c.energy < 0.95 * 100 * c.genome.size) {
     // Keep going for the same meal until it is time to look again, unless it has been eaten up.
     const at = (f: Food) => f.x === c.goalX && f.y === c.goalY && f.energy > 0;

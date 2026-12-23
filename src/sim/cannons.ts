@@ -12,6 +12,7 @@ import { GRANDFATHER_FORT_CAPACITY, fortCapacity } from './crew';
 import { BODY_PER_SIZE, WEAR_PER_SHOT, addWear, fortBlocks, fortHalf, wearOf } from './forts';
 import { carriedHalfPx, carriedScale, fortSlot, longCannonSlot } from './titanbody';
 import { maxEnergy, radiusOf } from './lifecycle';
+import { noteDuelHit } from './duel';
 import { tribeOf } from './tribe';
 
 /** Ticks between shots from one cannon. */
@@ -30,7 +31,7 @@ export const CANNON_RANGE = 220;
 /** Health a cannonball takes, brutes' armour or not. */
 export const CANNON_DAMAGE = 0.12;
 /** Health a cannonball takes from a titan (the other tribe's): less than a brute's, or a duel of two titans would be over in a minute. */
-export const CANNON_TITAN_DAMAGE = 0.06;
+export const CANNON_TITAN_DAMAGE = 0.04;
 /** A carnivore below this share of its energy is hungry enough to be shot. */
 export const CANNON_HUNGRY = 0.6;
 /** A ball lands harmlessly unless its target is within this many units of the aimed point. */
@@ -198,8 +199,9 @@ export function strikeCannon(tick: Tick, s: Strike): void {
   if ((target.form === 'titan' || target.form === 'builder') && tribeOf(target) === tribeOf(s)) return;
   target.health = Math.max(target.protected ? 0.1 : 0, target.health - (target.form === 'titan' ? CANNON_TITAN_DAMAGE : CANNON_DAMAGE));
   target.mood = 'hurt';
+  if (target.form === 'titan') noteDuelHit(world, world.creatures.find((c) => c.id === s.shooterId), tribeOf(s), target);
   if (target.health > 0) return;
-  tick.causes.set(target.id, 'eaten');
+  tick.causes.set(target.id, target.form === 'titan' ? 'rival' : 'eaten');
   const gunnerCreature = world.creatures.find((c) => c.id === s.gunnerId && c.health > 0);
   if (gunnerCreature) gunnerCreature.kills++;
   emit(world, {

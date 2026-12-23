@@ -307,7 +307,7 @@ export function recordDeath(world: World, c: Creature, cause: DeathCause): void 
     entry.cause = cause;
   }
   emit(world, {
-    kind: 'death', actor: c.name, actorId: c.id, speciesId: c.speciesId, cause, value: c.age, ...(titan ? { detail: c.grandfather ? 'grandfather-death' : 'titan' } : {}),
+    kind: 'death', actor: c.name, actorId: c.id, speciesId: c.speciesId, cause, value: c.age, ...(titan ? { detail: c.grandfather ? 'grandfather-death' : cause === 'rival' ? 'rival-kill' : 'titan' } : {}),
   });
   if (titan) {
     titanDied(world, c, cause);

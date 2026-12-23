@@ -30,9 +30,11 @@ interface View { id: number; alive: boolean; el: HTMLElement; update(w: World, c
 export function crewLine(world: World, me: Creature): string {
   if (me.form === 'titan') {
     const forts = carriedForts(world, me);
-    if (forts.length === 0) return '';
+    const foe = me.goalTarget === undefined ? undefined : world.lineage[me.goalTarget]?.name;
+    const duel = me.goalKind === 'rival' ? ` · ⚔ squaring up to ${foe ?? 'a rival titan'}` : me.goalKind === 'flee' ? ' · 🏃 retreating to mend' : '';
+    if (forts.length === 0) return duel;
     const wear = Math.max(...forts.map(wearOf));
-    return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}`;
+    return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}${duel}`;
   }
   if (me.form !== 'builder') return '';
   return crewTail(world, me) + quarrelTail(world, me);

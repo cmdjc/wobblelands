@@ -9,7 +9,8 @@ import type { Creature, Fort, World } from '../core/types';
 import { emit } from './events';
 import { MAX_PILES, QUARRY_TICKS, READY_BLOCKS, addBlocks, blockCount, fortBlocks, scarcest } from './forts';
 import { lifespanTicks, maxEnergy, once, radiusOf } from './lifecycle';
-import { noteFort } from './legacy';
+import { fallenTitan, forgetFallen, noteFort } from './legacy';
+import { bump } from './raids';
 import { isBlocked, terrainAt } from './terrain';
 import { TITAN_HALF_LEN, TITAN_HALF_WID, fortSeatPoint, fortSlot } from './titanbody';
 import { GRANDFATHER_CREW, MAX_GRANDFATHER_FORTS } from './forms';
@@ -238,6 +239,89 @@ export const DYING_ENERGY = 0.03;
 /** A free titan this close (edge to edge) takes the dying titan's fort and crew. */
 export const HANDOVER_RANGE = 1500;
 
+/** A free titan this close (edge to edge) to a titan that has just died may take the fort it carried. */
+export const CAPTURE_REACH = 400;
+
+/**
+ * A titan that carried a fort has died (its record is already gone from the world). The nearest free titan within
+ * CAPTURE_REACH (edge to edge) takes the fort and the riders who survived the death: a titan of its own tribe first,
+ * otherwise one of the other tribe, in which case fort and riders change tribe (the capture the design asks for: a fort on
+ * a titan is lost only when the titan dies). A taker is a living titan that is not dying, not loading a fort and has room:
+ * none carried, or a grandfather with fewer than MAX_GRANDFATHER_FORTS. A titan takes as many of a grandfather's forts as it
+ * has room for; the riders of those forts go with them, the rest fall with the forts left behind. Riders keep their health.
+ * Does nothing without rivals, and takes nothing with nobody aboard. Moves riders in `riders` (by carrier id) too.
+ */
+export function captureOnDeath(world: World, deadId: number, titans: Map<number, Creature>, riders: Map<number, Creature[]>): void {
+  if (!world.rivals) return;
+  const forts = world.forts.filter((f) => f.carrierId === deadId);
+  const aboard = (riders.get(deadId) ?? []).filter((b) => b.health > 0);
+  if (forts.length === 0 || aboard.length === 0) return;
+  const spot = fallenTitan(world, deadId) ?? { x: forts[0].x, y: forts[0].y, r: radiusOf({ size: 5 } as Creature['genome']) };
+  const deadTribe = tribeOf(forts[0]);
+  const loading = new Set<number>();
+  const carried = new Map<number, number>();
+  for (const g of world.forts) {
+    if (g.carrierId !== null) carried.set(g.carrierId, (carried.get(g.carrierId) ?? 0) + 1);
+    else if (g.loaderId != null) loading.add(g.loaderId);
+  }
+  const room = (t: Creature) => (t.grandfather ? MAX_GRANDFATHER_FORTS : 1) - (carried.get(t.id) ?? 0);
+  const edge = (t: Creature) => dist(t, spot) - radiusOf(t.genome) - spot.r;
+  const taken: { fort: Fort; by: Creature }[] = [];
+  for (let k = 0; k < forts.length; k++) {
+    let best: Creature | null = null, bestKey = Infinity;
+    for (const t of titans.values()) {
+      if (t.id === deadId || room(t) <= 0 || loading.has(t.id) || isDying(t) || t.health <= 0 || edge(t) > CAPTURE_REACH) continue;
+      // Kin first, then the nearest; the lowest id settles a tie.
+      const key = (tribeOf(t) === deadTribe ? 0 : 1e6) + edge(t);
+      if (key < bestKey || (key === bestKey && best && t.id < best.id)) [best, bestKey] = [t, key];
+    }
+    if (!best) break;
+    carried.set(best.id, (carried.get(best.id) ?? 0) + 1);
+    taken.push({ fort: forts[k], by: best });
+  }
+  if (taken.length === 0) return;
+  const slots = forts.length;
+  const flipped = new Map<number, number>(); // taker id -> riders moved
+  for (const b of aboard) {
+    const slot = slots > 1 ? b.id % slots : 0;
+    const hit = taken.find((x) => x.fort === forts[slot]);
+    if (!hit) continue;
+    const t = hit.by;
+    const have = riders.get(t.id)?.length ?? 0;
+    if (have >= crewCap(t)) continue;
+    b.rideOn = t.id;
+    if (tribeOf(b) !== tribeOf(t)) { if (tribeOf(t) === 0) delete b.tribe; else b.tribe = tribeOf(t); }
+    delete b.crewId; delete b.job; delete b.raidId; delete b.fleeUntil;
+    b.carrying = null;
+    b.work = 0;
+    const list = riders.get(t.id);
+    if (list) list.push(b); else riders.set(t.id, [b]);
+    riders.set(deadId, (riders.get(deadId) ?? []).filter((x) => x !== b));
+    flipped.set(t.id, (flipped.get(t.id) ?? 0) + 1);
+  }
+  const deadName = nameOf(world, deadId);
+  for (const { fort: f, by: t } of taken) {
+    const enemy = tribeOf(t) !== tribeOf(f);
+    if (enemy) { if (tribeOf(t) === 0) delete f.tribe; else f.tribe = tribeOf(t); }
+    f.carrierId = t.id;
+    f.loaderId = null;
+    f.loadStart = null;
+    delete f.capture;
+    f.x = t.x;
+    f.y = t.y;
+    noteFort(world, t.id);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU;
+      world.effects.push({ kind: 'dust', x: t.x + Math.cos(a) * 30, y: t.y + Math.sin(a) * 20, radius: 24, age: 0, duration: 20 + (k % 3) * 6 });
+    }
+    if (enemy) bump(world, 'captures');
+    emit(world, {
+      kind: 'build', detail: enemy ? 'taken' : 'handover', value: flipped.get(t.id) ?? 0, actor: deadName, actorId: deadId, target: t.name, targetId: t.id,
+    });
+  }
+  forgetFallen(world, deadId);
+}
+
 /** Whether this titan is on its deathbed. */
 export const isDying = (t: Creature): boolean =>
   t.health <= DYING_HEALTH || t.age >= DYING_AGE * lifespanTicks(t) || t.energy <= DYING_ENERGY * maxEnergy(t.genome);
@@ -304,6 +388,11 @@ export function updateCrew(world: World): void {
 
   // A titan that is gone takes its fort down with it: the blocks scatter and the crew tumble out.
   const fallen = new Set<number>();
+  if (world.rivals) {
+    const gone = new Set<number>();
+    for (const f of world.forts) if (f.carrierId !== null && !titans.has(f.carrierId)) gone.add(f.carrierId);
+    for (const id of gone) captureOnDeath(world, id, titans, riders);
+  }
   for (const f of [...world.forts]) {
     if (f.carrierId === null || titans.has(f.carrierId)) continue;
     // A grandfather's several forts fall together: one announcement for all of them.
