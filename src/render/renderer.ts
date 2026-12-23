@@ -232,7 +232,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
 
       const { oldestId, deadliestId, parentId } = world.records;
-      // A crew on the grandfather is drawn bigger still, or it would vanish on that enormous back.
+      // A crew on the grandfather is drawn bigger still, or it would vanish on that enormous back (but not so big that 45 hide its one long fort).
       const grand = new Set<number>();
       for (const c of world.creatures) if (c.grandfather) grand.add(c.id);
       // A carried fort and its crew sway with the titan's stride: the titan's centre, heading and sway this frame.
@@ -242,7 +242,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         const youth = clamp(1 - c.age / YOUTH_TICKS, 0, 1);
         // Riders are drawn a little bigger than life so a crew can be seen on a big titan's back.
         // Guards are drawn half as big again, or they would vanish against the leaves they live on.
-        const r = Math.max(bodyRadius(c.genome) * (1 - 0.3 * youth) * (c.form === 'guard' ? 1.5 : 1), c.rideOn != null ? (grand.has(c.rideOn) ? 13 : 7) : 0);
+        const r = Math.max(bodyRadius(c.genome) * (1 - 0.3 * youth) * (c.form === 'guard' ? 1.5 : 1), c.rideOn != null ? (grand.has(c.rideOn) ? 10 : 7) : 0);
         // Legs, tail and shade reach well past the body of a big creature.
         if (!seen(c.x, c.y, 80 + r * 2.2)) return;
         const px = r * zoom;
@@ -295,6 +295,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
       // A carried fort sits on its titan's back, with its crew on and around it.
       const slotOf = new Map<number, number>();
+      const carriedBy = new Map<number, number>();
+      for (const f of world.forts) if (f.carrierId !== null) carriedBy.set(f.carrierId, (carriedBy.get(f.carrierId) ?? 0) + 1);
       for (const f of world.forts) {
         if (f.carrierId === null) continue;
         const slot = slotOf.get(f.carrierId) ?? 0;
@@ -303,12 +305,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (!t) continue;
         const tr = bodyRadius(t.genome);
         if (!seen(t.x, t.y, 100 + tr * 2)) continue;
-        const gf = !!t.grandfather;
+        // only an old world's grandfather with several small forts draws them as squares; one fort is a long fort like any titan's
+        const gf = !!t.grandfather && (carriedBy.get(t.id) ?? 1) > 1;
         const scale = carriedScale(tr, gf);
         // the whole fort sways a little with each stride (a grandfather's four forts stay put)
         const sway = gf ? { dy: 0, rot: 0 } : fortSway(gaits.phaseOf(t.id) ?? t.id * 1.7, clamp(t.speed, 0, 1), tr);
         if (!gf) swayOf.set(t.id, { x: t.x, y: t.y, heading: t.heading, ...sway });
-        const capacity = fortCapacityOf(t);
+        const capacity = fortCapacityOf(t, carriedBy.get(t.id) ?? 1);
         // The fort sits on the middle of the back and turns with the titan; plank walkways run to the head and the tail.
         // A grandfather's four forts each have a corner of the back and no walkways.
         const at = gf ? fortSlot(slot, tr, t.heading) : { dx: 0, dy: 0 };
@@ -332,7 +335,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           scale, cap: capacity * (gf ? 0.5 : LONG_LEN_FULL), capacity, at: { x: t.x + at.dx, y: t.y + at.dy }, heading: t.heading,
           long: !gf, tr,
         });
-        drawCannons(ctx, f, t.x + at.dx, t.y + at.dy, tr, cannonCount(f, t.genome.size), world.tick, t.heading, gf);
+        drawCannons(ctx, f, t.x + at.dx, t.y + at.dy, tr, cannonCount(f, t.genome.size), world.tick, t.heading, gf, !!t.grandfather);
         ctx.restore();
       }
       for (const c of riders) drawBody(c);

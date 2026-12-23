@@ -167,12 +167,14 @@ function haulTarget(world: World, c: Creature): { t: Creature; f: Fort } | null 
   let best: { t: Creature; f: Fort } | null = null;
   let bestD = HAUL_RANGE;
   const titans = cache(world).titans;
+  const forts = new Map<number, number>();
+  for (const f of world.forts) if (f.carrierId !== null) forts.set(f.carrierId, (forts.get(f.carrierId) ?? 0) + 1);
   for (const f of world.forts) {
     if (f.carrierId === null) continue;
     const t = titans.get(f.carrierId);
     if (!t || tribeOf(t) !== tribeOf(c)) continue;
     const d = dist(c, t);
-    if (d > bestD || fortBlocks(f) >= fortCapacityOf(t)) continue;
+    if (d > bestD || fortBlocks(f) >= fortCapacityOf(t, forts.get(t.id))) continue;
     [best, bestD] = [{ t, f }, d];
   }
   return best;
@@ -184,7 +186,7 @@ function chooseJob(world: World, foreman: Creature): Job | undefined {
   const near = field(world, foreman);
   const farm = near.big ? 0.45 + 0.15 * (1 - near.count / MAX_CABBAGES) + (near.small ? 0.1 : 0) : 0;
   const target = haulTarget(world, foreman);
-  const haul = target ? 0.1 + 0.9 * (1 - fortBlocks(target.f) / fortCapacityOf(target.t)) : 0;
+  const haul = target ? 0.1 + 0.9 * (1 - fortBlocks(target.f) / fortCapacityOf(target.t, carriedForts(world, target.t).length)) : 0;
   if (farm <= 0 && haul <= 0) return undefined;
   return farm >= haul ? 'farm' : 'haul';
 }
@@ -258,7 +260,7 @@ function updateMaintenance(world: World): void {
     list.sort((a, b) => a.id - b.id);
     const r = radiusOf(t.genome);
     forts.forEach((f, j) => {
-      const many = t.grandfather && forts.length > 1;
+      const many = !!t.grandfather && forts.length > 1;
       const crew = many ? list.filter((b) => b.id % forts.length === j) : list;
       const wear = wearOf(f);
       let team = crew.filter((b) => b.job === 'maintain');
@@ -269,15 +271,15 @@ function updateMaintenance(world: World): void {
       }
       if (team.length === 0) return;
       const stand = crew.length < TEAM_MIN || wear < MEND_STOP;
-      const at = t.grandfather ? fortSlot(j, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
+      const at = many ? fortSlot(j, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
       const patrol = Math.floor(world.tick / PATROL_TICKS);
       team.forEach((b, m) => {
         let goal: { dx: number; dy: number; angle: number };
         if (stand) {
-          const s = t.grandfather ? fortSeat(b.id, r, t.heading, j) : seat(b.id, r, t.heading, { blocks: fortBlocks(f), capacity: fortCapacityOf(t) });
+          const s = many ? fortSeat(b.id, r, t.heading, j) : seat(b.id, r, t.heading, { blocks: fortBlocks(f), capacity: fortCapacityOf(t, forts.length) });
           goal = { dx: s.dx, dy: s.dy, angle: b.heading };
         } else {
-          const l = fortCannonLayout(f, t.genome.size, !!t.grandfather, (m * 5 + patrol) % 12, t.heading);
+          const l = fortCannonLayout(f, t.genome.size, !!t.grandfather, (m * 5 + patrol) % 12, t.heading, !many);
           goal = { dx: at.dx + l.cx, dy: at.dy + l.cy, angle: l.angle };
         }
         const gx = t.x + goal.dx, gy = t.y + goal.dy;

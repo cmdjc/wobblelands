@@ -1,7 +1,7 @@
-import { GRANDFATHER_SIZE, MAX_GRANDFATHER_FORTS, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from '../sim/forms';
-import { carriedForts } from '../sim/crew';
+import { GRANDFATHER_SIZE, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from '../sim/forms';
+import { carriedForts, fortCapacityOf } from '../sim/crew';
 import { crewRole, jobOf, teamOf } from '../sim/crews';
-import { wearOf } from '../sim/forts';
+import { fortBlocks, wearOf } from '../sim/forts';
 import { GENE_RANGES } from '../sim/genome';
 import { lifespanTicks } from '../sim/lifecycle';
 import { obituary } from '../flavor/narrator';
@@ -25,6 +25,16 @@ const MOODS: Record<Mood, string> = {
 const MAX_LINKS = 12;
 
 interface View { id: number; alive: boolean; el: HTMLElement; update(w: World, c?: Creature): void }
+
+/** The grandfather's tally tail: its fort (blocks over capacity; an old world's several forts are listed by count) and its crew. */
+export function grandfatherLine(world: World, me: Creature): string {
+  const crew = world.creatures.reduce((n, o) => n + (o.rideOn === me.id ? 1 : 0), 0);
+  const forts = carriedForts(world, me);
+  const fort = forts.length === 0 ? 'no fort'
+    : forts.length === 1 ? `fort: ${fortBlocks(forts[0])} blocks / ${fortCapacityOf(me, 1)}`
+      : `${forts.length} forts: ${forts.reduce((n, f) => n + fortBlocks(f), 0)} blocks`;
+  return ` · 👑 Grandfather: ${fort}, crew ${crew}`;
+}
 
 /** The crew a builder works in, or the wear on the fort a titan carries, as a short tail for the tally line. */
 export function crewLine(world: World, me: Creature): string {
@@ -186,8 +196,7 @@ export function inspectPanel(c: Controller, toast: (m: string) => void) {
         const rec = me.form === 'titan' ? recordOf(world, me.id) : undefined;
         let grandfather = '';
         if (me.grandfather) {
-          const crew = world.creatures.reduce((n, o) => n + (o.rideOn === me.id ? 1 : 0), 0);
-          grandfather = ` · 👑 Grandfather: ${carriedForts(world, me).length}/${MAX_GRANDFATHER_FORTS} forts, ${crew} crew`;
+          grandfather = grandfatherLine(world, me);
         }
         setText(tally, `🍽 ${me.meals} meals · 🐣 ${me.children} children · 🗡 ${me.kills} kills${rec ? ` · 🏰 ${rec.forts} forts carried` : ''}${grandfather}${crewLine(world, me)}${me.tribe ? ' · 🚩 Tribe: rivals' : ''}`);
         vision.classList.toggle('on', c.showVision());

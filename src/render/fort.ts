@@ -676,8 +676,9 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
   ctx.restore();
 }
 
-/** Most cannons that are drawn; a fort may have more. */
+/** Most cannons that are drawn; a fort may have more. The grandfather's long wall shows more. */
 export const MAX_DRAWN_CANNONS = 12;
+export const MAX_DRAWN_CANNONS_BIG = 20;
 /** Ticks a cannon takes to settle back after firing. */
 const RECOIL_TICKS = 8;
 
@@ -687,9 +688,9 @@ const RECOIL_TICKS = 8;
  */
 export function drawCannons(
   ctx: CanvasRenderingContext2D, f: Fort, tx: number, ty: number, titanRadius: number, count: number, tick: number,
-  heading = 0, grandfather = false,
+  heading = 0, grandfather = false, big = false,
 ): void {
-  const n = Math.min(Math.max(0, Math.floor(count)), MAX_DRAWN_CANNONS);
+  const n = Math.min(Math.max(0, Math.floor(count)), big ? MAX_DRAWN_CANNONS_BIG : MAX_DRAWN_CANNONS);
   if (n === 0) return;
   const size = titanRadius / BODY_PER_SIZE;
   const half = carriedHalfPx(fortBlocks(f), grandfather ? GRANDFATHER_FORT_CAPACITY : fortCapacity(size), titanRadius, grandfather);
@@ -698,7 +699,7 @@ export function drawCannons(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   for (let i = 0; i < n; i++) {
-    const l = grandfather ? cannonLayout(i, titanRadius, half, heading) : fortCannonLayout(f, size, false, i, heading);
+    const l = grandfather ? cannonLayout(i, titanRadius, half, heading) : fortCannonLayout(f, size, big, i, heading, true);
     const u = l.unit;
     const since = tick - (f.shots?.[i] ?? -CANNON_COOLDOWN);
     const kick = since >= 0 && since < RECOIL_TICKS ? 1 - since / RECOIL_TICKS : 0;
