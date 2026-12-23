@@ -747,12 +747,12 @@ export function drawCannons(
     rectPath(ctx, 0.11 * u + extra, -0.078 * u, 0.03 * u, 0.156 * u);
     paint(ctx, lr > 0 ? '#b8892c' : '#23232d');
     for (let k = 0; k < ls; k++) {
-      rectPath(ctx, (-0.045 + k * 0.045) * u, -0.072 * u, 0.018 * u, 0.144 * u);
-      paint(ctx, '#d6a93a');
+      ctx.fillStyle = '#e2b845';
+      ctx.fillRect((-0.04 + k * 0.045) * u, -0.07 * u, 0.02 * u, 0.14 * u);
     }
     for (const side of [-1, 1]) if (la > 0) {
-      rectPath(ctx, -0.1 * u, side * 0.075 * u - (side < 0 ? 0.012 * u : 0), (0.05 + la * 0.02) * u, 0.012 * u);
-      paint(ctx, la >= 3 ? '#d6a93a' : '#8a8aa0');
+      ctx.fillStyle = la >= 3 ? '#e2b845' : '#c4c4d4';
+      ctx.fillRect(-0.1 * u, side * 0.09 * u - 0.012 * u, (0.05 + la * 0.025) * u, 0.024 * u);
     }
     if (kick > 0.5) {
       const tip = MUZZLE_REACH * u + kick * 0.07 * u;
