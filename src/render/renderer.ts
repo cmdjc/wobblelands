@@ -25,6 +25,8 @@ import { cannonCount } from '../sim/cannons';
 import { CAPTURE_TICKS } from '../sim/raids';
 import { LOAD_TICKS, fortCapacityOf } from '../sim/crew';
 import { bodyRadius, pickCreature, visionRange } from './pick';
+/** Grime and parasites on a titan are drawn from this zoom in; below it they are too small to see. */
+export const GRIME_ZOOM = 0.12;
 import { isUnderTitan, titanOrder } from './titanlayer';
 import { createSpriteCache } from './sprites';
 import { drawHaze, drawSeasonalFood, drawSeasonTint, drawSnow } from './season';
@@ -272,8 +274,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           seed: c.id, hunger: 1 - clamp(c.energy / maxEnergy(c.genome), 0, 1),
           age01: c.form === 'titan' ? clamp(c.age / lifespanTicks(c), 0, 1) : undefined,
           grandfather: c.grandfather ? true : undefined,
-          carrying: c.carrying ?? null, building: (c.work ?? 0) < 0 || (c.work ?? 0) > 0,
+          carrying: c.carrying ?? null, building: c.job !== 'clean' && ((c.work ?? 0) < 0 || (c.work ?? 0) > 0),
           tending: c.job === 'farm' && c.rideOn == null ? true : undefined,
+          cleaning: c.job === 'clean' && c.rideOn != null && (c.work ?? 0) < 0 ? true : undefined,
+          ...(c.form === 'titan' && zoom >= GRIME_ZOOM ? { grime: c.grime ?? 0, pests: c.pests ?? 0 } : {}),
           tribe: c.tribe ? c.tribe : undefined,
         };
         const hats: Hats = {

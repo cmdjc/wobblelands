@@ -4,6 +4,7 @@
  */
 import { clamp } from '../core/rng';
 import type { Block, Form, Genome, Mood } from '../core/types';
+import { cleanSpot } from '../sim/grime';
 import { GF_FORT_HALF_R, GF_SLOTS, LEG_COUNT, TITAN_HALF_LEN, TITAN_HALF_WID, bodyHalfWidth, legFoot, legScale, type Foot } from '../sim/titanbody';
 import type { SpriteCache } from './sprites';
 
@@ -27,6 +28,9 @@ export interface Pose {
   carrying?: Block | null; // a builder's or magpie's load
   building?: boolean;      // a builder hammering a block into place
   tending?: boolean;       // a builder on a farm crew, carrying a watering can
+  cleaning?: boolean;      // a builder on the cleaning crew, scrubbing a titan's side with a brush and bucket
+  grime?: number;          // titans: how dirty the hide is, 0..1 (drawn up close only)
+  pests?: number;          // titans: parasite load, 0..1
   tribe?: number;          // 1: the rival tribe, drawn crimson (builders with an armband); absent or 0: the home tribe
 }
 
@@ -508,6 +512,47 @@ function builder(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void {
     ctx.arc(-0.05, -0.25, 0.25, Math.PI, 0);
     ctx.stroke();
     ctx.restore();
+  } else if (full && p.cleaning) {
+    // a brush on a short handle scrubbing back and forth, a little bucket beside it, suds and a sparkle
+    const scrub = Math.sin(p.phase * 2.2);
+    ctx.save();
+    ctx.translate(1.0 + scrub * 0.35, -1.1);
+    ctx.rotate(-0.5);
+    ctx.strokeStyle = '#6b4a22';
+    ctx.lineWidth = 0.14;
+    ctx.beginPath();
+    ctx.moveTo(0, 0.5);
+    ctx.lineTo(0, -0.3);
+    ctx.stroke();
+    ctx.fillStyle = '#d9b44a';
+    ctx.strokeStyle = '#3a2a1c';
+    ctx.lineWidth = 0.08;
+    ctx.beginPath();
+    ctx.rect(-0.28, -0.55, 0.56, 0.26);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#8fb4d8';
+    ctx.strokeStyle = '#27405c';
+    ctx.lineWidth = 0.08;
+    ctx.beginPath();
+    ctx.rect(-1.45, -1.25, 0.6, 0.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (let k = 0; k < 3; k++) disc(ctx, 0.5 + k * 0.45 + scrub * 0.2, -1.9 - Math.abs(Math.sin(p.phase * 0.9 + k)) * 0.5, 0.17 - k * 0.03);
+    const tw = Math.sin(p.phase * 1.7);
+    if (tw > 0.2) {
+      ctx.strokeStyle = '#fff6b0';
+      ctx.lineWidth = 0.1;
+      const sx = 1.9, sy = -0.7, sr = 0.25 + tw * 0.25;
+      ctx.beginPath();
+      ctx.moveTo(sx - sr, sy);
+      ctx.lineTo(sx + sr, sy);
+      ctx.moveTo(sx, sy - sr);
+      ctx.lineTo(sx, sy + sr);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -642,6 +687,50 @@ function titanMoss(ctx: CanvasRenderingContext2D, p: Pose, seed: number): void {
     const [x, y] = onBack(seed, 100 + i, -0.75 + i * 0.5, -0.3 + i * 0.5);
     titanTree(ctx, x, y * 0.8, 0.5 + noise(seed, 120 + i) * 0.25, sway);
   }
+}
+
+/** Mud, moss and barnacles, bird droppings and ticks on a titan's hide: more and darker as the grime and pests rise, never drawn on a clean one. */
+function titanGrime(ctx: CanvasRenderingContext2D, p: Pose, seed: number): void {
+  const grime = clamp(p.grime ?? 0, 0, 1), pests = clamp(p.pests ?? 0, 0, 1);
+  if (grime < 0.03 && pests < 0.05) return;
+  // the first ten patches sit where cleaners work (the flanks), the rest anywhere on the back
+  const count = Math.ceil(grime * 14);
+  for (let i = 0; i < count; i++) {
+    const [x, y] = i < 10
+      ? (() => { const s = cleanSpot(i); return [s.fu * TITAN_HALF_LEN + (noise(seed, 300 + i) - 0.5) * 0.12, s.fv * TITAN_HALF_WID + (noise(seed, 320 + i) - 0.5) * 0.08] as [number, number]; })()
+      : onBack(seed, 340 + i);
+    const strength = clamp(grime * 14 - i, 0, 1) * (0.55 + 0.45 * grime);
+    const r = 0.14 + noise(seed, 360 + i) * 0.14 + grime * 0.1;
+    ctx.globalAlpha = strength * 0.85;
+    ctx.fillStyle = i % 3 === 0 ? '#6a4c2c' : i % 3 === 1 ? '#4f6a2e' : '#7a6a48';
+    disc(ctx, x, y, r);
+    disc(ctx, x + r * 0.8, y + r * 0.25, r * 0.6);
+    disc(ctx, x - r * 0.6, y - r * 0.5, r * 0.5);
+    if (i % 2 === 0) {
+      // barnacles: little pale cones in the mud
+      ctx.fillStyle = '#d8d2c0';
+      for (let k = 0; k < 3; k++) disc(ctx, x + (k - 1) * r * 0.5, y + (k % 2 ? 0.3 : -0.3) * r, r * 0.16);
+    }
+  }
+  // droppings: white splats with a dark middle, a few for a dirty titan
+  const splats = Math.round(grime * 5);
+  for (let i = 0; i < splats; i++) {
+    const [x, y] = onBack(seed, 400 + i, -0.8, 0.3);
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = '#f4f2ea';
+    disc(ctx, x, y, 0.07);
+    disc(ctx, x + 0.06, y + 0.03, 0.04);
+    ctx.fillStyle = '#4a4a44';
+    disc(ctx, x, y, 0.025);
+  }
+  // ticks: tiny dark specks
+  const ticks = Math.round(pests * 16);
+  ctx.fillStyle = '#2a1f1a';
+  for (let i = 0; i < ticks; i++) {
+    const [x, y] = onBack(seed, 440 + i, -0.9, 0.4);
+    disc(ctx, x, y, 0.03);
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** The grandfather's grey, weathered hide, in place of an ordinary titan's colours. */
@@ -845,6 +934,7 @@ function titanDetailed(ctx: CanvasRenderingContext2D, g: Genome, p: Pose): void 
   ctx.clip();
   markings(ctx, calm, c);
   titanSkin(ctx, c, seed, clamp(p.age01 ?? 1, 0, 1));
+  titanGrime(ctx, p, seed);
   ctx.restore();
   titanMoss(ctx, p, seed);
   if (p.grandfather) titanForest(ctx, p, seed);

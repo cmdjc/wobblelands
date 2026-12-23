@@ -1,6 +1,6 @@
 # Titan cleaners (design)
 
-Status: agreed with the user 2026-12-23, not yet built ("implement later").
+Status: built 2026-12-23 (src/sim/grime.ts, src/sim/cleaners.ts, tests/titan-cleaners.test.ts).
 
 ## Goal
 Builders rappel down the side of a titan to clean it. Gives riders another purpose and makes the titan's body feel like a place.

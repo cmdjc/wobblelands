@@ -526,7 +526,7 @@ export function updateCrew(world: World): void {
     const capacity = fortCapacityOf(t, n);
     let ground: ReturnType<typeof quarryAround> | null = null;
     for (const b of crew) {
-      if ((world.tick + b.id) % MARKET_TICKS !== 0 || fortBlocks(f) >= capacity || b.energy < 1 || b.job === 'maintain') continue;
+      if ((world.tick + b.id) % MARKET_TICKS !== 0 || fortBlocks(f) >= capacity || b.energy < 1 || b.job === 'maintain' || b.job === 'clean') continue;
       ground ??= quarryAround(world, t);
       // The old rule (stone while stone is under half the wood), else the kind the fort has the fewest of.
       const offered = BLOCKS.filter((k) => ground![k]);

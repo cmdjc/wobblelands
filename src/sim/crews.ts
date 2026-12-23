@@ -20,6 +20,7 @@ import { active } from './legacy';
 import { hungryNow } from './motion';
 import { isMother } from './mother';
 import { fortSlot } from './titanbody';
+import { updateCleaners } from './cleaners';
 import { REST_BELOW_WEAR, farmPausedAt, restingAt, updateShelter } from './shelter';
 import { sproutBaby } from './vines';
 import { raidInstincts } from './raids';
@@ -256,7 +257,7 @@ function updateMaintenance(world: World): void {
   for (const c of world.creatures) {
     if (c.form !== 'builder' || c.rideOn == null || c.health <= 0) continue;
     // A builder that climbed aboard from a farm or haul team drops that job.
-    if (c.crewId !== undefined && c.job !== 'maintain') { delete c.crewId; delete c.job; }
+    if (c.crewId !== undefined && c.job !== 'maintain' && c.job !== 'clean') { delete c.crewId; delete c.job; }
     const list = riders.get(c.rideOn);
     if (list) list.push(c); else riders.set(c.rideOn, [c]);
   }
@@ -274,7 +275,9 @@ function updateMaintenance(world: World): void {
       const wear = wearOf(f);
       let team = crew.filter((b) => b.job === 'maintain');
       if (team.length === 0 && !(resting && wear < REST_BELOW_WEAR) && wear >= MEND_START && crew.length >= TEAM_MIN) {
-        team = crew.slice(0, mendTeamSize(crew.length));
+        // light wear: the cleaners stay at their brushes (heavier wear calls everyone)
+        team = crew.filter((b) => b.job !== 'clean' || wear >= REST_BELOW_WEAR).slice(0, mendTeamSize(crew.length));
+        if (team.length === 0) return;
         for (const b of team) { b.crewId = team[0].id; b.job = 'maintain'; }
         once(world, 'job:maintain', { kind: 'build', detail: 'maintain', actor: team[0].name, actorId: team[0].id, speciesId: team[0].speciesId, target: t.name });
       }
@@ -326,6 +329,7 @@ export function updateCrews(world: World): void {
   updateWear(world);
   updateShelter(world);
   updateMaintenance(world);
+  updateCleaners(world);
 }
 
 // ---- working on the ground ----

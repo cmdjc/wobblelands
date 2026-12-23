@@ -465,6 +465,24 @@ const JOB_MAINTAIN = pool(`
   A repair crew has taken over the fort on {target}'s back. They hammer, step back, nod, and hammer something else.
   {actor} leads a maintenance crew round {target}'s fort, tapping each plank to see which one is lying.`);
 
+const JOB_CLEAN = pool(`
+  Some of the crew have lowered themselves down {target}'s flank on ropes with brushes and buckets. The titan has not been asked and is holding very still.
+  {actor} and a few others are scrubbing {target}. It is, by general agreement, the largest bath in the valley and the only one with a view.
+  A cleaning party is rappelling down {target}. They brought soap. The titan brought most of the dirt.`);
+
+const CLEAN_DONE = pool(`
+  {target} is clean. The cleaners climbed back up the ropes, looked down at their work and then at each other, and nobody mentioned the next one.
+  The scrubbing of {target} is finished. It sparkles in a way it did not ask for and plainly enjoys.`);
+
+const TITAN_TICKS = pool(`
+  {target} has parasites. They are very small, very numerous and extremely comfortable.
+  Ticks have moved onto {target}. The titan has not noticed, which is the problem.`);
+
+const MAGPIE_DROPPINGS = pool(`
+  A magpie has left a dropping on {target}. It is a small white mark on a very large animal, and the magpie has the air of a bird who meant it.
+  {actor} flew over {target} and made a comment. It will need scrubbing.
+  Bird droppings on {target}, courtesy of {actor}. The titan is too large to be bothered and too large to reach.`);
+
 const SHELTER_AWNING = pool(`
   It is hot, so the crew on {target} have strung up awnings. The shade is excellent and mostly occupied.
   {target}'s fort has grown awnings. The builders now work in the shade, which is to say they sit in it.
@@ -832,7 +850,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'season': return [event.detail && Object.hasOwn(SEASONS, event.detail) ? SEASONS[event.detail] : SEASONS.spring, 1];
     case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
     case 'steal': return [event.detail === 'rivals' ? STEAL_RIVALS : event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
-    case 'build': return [event.detail === 'duel' ? (event.value === 1 ? BUILD_DUEL_RIVAL : BUILD_DUEL_HOME) : event.detail === 'upgrade' ? BUILD_UPGRADE : event.detail === 'taken' ? BUILD_TAKEN : event.detail === 'defected' ? BUILD_DEFECTED : event.detail === 'rivals-gone' ? BUILD_RIVALS_GONE : event.detail === 'home-gone' ? BUILD_HOME_GONE : event.detail === 'capture' ? BUILD_CAPTURE : event.detail === 'awning' ? SHELTER_AWNING : event.detail === 'roof' ? SHELTER_ROOF : event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
+    case 'build': return [event.detail === 'clean' ? JOB_CLEAN : event.detail === 'clean-done' ? CLEAN_DONE : event.detail === 'ticks' ? TITAN_TICKS : event.detail === 'droppings' ? MAGPIE_DROPPINGS : event.detail === 'duel' ? (event.value === 1 ? BUILD_DUEL_RIVAL : BUILD_DUEL_HOME) : event.detail === 'upgrade' ? BUILD_UPGRADE : event.detail === 'taken' ? BUILD_TAKEN : event.detail === 'defected' ? BUILD_DEFECTED : event.detail === 'rivals-gone' ? BUILD_RIVALS_GONE : event.detail === 'home-gone' ? BUILD_HOME_GONE : event.detail === 'capture' ? BUILD_CAPTURE : event.detail === 'awning' ? SHELTER_AWNING : event.detail === 'roof' ? SHELTER_ROOF : event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
 

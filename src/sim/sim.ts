@@ -23,6 +23,7 @@ import { updateMothers } from './mother';
 import { crewCounts, titanShares, updateCrew, updateHandover } from './crew';
 import { moraleByTitan } from './decor';
 import { shelterByTitan } from './shelter';
+import { updateGrime } from './grime';
 import { updateTitanLife } from './titanlife';
 import { updateGrandfather } from './grandfather';
 import { packDrive, updatePacks } from './packs';
@@ -164,6 +165,7 @@ export function stepWorld(world: World): void {
   resolveDeaths(tick);
   for (const birth of tick.births) addCreature(world, birth);
   updateTitanLife(world);
+  updateGrime(world);
   updateGrandfather(world);
   applySafetyNet(world);
   updateCrew(world);

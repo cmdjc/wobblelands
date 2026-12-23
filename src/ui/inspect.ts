@@ -1,5 +1,6 @@
 import { GRANDFATHER_SIZE, TITAN_MAX_SIZE, TITAN_MIN_SIZE } from '../sim/forms';
 import { carriedForts, fortCapacityOf } from '../sim/crew';
+import { PEST_HARM } from '../sim/grime';
 import { crewRole, jobOf, teamOf } from '../sim/crews';
 import { decorOf } from '../sim/decor';
 import { shelterFactor } from '../sim/shelter';
@@ -61,16 +62,27 @@ export function upgradeLine(forts: Fort[]): string {
   return r + s + a === 0 ? '' : ` · 🔩 cannons: range ${r}, rate ${s}, armor ${a}`;
 }
 
+/** How dirty a titan is and who is scrubbing it ('' while it is spotless and nobody is). */
+export function grimeLine(world: World, me: Creature): string {
+  let cleaners = 0;
+  for (const c of world.creatures) if (c.rideOn === me.id && c.job === 'clean' && c.health > 0) cleaners++;
+  const grime = Math.round((me.grime ?? 0) * 100);
+  if (grime < 5 && cleaners === 0 && (me.pests ?? 0) < 0.05) return '';
+  const pests = (me.pests ?? 0) > PEST_HARM ? ', parasites' : '';
+  return ` · 🧽 grime ${grime}%${pests}${cleaners > 0 ? `, ${cleaners} cleaner${cleaners === 1 ? '' : 's'}` : ''}`;
+}
+
 /** The crew a builder works in, or the wear on the fort a titan carries, as a short tail for the tally line. */
 export function crewLine(world: World, me: Creature): string {
   if (me.form === 'titan') {
     const forts = carriedForts(world, me);
     const foe = me.goalTarget === undefined ? undefined : world.lineage[me.goalTarget]?.name;
     const duel = me.goalKind === 'rival' ? ` · ⚔ squaring up to ${foe ?? 'a rival titan'}` : me.goalKind === 'flee' ? ' · 🏃 retreating to mend' : '';
-    if (forts.length === 0) return duel;
+    const grime = grimeLine(world, me);
+    if (forts.length === 0) return grime + duel;
     const wear = Math.max(...forts.map(wearOf));
     const decor = forts.length === 1 ? decorLine(world, me, forts[0]) + coverLine(forts[0]) : '';
-    return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}${decor}${upgradeLine(forts)}${duel}`;
+    return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}${decor}${upgradeLine(forts)}${grime}${duel}`;
   }
   if (me.form !== 'builder') return '';
   return crewTail(world, me) + quarrelTail(world, me);
@@ -90,6 +102,7 @@ function crewTail(world: World, me: Creature): string {
     const job = jobOf(world, me);
     return ` · 👷 ${crewRole(world, me) === 'foreman' ? 'Foreman' : 'Crew member'} of ${team.length}, ${job ? job : 'on block work'}`;
   }
+  if (me.job === 'clean' && me.rideOn != null) return ' · 🧽 cleaner, scrubbing the titan';
   if (me.job === 'maintain' && me.crewId !== undefined) {
     const n = world.creatures.reduce((k, o) => k + (o.rideOn === me.rideOn && o.job === 'maintain' && o.crewId === me.crewId ? 1 : 0), 0);
     return ` · 👷 ${me.id === me.crewId ? 'Foreman' : 'Crew member'} of ${n}, maintain`;

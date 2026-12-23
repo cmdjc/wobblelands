@@ -96,6 +96,9 @@ export interface Creature {
   /** Titans: turn rate (radians per tick, signed) and whether the titan is standing and pivoting to face its goal. Absent in old saves (0, false). */
   yaw?: number;
   pivoting?: boolean;
+  /** Titans: how dirty the hide is (mud, moss, barnacles, droppings) and how many parasites it carries, 0..1. Absent in old saves (0). */
+  grime?: number;
+  pests?: number;
   /** Titans: the angle (radians, relative to the heading) to this tick's steering goal; set by steer() and consumed by live(), never kept between ticks. */
   aim?: number;
   /** Smoothed thrust command, -1..1; absent in old saves (starts at the brain's output). */
@@ -145,7 +148,7 @@ export interface Creature {
 }
 
 /** What a builder crew can do besides raising forts and monuments. */
-export const JOBS = ['maintain', 'farm', 'haul'] as const;
+export const JOBS = ['maintain', 'farm', 'haul', 'clean'] as const;
 export type Job = (typeof JOBS)[number];
 
 /** Running totals of what crews have done, for the balance reports. Absent until a crew first does something. */
