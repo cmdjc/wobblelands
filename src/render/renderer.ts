@@ -23,6 +23,7 @@ import { cannonCount } from '../sim/cannons';
 import { CAPTURE_TICKS } from '../sim/raids';
 import { LOAD_TICKS, fortCapacityOf } from '../sim/crew';
 import { bodyRadius, pickCreature, visionRange } from './pick';
+import { isUnderTitan, titanOrder } from './titanlayer';
 import { createSpriteCache } from './sprites';
 import { drawHaze, drawSeasonalFood, drawSeasonTint, drawSnow } from './season';
 import { climateShift } from '../sim/season';
@@ -235,6 +236,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const grand = new Set<number>();
       for (const c of world.creatures) if (c.grandfather) grand.add(c.id);
       // A carried fort and its crew sway with the titan's stride: the titan's centre, heading and sway this frame.
+      const titans = world.creatures.filter((c) => c.form === 'titan').sort(titanOrder);
       const swayOf = new Map<number, { x: number; y: number; heading: number; dy: number; rot: number }>();
       const drawBody = (c: Creature) => {
         const youth = clamp(1 - c.age / YOUTH_TICKS, 0, 1);
@@ -279,14 +281,16 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
         if (pose.lod === 2) drawCreature(ctx, c.genome, pose, hats);
         else stampCreature(ctx, sprites, c.genome, pose, hats);
-        if (c.fightAt !== undefined && world.tick - c.fightAt < FIGHT_MARK_TICKS) drawFightMark(ctx, r, view.timeMs, zoom);
+        if (c.fightAt !== undefined && world.tick - c.fightAt < FIGHT_MARK_TICKS && !(c.form !== 'titan' && isUnderTitan(c, titans))) drawFightMark(ctx, r, view.timeMs, zoom);
         ctx.restore();
       };
+      // Titans lie over every other creature, like a cabbage: the small ones first, the grandfather last.
       const riders: Creature[] = [];
       for (const c of world.creatures) {
         if (c.rideOn != null) riders.push(c);
-        else drawBody(c);
+        else if (c.form !== 'titan') drawBody(c);
       }
+      for (const c of titans) drawBody(c);
 
       // A carried fort sits on its titan's back, with its crew on and around it.
       const slotOf = new Map<number, number>();
