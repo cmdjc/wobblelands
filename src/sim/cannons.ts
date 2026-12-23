@@ -31,7 +31,7 @@ export const CANNON_RANGE = 220;
 /** Health a cannonball takes, brutes' armour or not. */
 export const CANNON_DAMAGE = 0.12;
 /** Health a cannonball takes from a titan (the other tribe's): less than a brute's, or a duel of two titans would be over in a minute. */
-export const CANNON_TITAN_DAMAGE = 0.06;
+export const CANNON_TITAN_DAMAGE = 0.04;
 /** A carnivore below this share of its energy is hungry enough to be shot. */
 export const CANNON_HUNGRY = 0.6;
 /** A ball lands harmlessly unless its target is within this many units of the aimed point. */

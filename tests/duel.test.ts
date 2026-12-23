@@ -554,7 +554,7 @@ describe('the loosened arrival', () => {
     return { w, t };
   }
   it('has the new numbers', () => {
-    expect(RIVAL_ODDS).toBe(0.03);
+    expect(RIVAL_ODDS).toBe(0.05);
     expect(RIVAL_MIN_TICK).toBe(3500);
   });
   it('holds for an old enough titan with a fort and three riders', () => {

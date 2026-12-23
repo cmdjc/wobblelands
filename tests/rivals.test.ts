@@ -404,7 +404,7 @@ describe('the arrival of the rivals', () => {
   const rngOf = (w: World) => w.rngState;
 
   it('has the numbers the design asks for', () => {
-    expect(RIVAL_ODDS).toBe(0.03);
+    expect(RIVAL_ODDS).toBe(0.05);
     expect(RIVAL_MIN_TICK).toBe(3500);
     expect(RIVAL_FORT_BLOCKS).toBe(30);
     expect(RIVAL_CREW).toBe(12);

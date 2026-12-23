@@ -17,7 +17,7 @@ import { terrainAt } from './terrain';
 import { RIVAL_TRIBE, tribeOf } from './tribe';
 
 /** Chance per arrival check (every 300 ticks) once the conditions hold. */
-export const RIVAL_ODDS = 0.03;
+export const RIVAL_ODDS = 0.05;
 /** Not before the world has had this long. */
 export const RIVAL_MIN_TICK = 3500;
 /** A home titan must be at least this old (ticks), with a fort carrying RIVAL_MIN_RIDERS riders or RIVAL_MIN_BUILDERS home builders alive. */
