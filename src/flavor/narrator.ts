@@ -405,6 +405,12 @@ const BUILD_TOPPLED = pool(`
   What was a fort is now a pile of loose blocks and some very firm opinions about titans.
   {actor} is down. The crew stand up slowly, brush themselves off and start looking for blocks.`);
 
+const BUILD_DEFECTED = pool(`
+  {actor} is down, and its fort with it. {n} builders looked at the pile, looked at {target}, and have changed hats without a word.
+  The fort on {actor} has toppled. {n} survivors have walked over to {target}, which has a perfectly good fort and, apparently, better snacks.
+  {n} builders have left the ruins of {actor} for the crew of {target}. Loyalty, they say, is a flat-pack thing.
+  With {actor} gone, {n} builders have defected to {target}. The paperwork was a handshake and a new armband.`);
+
 const BUILD_HANDOVER = pool(`
   {actor} is failing, and has quietly passed its fort and {n} builders across to {target}. Nobody asked the fort.
   A handover: {actor} lowers its back, {target} raises its own, and {n} builders step across with their hats in their hands.
@@ -810,7 +816,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'season': return [event.detail && Object.hasOwn(SEASONS, event.detail) ? SEASONS[event.detail] : SEASONS.spring, 1];
     case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
     case 'steal': return [event.detail === 'rivals' ? STEAL_RIVALS : event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
-    case 'build': return [event.detail === 'duel' ? (event.value === 1 ? BUILD_DUEL_RIVAL : BUILD_DUEL_HOME) : event.detail === 'taken' ? BUILD_TAKEN : event.detail === 'rivals-gone' ? BUILD_RIVALS_GONE : event.detail === 'home-gone' ? BUILD_HOME_GONE : event.detail === 'capture' ? BUILD_CAPTURE : event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
+    case 'build': return [event.detail === 'duel' ? (event.value === 1 ? BUILD_DUEL_RIVAL : BUILD_DUEL_HOME) : event.detail === 'taken' ? BUILD_TAKEN : event.detail === 'defected' ? BUILD_DEFECTED : event.detail === 'rivals-gone' ? BUILD_RIVALS_GONE : event.detail === 'home-gone' ? BUILD_HOME_GONE : event.detail === 'capture' ? BUILD_CAPTURE : event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
 

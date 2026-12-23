@@ -290,7 +290,7 @@ export function captureOnDeath(world: World, deadId: number, titans: Map<number,
     carried.set(best.id, (carried.get(best.id) ?? 0) + 1);
     taken.push({ fort: forts[k], by: best });
   }
-  if (taken.length === 0) return;
+  if (taken.length === 0) { defect(world, deadId, deadTribe, aboard, titans, riders, loading, edge); return; }
   const slots = forts.length;
   const flipped = new Map<number, number>(); // taker id -> riders moved
   for (const b of aboard) {
@@ -331,6 +331,41 @@ export function captureOnDeath(world: World, deadId: number, titans: Map<number,
     });
   }
   forgetFallen(world, deadId);
+}
+
+/**
+ * No titan could take the dead one's fort, so the fort topples. The riders who survived defect to the nearest living
+ * enemy-tribe titan within CAPTURE_REACH (not dying, not loading), even one carrying a fort of its own, up to its crewCap.
+ * Those who do not fit stay in the dead titan's list and fall with the fort.
+ */
+function defect(
+  world: World, deadId: number, deadTribe: number, aboard: Creature[], titans: Map<number, Creature>,
+  riders: Map<number, Creature[]>, loading: Set<number>, edge: (t: Creature) => number,
+): void {
+  let best: Creature | null = null, bestEdge = Infinity;
+  for (const t of titans.values()) {
+    if (t.id === deadId || tribeOf(t) === deadTribe || loading.has(t.id) || isDying(t) || t.health <= 0) continue;
+    const e = edge(t);
+    if (e > CAPTURE_REACH) continue;
+    if ((riders.get(t.id)?.length ?? 0) >= crewCap(t)) continue;
+    if (e < bestEdge || (e === bestEdge && best && t.id < best.id)) [best, bestEdge] = [t, e];
+  }
+  if (!best) return;
+  const t = best;
+  let moved = 0;
+  for (const b of aboard) {
+    if ((riders.get(t.id)?.length ?? 0) >= crewCap(t)) break;
+    b.rideOn = t.id;
+    if (tribeOf(t) === 0) delete b.tribe; else b.tribe = tribeOf(t);
+    delete b.crewId; delete b.job; delete b.raidId; delete b.fleeUntil;
+    b.carrying = null;
+    b.work = 0;
+    const list = riders.get(t.id);
+    if (list) list.push(b); else riders.set(t.id, [b]);
+    riders.set(deadId, (riders.get(deadId) ?? []).filter((x) => x !== b));
+    moved++;
+  }
+  if (moved > 0) emit(world, { kind: 'build', detail: 'defected', value: moved, actor: nameOf(world, deadId), actorId: deadId, target: t.name, targetId: t.id });
 }
 
 /** Whether this titan is on its deathbed. */

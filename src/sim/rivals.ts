@@ -16,8 +16,8 @@ import { noteFort } from './legacy';
 import { terrainAt } from './terrain';
 import { RIVAL_TRIBE, tribeOf } from './tribe';
 
-/** Chance per arrival check (every 300 ticks) once the conditions hold. */
-export const RIVAL_ODDS = 0.05;
+/** Chance per arrival check (every 300 ticks) once the conditions hold. Raised from 0.05: measured 3/12 -> 5/12 natural worlds (the rest never meet the conditions). */
+export const RIVAL_ODDS = 0.35;
 /** Not before the world has had this long. */
 export const RIVAL_MIN_TICK = 3500;
 /** A home titan must be at least this old (ticks), with a fort carrying RIVAL_MIN_RIDERS riders or RIVAL_MIN_BUILDERS home builders alive. */
@@ -28,7 +28,7 @@ export const RIVAL_MIN_BUILDERS = 5;
 export const RIVAL_DISTANCE = 900;
 /** The rival titan's fort and crew: an even match for the home tribe's. */
 export const RIVAL_FORT_BLOCKS = 30;
-export const RIVAL_CREW = 12;
+export const RIVAL_CREW = 6;
 /** Room the party needs: titans below the cap (so the home tribe can still raise one), and builders for the whole crew. */
 const TITAN_ROOM = 1;
 /** Edge points within this share of the nearest valid one count as a tie, which one random number settles. */

@@ -356,11 +356,11 @@ describe('captureOnDeath', () => {
     expect(w.blocks.length).toBeGreaterThan(0);
     expect(crew.every((b) => b.rideOn == null && tribeOf(b) === 0 && b.health <= 0.9 - TOPPLE_HURT + 1e-9)).toBe(true);
   });
-  it('an enemy titan already carrying a fort takes none: the fort topples', () => {
-    const { w, old, f, crew } = death({ rivalFort: true });
+  it('an enemy titan already carrying a fort takes no fort: it topples, and the riders defect to it', () => {
+    const { w, old, f, crew, foe } = death({ rivalFort: true });
     slay(w, old);
     expect(w.forts.includes(f)).toBe(false);
-    expect(crew.every((b) => b.rideOn == null)).toBe(true);
+    expect(crew.every((b) => b.rideOn === foe.id && tribeOf(b) === 1)).toBe(true);
   });
   it('an enemy titan busy loading a fort, or dying itself, takes none', () => {
     const a = death();
@@ -554,7 +554,7 @@ describe('the loosened arrival', () => {
     return { w, t };
   }
   it('has the new numbers', () => {
-    expect(RIVAL_ODDS).toBe(0.05);
+    expect(RIVAL_ODDS).toBe(0.35);
     expect(RIVAL_MIN_TICK).toBe(3500);
   });
   it('holds for an old enough titan with a fort and three riders', () => {
