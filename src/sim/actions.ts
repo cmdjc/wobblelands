@@ -22,6 +22,7 @@ import { OVERHEAT_ABOVE, OVERHEAT_MULT, localTemperature } from './season';
 import { isBlocked, terrainAt } from './terrain';
 import { RIVAL_STOMP_SHARE, hasCannons } from './duel';
 import { tribeOf } from './tribe';
+import { moraleBreedTick } from './decor';
 
 /** Whether titan `c` may stomp titan `o`: the other tribe's, and with no guns to answer. */
 const duelFoe = (world: World, c: Creature, o: Creature): boolean => !!world.rivals && tribeOf(o) !== tribeOf(c) && !hasCannons(world, o);
@@ -101,6 +102,8 @@ export interface Tick {
   crew: Map<number, number>;
   /** The mob around each titan this tick, by titan id. */
   mob: Map<number, Mob>;
+  /** Morale factor (1.05..1.15) of each titan carrying a decorated fort, by titan id; absent: none (see decor.ts). */
+  morale?: Map<number, number>;
 }
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
@@ -173,13 +176,13 @@ function live(tick: Tick, c: Creature): void {
 
   // A titan is too big to freeze or overheat.
   if (stress > STRESS_HARMS_ABOVE && c.form !== 'titan') hurt(tick, c, (stress - STRESS_HARMS_ABOVE) * STRESS_HARM, 'exposure');
-  else if (stress === 0 && c.form !== 'titan' && c.health > 0 && c.energy > maxEnergy(g) * 0.3) c.health = Math.min(1, c.health + REGEN);
+  else if (stress === 0 && c.form !== 'titan' && c.health > 0 && c.energy > maxEnergy(g) * 0.3) c.health = Math.min(1, c.health + REGEN * (riding ? tick.morale?.get(c.rideOn!) ?? 1 : 1));
 
   if (riding) c.energy = Math.min(maxEnergy(g), c.energy + RIDER_FEED);
   if (c.form === 'titan') {
     // Titans do not heal by themselves: the crew feed, mend and carry them, or they slowly fade.
     c.energy = Math.min(maxEnergy(g), c.energy + crewFeed(crew, maxEnergy(g)));
-    if (crew > 0) c.health = Math.min(1, c.health + crewHeal(crew));
+    if (crew > 0) c.health = Math.min(1, c.health + crewHeal(crew) * (tick.morale?.get(c.id) ?? 1));
     else if (c.health > 0) {
       c.health = Math.max(0, c.health - CREWLESS_DECAY);
       if (c.health <= 0) tick.causes.set(c.id, 'starved');
@@ -387,6 +390,10 @@ function breed(tick: Tick, c: Creature, nearCreatures: Creature[]): void {
 /** One creature's turn. c.outputs must hold this tick's decision. */
 export function act(tick: Tick, c: Creature, nearFood: Food[], nearCreatures: Creature[]): void {
   if (c.breedCooldown > 0) c.breedCooldown--;
+  if (c.breedCooldown > 0 && c.rideOn != null) { // a pretty fort lifts its riders' spirits: they are ready to breed a little sooner
+    const m = tick.morale?.get(c.rideOn);
+    if (m && moraleBreedTick(m, tick.world.tick, c.id)) c.breedCooldown--;
+  }
   if (c.attackCooldown > 0) c.attackCooldown--;
   live(tick, c);
   if (c.health <= 0) return;

@@ -20,6 +20,7 @@ import { emit } from './events';
 import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
 import { crewCounts, updateCrew, updateHandover } from './crew';
+import { moraleByTitan } from './decor';
 import { updateTitanLife } from './titanlife';
 import { updateGrandfather } from './grandfather';
 import { packDrive, updatePacks } from './packs';
@@ -122,6 +123,7 @@ export function stepWorld(world: World): void {
     c.mood = 'idle';
   }
   tick.mob = mobCounts(world, tick.creatures);
+  tick.morale = moraleByTitan(world, tick.crew);
   const titans = updatePacks(world);
 
   for (const c of world.creatures) {
