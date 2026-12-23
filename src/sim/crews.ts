@@ -20,7 +20,7 @@ import { active } from './legacy';
 import { hungryNow } from './motion';
 import { isMother } from './mother';
 import { fortSlot } from './titanbody';
-import { farmPausedAt, restingAt, updateShelter } from './shelter';
+import { REST_BELOW_WEAR, farmPausedAt, restingAt, updateShelter } from './shelter';
 import { sproutBaby } from './vines';
 import { raidInstincts } from './raids';
 import { tribeOf } from './tribe';
@@ -264,19 +264,19 @@ function updateMaintenance(world: World): void {
     if (forts.length === 0) continue;
     list.sort((a, b) => a.id - b.id);
     const r = radiusOf(t.genome);
-    const resting = restingAt(world, t, forts); // an extreme: the crew sits in the shade or the hut instead of mending
+    const resting = restingAt(world, t, forts); // an extreme: a rested crew does not start mending light wear (from REST_BELOW_WEAR it works regardless, and keeps on until the wear is mended)
     forts.forEach((f, j) => {
       const many = !!t.grandfather && forts.length > 1;
       const crew = many ? list.filter((b) => b.id % forts.length === j) : list;
       const wear = wearOf(f);
       let team = crew.filter((b) => b.job === 'maintain');
-      if (team.length === 0 && !resting && wear >= MEND_START && crew.length >= TEAM_MIN) {
+      if (team.length === 0 && !(resting && wear < REST_BELOW_WEAR) && wear >= MEND_START && crew.length >= TEAM_MIN) {
         team = crew.slice(0, mendTeamSize(crew.length));
         for (const b of team) { b.crewId = team[0].id; b.job = 'maintain'; }
         once(world, 'job:maintain', { kind: 'build', detail: 'maintain', actor: team[0].name, actorId: team[0].id, speciesId: team[0].speciesId, target: t.name });
       }
       if (team.length === 0) return;
-      const stand = resting || crew.length < TEAM_MIN || wear < MEND_STOP;
+      const stand = crew.length < TEAM_MIN || wear < MEND_STOP;
       const at = many ? fortSlot(j, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
       team.forEach((b, m) => {
         let goal: { dx: number; dy: number; angle: number };

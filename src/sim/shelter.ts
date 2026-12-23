@@ -18,6 +18,8 @@ export const SHELTER_UP = 0.25;
 export const SHELTER_DOWN = 0.12;
 /** From this far from 0 riders rest in shelter and the maintain and farm jobs pause. */
 export const EXTREME = 0.35;
+/** At an extreme riders rest instead of starting maintenance while the fort's wear is below this; from here up the team works regardless. */
+export const REST_BELOW_WEAR = 0.25;
 /** Share of the heat-and-cold cost a fully sheltered rider still pays (near immunity). */
 export const SHELTERED_COST = 0.1;
 /** Share of the deck the cover covers: from 0.25 at SHELTER_FROM blocks to HALF_DECK at SHELTER_FULL blocks. */

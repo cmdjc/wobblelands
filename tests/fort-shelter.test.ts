@@ -142,15 +142,41 @@ describe('shelter in the world', () => {
     expect(f.cover).toBeUndefined();
     void t;
   });
-  it('maintenance pauses at an extreme with cover up, and runs in mild weather', () => {
+  it('at an extreme with light wear (0.1) maintenance is paused and riders stand; in mild weather it runs', () => {
     const jobs = (temp: number) => {
-      const { w, t, riders } = lab(8, temp, 30, { wear: 0.6 });
+      const { w, t, riders } = lab(8, temp, 30, { wear: 0.1 });
       run(w, t, 30);
       return riders.filter((r) => r.job === 'maintain').length;
     };
     expect(jobs(0)).toBeGreaterThan(0);
     expect(jobs(0.6)).toBe(0);
     expect(jobs(-0.7)).toBe(0);
+  });
+  it('at an extreme with heavy wear (0.5) the team hammers and the wear falls', () => {
+    for (const temp of [0.8, -0.7]) {
+      const { w, t, f, riders } = lab(8, temp, 30, { wear: 0.5 });
+      run(w, t, 200);
+      expect(f.cover).toBeDefined();
+      expect(f.wear ?? 0).toBeLessThan(0.5);
+      expect(w.crewStats?.hammers ?? 0).toBeGreaterThan(0);
+      void riders;
+    }
+  });
+  it('a size-25 fort under sustained fire in extreme heat with cover up stays below 0.8 wear for 4000 ticks', () => {
+    const { w, t, f } = lab(40, 0.8, 120);
+    t.genome.size = 25;
+    const bait = addCreature(w, { x: t.x + 120, y: t.y, form: 'brute', genome: { ...GENES, size: 1, diet: 1 }, brain: brain({ thrust: -1 }) });
+    bait.protected = true;
+    let peak = 0;
+    for (let i = 0; i < 4000; i++) {
+      t.energy = maxEnergy(t.genome);
+      bait.x = t.x + 120; bait.y = t.y; bait.health = 1; bait.energy = 1; bait.mood = 'attacking';
+      stepWorld(w);
+      peak = Math.max(peak, f.wear ?? 0);
+    }
+    expect(f.cover).toBeDefined();
+    expect(peak).toBeLessThan(0.8);
+    expect(aboard(w, t)).toBeGreaterThan(30);
   });
   it('farming pauses at an extreme and haul is untouched', () => {
     const { w, t } = lab(0, 0.6);
@@ -160,20 +186,23 @@ describe('shelter in the world', () => {
     expect(farmPausedAt(w, 2000, 800)).toBe(false);
     expect(EXTREME).toBeGreaterThan(0.25);
   });
-  it('a sheltered rider pays a tenth of the temperature cost on top of RIDER_SHADE', () => {
-    const weather = (cover: boolean, blocks: number) => {
-      const { w, t, f, riders } = lab(1, 0.8, blocks);
+  it('a fully sheltered rider pays exactly a tenth of the weather share (through actions.ts)', () => {
+    const drain = (cover: boolean) => {
+      const { w, t, f, riders } = lab(1, 0.8, 40);
       if (cover) f.cover = 'awning';
       riders[0].energy = 30;
       t.energy = maxEnergy(t.genome);
+      const temp = localTemperature(w, riders[0].x, riders[0].y);
       const before = riders[0].energy;
       stepWorld(w);
-      return before - riders[0].energy;
+      return { spent: before - riders[0].energy, temp, thermal: riders[0].genome.thermal, metabolism: w.settings.metabolism };
     };
-    // the basal cost and the ration are the same either way, so the difference is the weather share
-    const bare = weather(false, 40), full = weather(true, 40), partial = weather(true, 12);
-    expect(full).toBeLessThan(partial);
-    expect(partial).toBeLessThan(bare);
+    const bare = drain(false), full = drain(true);
+    // stress = (|temp - thermal| - 0.35) x 1.3 above 0.4; energy = stress x 0.04 x RIDER_SHADE x shelter x metabolism
+    const stress = (Math.abs(bare.temp - bare.thermal) - 0.35) * 1.3;
+    const weather = stress * 0.04 * RIDER_SHADE * bare.metabolism;
+    expect(weather).toBeGreaterThan(0.005);
+    expect(bare.spent - full.spent).toBeCloseTo(weather * (1 - SHELTERED_COST), 3);
   });
   it('is deterministic and survives a save round trip; old saves without cover load', () => {
     const a = lab(8, 0.5, 30), b = lab(8, 0.5, 30);
