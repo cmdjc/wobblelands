@@ -58,7 +58,10 @@ export const MEND_START = 0.03;
 export const MEND_STOP = 0.005;
 /** Wear one hammering rider mends per tick, riders in a team (at most), their walking speed, energy per hammer tick. */
 export const MEND_PER_TICK = 0.0006;
+/** A team is at least MEND_MAX riders, and half the crew on a bigger one (up to MEND_CAP). */
 export const MEND_MAX = 5;
+export const MEND_CAP = 20;
+export const mendTeamSize = (crew: number) => Math.min(crew, Math.min(MEND_CAP, Math.max(MEND_MAX, Math.ceil(crew / 2))));
 export const RIDER_WALK = 1.2;
 export const HAMMER_COST = 0.01;
 /** A team moves to the next wall point this often. */
@@ -265,21 +268,20 @@ function updateMaintenance(world: World): void {
       const wear = wearOf(f);
       let team = crew.filter((b) => b.job === 'maintain');
       if (team.length === 0 && wear >= MEND_START && crew.length >= TEAM_MIN) {
-        team = crew.slice(0, MEND_MAX);
+        team = crew.slice(0, mendTeamSize(crew.length));
         for (const b of team) { b.crewId = team[0].id; b.job = 'maintain'; }
         once(world, 'job:maintain', { kind: 'build', detail: 'maintain', actor: team[0].name, actorId: team[0].id, speciesId: team[0].speciesId, target: t.name });
       }
       if (team.length === 0) return;
       const stand = crew.length < TEAM_MIN || wear < MEND_STOP;
       const at = many ? fortSlot(j, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
-      const patrol = Math.floor(world.tick / PATROL_TICKS);
       team.forEach((b, m) => {
         let goal: { dx: number; dy: number; angle: number };
         if (stand) {
           const s = many ? fortSeat(b.id, r, t.heading, j) : seat(b.id, r, t.heading, { blocks: fortBlocks(f), capacity: fortCapacityOf(t, forts.length) });
           goal = { dx: s.dx, dy: s.dy, angle: b.heading };
         } else {
-          const l = fortCannonLayout(f, t.genome.size, !!t.grandfather, (m * 5 + patrol) % 12, t.heading, !many);
+          const l = fortCannonLayout(f, t.genome.size, !!t.grandfather, (m * 5) % 12, t.heading, !many);
           goal = { dx: at.dx + l.cx, dy: at.dy + l.cy, angle: l.angle };
         }
         const gx = t.x + goal.dx, gy = t.y + goal.dy;
