@@ -25,6 +25,9 @@ export const MAX_SPEED = 1.8;
 const STEER_GAIN = 3;
 /** Titans are majestic: wandering never asks for more than this share of their turn limit. */
 const WANDER_TURN = 0.5;
+/** A titan does not stop to pivot for a goal closer than this many body radii; it turns as it walks (the aim is held under NEAR_AIM, radians, below the pivot threshold). */
+export const NO_PIVOT_WITHIN = 2.5;
+export const NEAR_AIM = 0.5;
 /** A titan's cruising throttle when walking to a far destination. */
 export const WANDER_THROTTLE = 0.7;
 const GRAZE_MIN = 200, GRAZE_SPAN = 200;
@@ -94,8 +97,18 @@ export const TITAN_MOVE_COST = 0.15;
 /** Multiplier on the movement term of a form's energy cost. */
 export const moveCostFactor = (form: Form) => (form === 'titan' ? TITAN_MOVE_COST : 1);
 
-/** Bigger titans plod: speed is scaled by this, 1 at the default size. */
-export const titanSpeedScale = (size: number) => Math.sqrt(TITAN_SIZE / titanSize(size));
+/**
+ * Titans are moving terrain: speed is scaled by this, 1 at the default size, near 1.3 for a baby, about a third of the default
+ * at size 25 and slower still beyond it (the grandfather). Not clamped from above, unlike the body's size.
+ */
+export const titanSpeedScale = (size: number) =>
+  Math.min(Math.sqrt(TITAN_SIZE / TITAN_MIN_SIZE), Math.pow(TITAN_SIZE / Math.max(size, TITAN_MIN_SIZE), TITAN_PACE_EXP));
+/** How steeply a titan's pace falls with size: (5/25)^1.2 is about 0.145, a third of the old square-root pace at that size. */
+export const TITAN_PACE_EXP = 1.2;
+/** Radians per tick a titan can turn at most, by size: 0.06 up to size 5, 0.012 at 25 (about 9 s for half a turn at 30 ticks a second), 0.008 for the grandfather (13 s). */
+export const titanTurnRate = (size: number) => clamp(0.06 * TITAN_SIZE / Math.max(size, TITAN_MIN_SIZE), 0.003, 0.06);
+/** How much longer than a mid-sized titan's a slow titan's walks take: goals must be held for this long to be reached. */
+export const titanPaceStretch = (size: number) => Math.max(1, 1 / titanSpeedScale(size));
 /** Share of the usual energy a titan spends on living. Falls with size so the biggest can still graze enough. */
 export const titanUpkeep = (size: number) => TITAN_UPKEEP * (TITAN_SIZE / titanSize(size));
 /** How many creatures must bite a titan at once to hurt it. */
@@ -214,7 +227,7 @@ export function maxTurn(c: Pick<Creature, 'form' | 'genome'>): number {
   switch (c.form) {
     case 'dart': case 'magpie': return 0.3;
     case 'brute': return 0.15;
-    case 'titan': return clamp(0.06 * Math.sqrt(TITAN_SIZE / titanSize(c.genome.size)), 0.012, 0.06);
+    case 'titan': return titanTurnRate(c.genome.size);
     default: return 0.25;
   }
 }
@@ -241,6 +254,12 @@ export function steer(c: Creature, x: number, y: number, away = false): void {
   const angle = relativeAngle(c, x, y) + (away ? Math.PI : 0);
   const wrapped = Math.atan2(Math.sin(angle), Math.cos(angle));
   c.outputs[OUT.turn] = clamp(wrapped / (m * STEER_GAIN), -1, 1);
+  if (c.form === 'titan') {
+    // The weight of a titan: it pivots to face its goal (see weight.ts), unless the goal is right under its nose (a nibble, a
+    // fort at its feet): then it just turns as it creeps, or it would spend its life pivoting between crumbs.
+    const near = dist(c, { x, y }) < NO_PIVOT_WITHIN * radiusOf(c.genome);
+    c.aim = near ? clamp(wrapped, -NEAR_AIM, NEAR_AIM) : wrapped;
+  }
   const tight = !away && Math.abs(wrapped) > 1.2 && dist(c, { x, y }) < 3 * cruiseSpeed(c) / m;
   c.outputs[OUT.thrust] = tight ? -0.2 : 1;
 }
@@ -281,7 +300,7 @@ function titanWander(c: Creature, world: World | undefined, now: number): void {
   if (c.goalKind === 'rest' && now < (c.goalUntil ?? 0)) { c.outputs[OUT.thrust] = -1; return; }
   let live = c.goalKind === 'wander' && now < (c.goalUntil ?? 0) && c.goalX !== undefined && c.goalY !== undefined;
   // Walked into a wall or a lake it cannot cross: choose again.
-  if (live && (now + c.id) % GOAL_RECHECK === 0 && c.speed < cruiseSpeed(c) * 0.3) live = false;
+  if (live && (now + c.id) % GOAL_RECHECK === 0 && c.speed < cruiseSpeed(c) * 0.3 && !c.pivoting) live = false;
   if (live && arrived(c, c.goalX!, c.goalY!)) {
     c.goalKind = 'rest';
     c.goalUntil = now + GRAZE_MIN + Math.floor(rand(world) * GRAZE_SPAN);
@@ -295,7 +314,7 @@ function titanWander(c: Creature, world: World | undefined, now: number): void {
     c.goalX = target.x;
     c.goalY = target.y;
     c.goalKind = 'wander';
-    c.goalUntil = now + WANDER_MIN + Math.floor(rand(world) * WANDER_SPAN);
+    c.goalUntil = now + Math.floor((WANDER_MIN + Math.floor(rand(world) * WANDER_SPAN)) * titanPaceStretch(c.genome.size));
   }
   steer(c, c.goalX!, c.goalY!);
   c.outputs[OUT.turn] = clamp(c.outputs[OUT.turn], -WANDER_TURN, WANDER_TURN);

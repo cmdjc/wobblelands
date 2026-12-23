@@ -4,7 +4,7 @@
  */
 import { clamp } from '../core/rng';
 import type { Block, Form, Genome, Mood } from '../core/types';
-import { GF_FORT_HALF_R, GF_SLOTS, LEG_COUNT, TITAN_HALF_LEN, TITAN_HALF_WID, bodyHalfWidth, legFoot, legScale } from '../sim/titanbody';
+import { GF_FORT_HALF_R, GF_SLOTS, LEG_COUNT, TITAN_HALF_LEN, TITAN_HALF_WID, bodyHalfWidth, legFoot, legScale, type Foot } from '../sim/titanbody';
 import type { SpriteCache } from './sprites';
 
 export const TAU = Math.PI * 2;
@@ -14,6 +14,7 @@ export interface Pose {
   heading: number;    // radians
   phase: number;      // animation clock, radians
   gait: number;       // 0 standing .. 1 running
+  feet?: Foot[];      // titans: each foot's place in the body frame (radii), planted in the world; absent: from the phase
   mood: Mood;
   lod: 0 | 1 | 2;     // dot, simple, everything
   youth: number;      // 1 newborn .. 0 adult
@@ -534,6 +535,7 @@ function titanLegs(ctx: CanvasRenderingContext2D, p: Pose, c: ReturnType<typeof 
   ctx.lineCap = 'round';
   // planted feet first, so a lifted foot is drawn over its neighbours
   const order = [...Array(LEG_COUNT).keys()].map((leg) => ({ leg, f: legFoot(leg, size, p.phase, p.gait) }));
+  if (p.feet) for (const o of order) o.f = p.feet[o.leg] ?? o.f;
   order.sort((a, b) => a.f.lift - b.f.lift);
   for (const { leg, f } of order) {
     const side = leg % 2 === 0 ? -1 : 1;

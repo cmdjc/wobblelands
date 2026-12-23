@@ -3,7 +3,7 @@
  * touches the sim; it follows each titan's pose phase and forgets titans that leave.
  */
 import { BODY_PER_SIZE } from '../sim/forts';
-import { legFoot, plantingTripod, stepIndex, tripodOf } from '../sim/titanbody';
+import { legFoot, plantingTripod, stepIndex, tripodOf, type Foot } from '../sim/titanbody';
 
 /** Most dust puffs alive at once. */
 export const MAX_PUFFS = 120;
@@ -45,6 +45,8 @@ export interface Stepper {
   id: number; x: number; y: number; heading: number; size: number; phase: number; gait: number;
   /** 0 in the middle of the screen .. 1 at its edge; null when the titan is off screen. */
   centre: number | null;
+  /** Where the feet really are (body frame, radii), when the gait knows: puffs rise from these instead of the pose's guess. */
+  feet?: Foot[];
 }
 
 export interface StepFx {
@@ -88,7 +90,7 @@ export function createStepFx(reduceMotion: () => boolean = prefersReducedMotion)
       const want = puffsPerStep(t.size);
       for (let leg = 0; leg < 6 && made < want; leg++) {
         if (tripodOf(leg) !== tripod) continue;
-        const f = legFoot(leg, t.size, t.phase, t.gait);
+        const f = t.feet?.[leg] ?? legFoot(leg, t.size, t.phase, t.gait);
         puffs.push({ x: t.x + (f.x * c - f.y * s) * tr, y: t.y + (f.x * s + f.y * c) * tr, r: 4 + tr * 0.12, age: 0 });
         made++;
       }

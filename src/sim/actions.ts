@@ -3,6 +3,7 @@ import { WORLD_H, WORLD_W } from '../core/config';
 import { BRAIN_OUTPUTS } from '../core/types';
 import type { Creature, DeathCause, Food, World } from '../core/types';
 import { chance, clamp, rand } from '../core/rng';
+import { turnTitan } from './weight';
 import { CREWLESS_DECAY, RIDER_FEED, RIDER_SHADE, STRAY_DRAIN, crewFeed, crewHeal, crewSpeed, riderRation } from './crew';
 import { mutationBoost } from './disasters';
 import { crossoverBrain } from './brain';
@@ -137,14 +138,16 @@ function live(tick: Tick, c: Creature): void {
   const wanted = c.outputs[OUT.thrust];
   const thrust = (c.thrustCmd ?? wanted);
   c.thrustCmd = thrust + clamp(wanted - thrust, -THRUST_DOWN, THRUST_UP);
-  if (!riding) {
+  let pivoting = false;
+  if (!riding && c.form === 'titan') pivoting = turnTitan(c);
+  else if (!riding) {
     const raw = Math.abs(c.outputs[OUT.turn]) < TURN_DEADZONE ? 0 : c.outputs[OUT.turn];
     c.turnCmd = TURN_MOMENTUM * (c.turnCmd ?? 0) + (1 - TURN_MOMENTUM) * raw;
     c.heading = (c.heading + clamp(c.turnCmd, -1, 1) * limit) % (Math.PI * 2);
   }
   const wet = terrainAt(world.terrain, c.x, c.y) === 'water';
   let throttle = (c.thrustCmd + 1) / 2;
-  if (throttle < 0.02) throttle = 0;
+  if (throttle < 0.02 || pivoting) throttle = 0;
   const speed = throttle * MAX_SPEED * g.speed * (wet ? WATER_SLOWDOWN : 1)
     * (c.form === 'titan' ? titanSpeedScale(g.size) * crewSpeed(crew) : 1);
   c.speed = 0;

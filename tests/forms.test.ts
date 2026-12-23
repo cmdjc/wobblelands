@@ -330,7 +330,7 @@ describe('titan', () => {
     const titan = addTitan(w, 1000, 800);
     titan.energy = 150;
     addGiant(w, 'cabbage', 1120, 800);
-    run(w, 100);
+    run(w, 300); // it may first have to pivot to face it
     expect(titan.energy).toBeGreaterThan(150);
     // nibbled, or eaten to the last leaf
     expect(w.food.every((f) => f.energy < CABBAGE_ENERGY)).toBe(true);

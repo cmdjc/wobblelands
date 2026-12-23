@@ -232,6 +232,9 @@ export function formTeams(world: World): void {
 
 // ---- wear ----
 
+/** A titan walking faster than this (px per tick) wears its fort: titans are slow, a big one cruises at about 0.15. */
+const WALK_SPEED = 0.04;
+
 /** A fort wears a little for every tick its carrier walks. */
 export function updateWear(world: World): void {
   let titans: Map<number, Creature> | null = null;
@@ -239,7 +242,7 @@ export function updateWear(world: World): void {
     if (f.carrierId === null) continue;
     titans ??= cache(world).titans;
     const t = titans.get(f.carrierId);
-    if (t && t.speed > 0.2) addWear(f, WEAR_WALK);
+    if (t && t.speed > WALK_SPEED) addWear(f, WEAR_WALK);
   }
 }
 

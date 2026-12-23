@@ -111,7 +111,7 @@ function worldCheck(brainLength: number): Check {
       breedCooldown: num(), attackCooldown: num(), mood: oneOf(MOODS), protected: bool,
       carrying: optional(nullable(oneOf(BLOCKS))), work: optional(num()), rideOn: optional(nullable(id)),
       nest: optional(shape<{ x: number; y: number }>({ x, y })), stoleAt: optional(tick), home: optional(id),
-      turnCmd: optional(num(-1, 1)), thrustCmd: optional(num(-1, 1)), hungry: optional(bool),
+      turnCmd: optional(num(-1, 1)), yaw: optional(num(-1, 1)), pivoting: optional(bool), aim: optional(num()), thrustCmd: optional(num(-1, 1)), hungry: optional(bool),
       goalX: optional(num()), goalY: optional(num()), goalKind: optional(oneOf(['food', 'wander', 'rest', 'rival', 'flee'] as const)), goalUntil: optional(tick), goalTarget: optional(id),
       baseSize: optional(num(0.1, TITAN_MAX_SIZE)), lastBirth: optional(tick),
       grandfather: optional(oneOf([true])), fedSince: optional(nullable(tick)), crownedAt: optional(tick),

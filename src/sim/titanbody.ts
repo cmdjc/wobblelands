@@ -100,7 +100,7 @@ export const LEG_X = [0.5, -0.02, -0.55];
 export const legScale = (size: number) => Math.min(Math.max(Math.sqrt(size / 5), 0.7), 2);
 
 /** Phase of the gait clock per radian of the pose's animation phase. */
-const GAIT_RATE = 1.1;
+export const GAIT_RATE = 1.1;
 /**
  * Half the sweep of a planted foot, in radii: at gait g the foot travels 2*strideRadii back relative to the body during
  * one stance (half a cycle), so the body advances that far in the same time and the foot stays still on the ground.

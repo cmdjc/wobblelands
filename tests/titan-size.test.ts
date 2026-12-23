@@ -107,10 +107,13 @@ describe('resize command', () => {
 });
 
 describe('size effects', () => {
-  it('speed scales by sqrt(default / size)', () => {
+  it('speed falls steeply with size: a third at 25, slower still for the grandfather, a baby near the default', () => {
     expect(titanSpeedScale(TITAN_SIZE)).toBe(1);
-    expect(titanSpeedScale(20)).toBeCloseTo(0.5);
+    expect(titanSpeedScale(25)).toBeGreaterThan(0.13);
+    expect(titanSpeedScale(25)).toBeLessThan(0.17);
+    expect(titanSpeedScale(37)).toBeLessThan(titanSpeedScale(25));
     expect(titanSpeedScale(3)).toBeGreaterThan(1);
+    expect(titanSpeedScale(3)).toBeLessThan(1.4);
   });
 
   it('big titans walk slower in the sim', () => {
