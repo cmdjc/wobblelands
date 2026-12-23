@@ -456,7 +456,7 @@ describe('hauling', () => {
     f.wood = cap - 2;
     run(w, 3000);
     expect(fortBlocks(f)).toBeLessThanOrEqual(fortCapacity(t.genome.size));
-    expect(fortBlocks(f)).toBeGreaterThan(cap - 2);
+    expect(w.crewStats?.deliveries).toBeGreaterThan(0); // the crew spends a few blocks on awnings and roofs, so the total can dip
   });
 
   it('shows a ladder rope while a block goes up', () => {

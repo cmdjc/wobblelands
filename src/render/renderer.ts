@@ -339,7 +339,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         }
         drawFort(ctx, f, view.timeMs, {
           scale, cap: capacity * (gf ? 0.5 : LONG_LEN_FULL), capacity, at: { x: t.x + at.dx, y: t.y + at.dy }, heading: t.heading,
-          long: !gf, tr, zoom, night: nightness(world.tick),
+          long: !gf, tr, zoom, night: nightness(world.tick), ...(f.cover && !gf ? { cover: f.cover } : {}),
           ...(gf ? {} : { decor: decorOf(f, crewOf.get(t.id) ?? 0, capacity, farmOf.get(t.id) ?? 0) }),
         });
         drawCannons(ctx, f, t.x + at.dx, t.y + at.dy, tr, cannonCount(f, t.genome.size), world.tick, t.heading, gf, !!t.grandfather);

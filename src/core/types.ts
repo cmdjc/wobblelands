@@ -172,6 +172,8 @@ export interface Fort {
   shots?: number[];
   /** Damage from shots, rides and bites, 0 (kept up) to 1 (neglected); riders hammer it away. Absent: 0. */
   wear?: number;
+  /** Shelter its riders have put up for the season: awnings in heat, roofed huts with stoves in cold. Absent: none (see sim/shelter.ts). */
+  cover?: 'awning' | 'roof';
   /** The tribe whose fort this is: absent or 0 is the home tribe, 1 the rivals. */
   tribe?: number;
   /** A ground fort being taken: the tribe that outnumbers its defenders, and the tick it began. Absent when nobody is. */

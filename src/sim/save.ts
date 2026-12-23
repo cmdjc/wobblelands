@@ -135,7 +135,7 @@ function worldCheck(brainLength: number): Check {
     forts: optional(list(shape<World['forts'][number]>({
       id, x, y, wood: int(0), stone: int(0), leaf: optional(int(0)), carrierId: nullable(id),
       loaderId: optional(nullable(id)), loadStart: optional(nullable(tick)),
-      shots: optional(list(num(-CANNON_COOLDOWN))), wear: optional(share), tribe: optional(oneOf([1])),
+      shots: optional(list(num(-CANNON_COOLDOWN))), wear: optional(share), cover: optional(oneOf(['awning', 'roof'] as const)), tribe: optional(oneOf([1])),
       capture: optional(shape<NonNullable<World['forts'][number]['capture']>>({ tribe: oneOf([0, 1]), since: tick })),
     }))),
     scent: list(share, COLS * ROWS),

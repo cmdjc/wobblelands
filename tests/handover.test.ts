@@ -6,6 +6,7 @@ import { fortBlocks } from '../src/sim/forts';
 import { builderGenome } from '../src/sim/forms';
 import { addCreature, addTitan, lifespanTicks, maxEnergy } from '../src/sim/lifecycle';
 import { deserialize, serialize } from '../src/sim/save';
+import { shelterCost } from '../src/sim/shelter';
 import { createWorld, stepWorld } from '../src/sim/sim';
 import { narrate } from '../src/flavor/narrator';
 import { fortCapacity } from '../src/sim/crew';
@@ -158,7 +159,7 @@ describe('a dying titan hands its fort over', () => {
     expect(f.carrierId).toBe(small.id);
     expect(fortBlocks(f)).toBe(90);
     run(w, 600);
-    expect(fortBlocks(f)).toBeGreaterThanOrEqual(90);
+    expect(fortBlocks(f)).toBeGreaterThanOrEqual(90 - shelterCost(90)); // the crew may spend a few on an awning or roof
   });
 
   it('is deterministic', () => {

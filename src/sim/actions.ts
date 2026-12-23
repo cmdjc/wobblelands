@@ -106,6 +106,8 @@ export interface Tick {
   mob: Map<number, Mob>;
   /** Morale factor (1.05..1.15) of each titan carrying a decorated fort, by titan id; absent: none (see decor.ts). */
   morale?: Map<number, number>;
+  /** Share of the heat-and-cold cost a rider still pays under its fort's awnings or roofs, by titan id; absent: all of it (see shelter.ts). */
+  shelter?: Map<number, number>;
 }
 
 const OUT = Object.fromEntries(BRAIN_OUTPUTS.map((n, i) => [n, i])) as Record<(typeof BRAIN_OUTPUTS)[number], number>;
@@ -174,7 +176,7 @@ function live(tick: Tick, c: Creature): void {
   const upkeep = c.form === 'titan' ? titanUpkeep(g.size) : 1;
   // Builders are lost without a titan or a fort to call home.
   const stray = c.form === 'builder' && !riding && !inShelter(world, c) ? 1 + STRAY_DRAIN : 1;
-  const weather = stress * STRESS_ENERGY * (riding ? RIDER_SHADE : 1);
+  const weather = stress * STRESS_ENERGY * (riding ? RIDER_SHADE * (tick.shelter?.get(c.rideOn!) ?? 1) : 1);
   c.energy -= (basal * stray + move + weather + (wet ? WATER_COST : 0)) * world.settings.metabolism * upkeep;
 
   // A titan is too big to freeze or overheat.
