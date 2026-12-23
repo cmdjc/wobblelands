@@ -19,7 +19,7 @@ import { updateClimate } from './climate';
 import { emit } from './events';
 import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
-import { crewCounts, updateCrew, updateHandover } from './crew';
+import { crewCounts, titanShares, updateCrew, updateHandover } from './crew';
 import { moraleByTitan } from './decor';
 import { updateTitanLife } from './titanlife';
 import { updateGrandfather } from './grandfather';
@@ -115,8 +115,9 @@ export function stepWorld(world: World): void {
   for (const f of world.food) if (f.giant === 'cabbage') cabbages.set(f.id, f);
   const callHash = new SpatialHash<Call>(HASH_CELL * 2);
   for (const k of world.calls) callHash.insert(k);
+  const crew = crewCounts(world);
   const tick: Tick = {
-    world, creatures: new SpatialHash<Creature>(HASH_CELL), causes: new Map(), births: [], crew: crewCounts(world), mob: new Map(),
+    world, creatures: new SpatialHash<Creature>(HASH_CELL), causes: new Map(), births: [], crew, fed: titanShares(world, crew), mob: new Map(),
   };
   for (const c of world.creatures) {
     tick.creatures.insert(c);

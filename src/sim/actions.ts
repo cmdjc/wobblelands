@@ -3,7 +3,7 @@ import { WORLD_H, WORLD_W } from '../core/config';
 import { BRAIN_OUTPUTS } from '../core/types';
 import type { Creature, DeathCause, Food, World } from '../core/types';
 import { chance, clamp, rand } from '../core/rng';
-import { CREWLESS_DECAY, RIDER_FEED, STRAY_DRAIN, crewFeed, crewHeal, crewSpeed } from './crew';
+import { CREWLESS_DECAY, RIDER_FEED, RIDER_SHADE, STRAY_DRAIN, crewFeed, crewHeal, crewSpeed, riderRation } from './crew';
 import { mutationBoost } from './disasters';
 import { crossoverBrain } from './brain';
 import { emit } from './events';
@@ -100,6 +100,8 @@ export interface Tick {
   births: NewCreature[];
   /** Builders aboard each titan this tick, by titan id. */
   crew: Map<number, number>;
+  /** Energy share of each titan with riders at the start of the tick (absent in hand-built ticks: riders then get the full ration). */
+  fed?: Map<number, number>;
   /** The mob around each titan this tick, by titan id. */
   mob: Map<number, Mob>;
   /** Morale factor (1.05..1.15) of each titan carrying a decorated fort, by titan id; absent: none (see decor.ts). */
@@ -172,13 +174,14 @@ function live(tick: Tick, c: Creature): void {
   const upkeep = c.form === 'titan' ? titanUpkeep(g.size) : 1;
   // Builders are lost without a titan or a fort to call home.
   const stray = c.form === 'builder' && !riding && !inShelter(world, c) ? 1 + STRAY_DRAIN : 1;
-  c.energy -= (basal * stray + move + stress * STRESS_ENERGY + (wet ? WATER_COST : 0)) * world.settings.metabolism * upkeep;
+  const weather = stress * STRESS_ENERGY * (riding ? RIDER_SHADE : 1);
+  c.energy -= (basal * stray + move + weather + (wet ? WATER_COST : 0)) * world.settings.metabolism * upkeep;
 
   // A titan is too big to freeze or overheat.
   if (stress > STRESS_HARMS_ABOVE && c.form !== 'titan') hurt(tick, c, (stress - STRESS_HARMS_ABOVE) * STRESS_HARM, 'exposure');
   else if (stress === 0 && c.form !== 'titan' && c.health > 0 && c.energy > maxEnergy(g) * 0.3) c.health = Math.min(1, c.health + REGEN * (riding ? tick.morale?.get(c.rideOn!) ?? 1 : 1));
 
-  if (riding) c.energy = Math.min(maxEnergy(g), c.energy + RIDER_FEED);
+  if (riding) c.energy = Math.min(maxEnergy(g), c.energy + RIDER_FEED * riderRation(tick.fed?.get(c.rideOn!) ?? 1));
   if (c.form === 'titan') {
     // Titans do not heal by themselves: the crew feed, mend and carry them, or they slowly fade.
     c.energy = Math.min(maxEnergy(g), c.energy + crewFeed(crew, maxEnergy(g)));
