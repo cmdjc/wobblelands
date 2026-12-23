@@ -7,6 +7,7 @@ import { act, type Tick } from './actions';
 import { think } from './brain';
 import { updateCannons } from './cannons';
 import { updateDuelNews } from './duel';
+import { updateUpgrades } from './upgrades';
 import { processStrikes } from './strikes';
 import { riderInstincts } from './builders';
 import { groundInstincts, updateCrews } from './crews';
@@ -157,6 +158,7 @@ export function stepWorld(world: World): void {
   updateDuelNews(world);
   processStrikes(tick);
   updateHandover(world);
+  updateUpgrades(world);
   resolveDeaths(tick);
   for (const birth of tick.births) addCreature(world, birth);
   updateTitanLife(world);

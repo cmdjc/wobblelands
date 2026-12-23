@@ -137,6 +137,8 @@ function worldCheck(brainLength: number): Check {
       loaderId: optional(nullable(id)), loadStart: optional(nullable(tick)),
       shots: optional(list(num(-CANNON_COOLDOWN))), wear: optional(share), tribe: optional(oneOf([1])),
       capture: optional(shape<NonNullable<World['forts'][number]['capture']>>({ tribe: oneOf([0, 1]), since: tick })),
+      upgrades: optional(shape<NonNullable<World['forts'][number]['upgrades']>>({ range: int(0, 4), rate: int(0, 4), armor: int(0, 4) })),
+      battle: optional(shape<NonNullable<World['forts'][number]['battle']>>({ hit: optional(tick), shot: optional(tick) })),
     }))),
     scent: list(share, COLS * ROWS),
     calls: list(shape<World['calls'][number]>({ x, y, from: id, age: tick })),
@@ -146,7 +148,7 @@ function worldCheck(brainLength: number): Check {
     }))),
     effects: list(shape<World['effects'][number]>({
       kind: oneOf(['meteor', 'lightning', 'goose', 'soup', 'rain', 'dust', 'cannonball', 'drops', 'rope']), x, y,
-      tx: optional(x), ty: optional(y), radius: num(0, 1000), age: tick, duration: tick,
+      tx: optional(x), ty: optional(y), tier: optional(int(0, 4)), radius: num(0, 1000), age: tick, duration: tick,
     })),
     species: list(shape<World['species'][number]>({
       id, name: str, latin: str, parentId: nullable(id), form: optional(oneOf(FORMS)), bornTick: tick, extinctTick: nullable(tick),

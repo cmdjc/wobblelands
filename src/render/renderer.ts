@@ -342,7 +342,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           long: !gf, tr, zoom, night: nightness(world.tick),
           ...(gf ? {} : { decor: decorOf(f, crewOf.get(t.id) ?? 0, capacity, farmOf.get(t.id) ?? 0) }),
         });
-        drawCannons(ctx, f, t.x + at.dx, t.y + at.dy, tr, cannonCount(f, t.genome.size), world.tick, t.heading, gf, !!t.grandfather);
+        drawCannons(ctx, f, t.x + at.dx, t.y + at.dy, tr, cannonCount(f, t.genome.size), world.tick, t.heading, gf, !!t.grandfather, zoom);
         ctx.restore();
       }
       for (const c of riders) drawBody(c);

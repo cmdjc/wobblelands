@@ -1,6 +1,7 @@
 /** Block piles and forts, drawn in the same chunky cartoon style as the giant food. */
 import { clamp } from '../core/rng';
 import type { Block, BlockPile, Fort } from '../core/types';
+import { levelOf } from '../sim/upgrades';
 import { CANNON_COOLDOWN, MUZZLE_REACH, cannonLayout, fortCannonLayout } from '../sim/cannons';
 import { GRANDFATHER_FORT_CAPACITY, fortCapacity } from '../sim/crew';
 import {
@@ -693,6 +694,8 @@ export function drawFort(ctx: CanvasRenderingContext2D, f: Fort, timeMs = 0, loo
 /** Most cannons that are drawn; a fort may have more. The grandfather's long wall shows more. */
 export const MAX_DRAWN_CANNONS = 12;
 export const MAX_DRAWN_CANNONS_BIG = 20;
+/** Zoom from which upgraded cannons show their brass, plating and longer barrels. */
+export const UPGRADE_DETAIL_ZOOM = 0.5;
 /** Ticks a cannon takes to settle back after firing. */
 const RECOIL_TICKS = 8;
 
@@ -702,7 +705,7 @@ const RECOIL_TICKS = 8;
  */
 export function drawCannons(
   ctx: CanvasRenderingContext2D, f: Fort, tx: number, ty: number, titanRadius: number, count: number, tick: number,
-  heading = 0, grandfather = false, big = false,
+  heading = 0, grandfather = false, big = false, zoom = 1,
 ): void {
   const n = Math.min(Math.max(0, Math.floor(count)), big ? MAX_DRAWN_CANNONS_BIG : MAX_DRAWN_CANNONS);
   if (n === 0) return;
@@ -731,15 +734,26 @@ export function drawCannons(
     ctx.beginPath();
     ctx.arc(0, 0, 0.1 * u, 0, TAU);
     paint(ctx, WOOD[1]);
-    // barrel, pulled back while it recoils
+    // barrel, pulled back while it recoils; lengthened by range, ringed in brass by rate, plated by armor
     ctx.translate(-kick * 0.07 * u, 0);
-    rectPath(ctx, -0.07 * u, -0.064 * u, 0.22 * u, 0.128 * u);
+    const fine = zoom >= UPGRADE_DETAIL_ZOOM; // upgrade detail only when close enough to see it
+    const lr = fine ? levelOf(f, 'range') : 0, ls = fine ? levelOf(f, 'rate') : 0, la = fine ? levelOf(f, 'armor') : 0;
+    const extra = lr * 0.035 * u;
+    rectPath(ctx, -0.07 * u, -0.064 * u, 0.22 * u + extra, 0.128 * u);
     paint(ctx, '#55556a');
     ctx.fillStyle = '#8a8aa0';
     ctx.fillRect(-0.04 * u, -0.045 * u, 0.15 * u, 0.03 * u);
     // muzzle ring
-    rectPath(ctx, 0.11 * u, -0.078 * u, 0.03 * u, 0.156 * u);
-    paint(ctx, '#23232d');
+    rectPath(ctx, 0.11 * u + extra, -0.078 * u, 0.03 * u, 0.156 * u);
+    paint(ctx, lr > 0 ? '#b8892c' : '#23232d');
+    for (let k = 0; k < ls; k++) {
+      rectPath(ctx, (-0.045 + k * 0.045) * u, -0.072 * u, 0.018 * u, 0.144 * u);
+      paint(ctx, '#d6a93a');
+    }
+    for (const side of [-1, 1]) if (la > 0) {
+      rectPath(ctx, -0.1 * u, side * 0.075 * u - (side < 0 ? 0.012 * u : 0), (0.05 + la * 0.02) * u, 0.012 * u);
+      paint(ctx, la >= 3 ? '#d6a93a' : '#8a8aa0');
+    }
     if (kick > 0.5) {
       const tip = MUZZLE_REACH * u + kick * 0.07 * u;
       ctx.fillStyle = 'rgba(255,200,80,0.9)';

@@ -3,6 +3,7 @@ import { carriedForts, fortCapacityOf } from '../sim/crew';
 import { crewRole, jobOf, teamOf } from '../sim/crews';
 import { decorOf } from '../sim/decor';
 import { fortBlocks, wearOf } from '../sim/forts';
+import { levelOf } from '../sim/upgrades';
 import { GENE_RANGES } from '../sim/genome';
 import { lifespanTicks } from '../sim/lifecycle';
 import { obituary } from '../flavor/narrator';
@@ -45,6 +46,13 @@ function decorLine(world: World, me: Creature, fort: Fort): string {
   return d.level === 0 ? '' : ` · 🎏 decor: ${d.banners} banners, ${d.gardens} gardens, ${d.lanterns} lanterns${d.campfire ? ', campfire' : ''}`;
 }
 
+/** A fort's cannon tech as a short tail: '' while it has none. */
+export function upgradeLine(forts: Fort[]): string {
+  const best = (t: 'range' | 'rate' | 'armor') => Math.max(0, ...forts.map((f) => levelOf(f, t)));
+  const [r, s, a] = [best('range'), best('rate'), best('armor')];
+  return r + s + a === 0 ? '' : ` · 🔩 cannons: range ${r}, rate ${s}, armor ${a}`;
+}
+
 /** The crew a builder works in, or the wear on the fort a titan carries, as a short tail for the tally line. */
 export function crewLine(world: World, me: Creature): string {
   if (me.form === 'titan') {
@@ -54,7 +62,7 @@ export function crewLine(world: World, me: Creature): string {
     if (forts.length === 0) return duel;
     const wear = Math.max(...forts.map(wearOf));
     const decor = forts.length === 1 ? decorLine(world, me, forts[0]) : '';
-    return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}${decor}${duel}`;
+    return ` · 🔧 fort wear ${Math.round(wear * 100)}%${wear > 0.8 ? ' (neglected)' : wear === 0 ? ' (kept up)' : ''}${decor}${upgradeLine(forts)}${duel}`;
   }
   if (me.form !== 'builder') return '';
   return crewTail(world, me) + quarrelTail(world, me);

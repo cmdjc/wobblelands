@@ -14,6 +14,7 @@ import { carriedHalfPx, carriedScale, fortSlot, longCannonSlot } from './titanbo
 import { maxEnergy, radiusOf } from './lifecycle';
 import { noteDuelHit } from './duel';
 import { tribeOf } from './tribe';
+import { noteHit, noteShot, rangeFactor, reloadFactor, titanArmor, topLevel } from './upgrades';
 
 /** Ticks between shots from one cannon. */
 export const CANNON_COOLDOWN = 45;
@@ -24,7 +25,7 @@ export const NEGLECT_RATE = 0.75;
 /** Ticks between shots from one cannon of this fort: 15% shorter with no wear, and a quarter slower past 0.8 wear. */
 export function cannonCooldown(f: Fort): number {
   const w = wearOf(f);
-  return CANNON_COOLDOWN * (1 - WELL_KEPT_BONUS * (1 - w)) / (w > WEAR_NEGLECT ? NEGLECT_RATE : 1);
+  return CANNON_COOLDOWN * reloadFactor(f) * (1 - WELL_KEPT_BONUS * (1 - w)) / (w > WEAR_NEGLECT ? NEGLECT_RATE : 1);
 }
 /** How far past the titan's body a cannon reaches. */
 export const CANNON_RANGE = 220;
@@ -159,7 +160,7 @@ export function updateCannons(tick: Tick): void {
     if (n === 0) continue;
     const many = carriedCount.get(f.carrierId) ?? 1;
     const r = radiusOf(t.genome);
-    const range = CANNON_RANGE + r;
+    const range = CANNON_RANGE * rangeFactor(f) + r;
     // A new cannon starts partway through its cooldown, so a fort does not fire all its guns at once.
     const shots = (f.shots ??= []);
     for (let i = shots.length; i < n; i++) shots[i] = world.tick - CANNON_COOLDOWN + (i * 7) % CANNON_COOLDOWN;
@@ -183,7 +184,7 @@ export function updateCannons(tick: Tick): void {
       const at = t.grandfather && many > 1 ? fortSlot(slot, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
       const mx = t.x + at.dx + spot.mx, my = t.y + at.dy + spot.my;
       const who = gunner(world, t, riders!.get(t.id) ?? []);
-      world.effects.push({ kind: 'cannonball', x: mx, y: my, tx: target.x, ty: target.y, radius: 5, age: 0, duration: CANNONBALL_LIFE });
+      world.effects.push({ kind: 'cannonball', x: mx, y: my, tx: target.x, ty: target.y, radius: 5, age: 0, duration: CANNONBALL_LIFE, ...(topLevel(f) > 0 ? { tier: topLevel(f) } : {}) });
       world.effects.push({ kind: 'dust', x: mx, y: my, radius: 12, age: 0, duration: 16 });
       (world.strikes ??= []).push({
         kind: 'cannon', x: target.x, y: target.y, targetId: target.id, gunnerId: who.id, shooterId: t.id,
@@ -200,9 +201,13 @@ export function strikeCannon(tick: Tick, s: Strike): void {
   if (!target || target.health <= 0 || dist(target, s) > CANNON_HIT_RADIUS) return;
   // No friendly fire: a ball never hurts the tribe that fired it.
   if ((target.form === 'titan' || target.form === 'builder') && tribeOf(target) === tribeOf(s)) return;
-  target.health = Math.max(target.protected ? 0.1 : 0, target.health - (target.form === 'titan' ? CANNON_TITAN_DAMAGE : CANNON_DAMAGE));
+  target.health = Math.max(target.protected ? 0.1 : 0, target.health - (target.form === 'titan' ? CANNON_TITAN_DAMAGE * titanArmor(world, target.id) : CANNON_DAMAGE));
   target.mood = 'hurt';
-  if (target.form === 'titan') noteDuelHit(world, world.creatures.find((c) => c.id === s.shooterId), tribeOf(s), target);
+  if (target.form === 'titan') {
+    noteDuelHit(world, world.creatures.find((c) => c.id === s.shooterId), tribeOf(s), target);
+    noteHit(world, target.id);
+    if (s.shooterId !== undefined) noteShot(world, s.shooterId);
+  }
   if (target.health > 0) return;
   tick.causes.set(target.id, target.form === 'titan' ? 'rival' : 'eaten');
   const gunnerCreature = world.creatures.find((c) => c.id === s.gunnerId && c.health > 0);
