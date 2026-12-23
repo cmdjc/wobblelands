@@ -110,6 +110,11 @@ const DEATHS: Record<DeathCause | 'unknown', string[]> = {
     {actor} falls. Nobody hurt it much; there were simply a great many of them.
     The titan {actor} has been nibbled to death, in the way an iceberg is nibbled by a lot of ducks.
     {actor} is down. The mob is as surprised as anyone, and slightly embarrassed.`),
+  rival: pool(`
+    {actor} has been shot down by the other tribe's guns. The crew are being very brave and very quick about it.
+    The rivals' cannons have found {actor}. It was a long and well-mannered duel, right up to the end.
+    {actor} has fallen to a rival titan across a field of cannon smoke, with nobody close enough to shake a fist at.
+    {actor} is dead, killed by the other tribe. The fort is on the move and will shortly change ownership.`),
   unknown: pool(`
     {actor} has died after {age}. The cause is unrecorded and probably embarrassing.
     {actor} is gone. Nobody saw anything.
@@ -406,6 +411,35 @@ const BUILD_HANDOVER = pool(`
   The castle changes titans. {actor} is too tired to carry it; {target} has agreed, with the usual silence.
   {n} builders have moved house from {actor} to {target}, furniture and all. The move took one stride and no planning.
   {actor} hands the fort on to {target}. The crew call it "a very tall removal".`);
+
+const BUILD_DUEL_HOME = pool(`
+  {actor} has opened fire on {target}, and hit. The yellow crew cheer; the red ones are being less enthusiastic about the whole idea.
+  The first shell from {actor} has found {target}. A duel between titans has begun, at a respectful distance.
+  {actor} lands a hit on {target}. That is a cannonball between tribes, and nobody is going to forget it.
+  {target} has been struck by a shell from {actor}. The titans face each other and think about what comes next.`);
+
+const BUILD_DUEL_RIVAL = pool(`
+  {actor} has opened fire on {target}, and hit. The red crew cheer; the yellow ones are being less enthusiastic about the whole idea.
+  The first shell from {actor} has found {target}. The rivals have started a duel, at a respectful distance.
+  {actor} lands a hit on {target}. The other tribe is not just here to look at the cabbages.
+  {target} has been struck by a shell from {actor}. Two walking castles now disagree in public.`);
+
+const BUILD_TAKEN = pool(`
+  {actor} is down, and {target} has taken the fort and {n} builders with it. They changed hats on the way up.
+  The fort on {actor} has changed owners in the fall: {target} caught it, along with {n} builders who now fly a different banner.
+  {target} has walked up to the fallen {actor} and taken the fort. {n} builders have joined the winning tribe, with some reluctance and a new armband.
+  A capture: the castle of {actor} now stands on {target}'s back, with {n} surprised builders and a new flag.
+  {actor} has fallen and {target} has collected the pieces, {n} builders and the fort included. Nobody asked the builders either.`);
+
+const BUILD_RIVALS_GONE = pool(`
+  There is no one left of the rival tribe. The valley is quieter, the cabbages are undisturbed and nobody is looking pleased.
+  The last of the rivals has gone. The home tribe has the world back, and is not sure what to do with it.
+  The rival tribe is no more. Their banner is somewhere on the ground and nobody is going to pick it up.`);
+
+const BUILD_HOME_GONE = pool(`
+  There is no one left of the home tribe. The rivals have the valley, and no one to be rivals with.
+  The home tribe has gone. The red banner now flies over an empty and very large garden.
+  Nobody is left of the first tribe. The rivals have won, if that is the word for it, and have nobody to say it to.`);
 
 const BUILD_MONUMENT = pool(`
   A monument to {actor} has been completed. It is a stone titan, which is mostly the same except for the movement.
@@ -745,6 +779,7 @@ function templates(event: SimEvent): [string[], number] {
       const cause = has(DEATHS, event.cause) ? event.cause : 'unknown';
       // Titans are rare: every death is remarked on.
       if (event.detail === 'grandfather-death') return [DEATH_GRANDFATHER, 1];
+      if (event.detail === 'rival-kill') return [DEATHS.rival, 1];
       if (event.detail === 'titan') return [cause === 'old age' ? OLD_AGE_TITAN : DEATHS[cause], 1];
       return [DEATHS[cause], DEATH_KEEP[cause] ?? 1];
     }
@@ -775,7 +810,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'season': return [event.detail && Object.hasOwn(SEASONS, event.detail) ? SEASONS[event.detail] : SEASONS.spring, 1];
     case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
     case 'steal': return [event.detail === 'rivals' ? STEAL_RIVALS : event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
-    case 'build': return [event.detail === 'capture' ? BUILD_CAPTURE : event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
+    case 'build': return [event.detail === 'duel' ? (event.value === 1 ? BUILD_DUEL_RIVAL : BUILD_DUEL_HOME) : event.detail === 'taken' ? BUILD_TAKEN : event.detail === 'rivals-gone' ? BUILD_RIVALS_GONE : event.detail === 'home-gone' ? BUILD_HOME_GONE : event.detail === 'capture' ? BUILD_CAPTURE : event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
 
@@ -832,6 +867,10 @@ const EPITAPHS: Record<DeathCause | 'unknown', string[]> = {
     They were mobbed, by a crowd that could not have done it alone.
     A mob did it, one small bite at a time.
     They fell to teamwork, which they never had the pleasure of trying.`),
+  rival: pool(`
+    They were shot down in a duel with a rival titan.
+    The other tribe's cannons did it, from a polite distance.
+    They fell to a rival, in a quarrel about forts that nobody really won.`),
   unknown: pool(`
     The cause of death was not recorded.
     How it happened is anybody's guess.

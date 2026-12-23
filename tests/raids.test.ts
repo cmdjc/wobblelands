@@ -626,7 +626,7 @@ describe('worlds without rivals', () => {
     fort(w, 700, 700, 20);
     fort(w, 1300, 700, 5);
     w.blocks.push({ id: w.nextId++, x: 900, y: 900, kind: 'wood', count: 3 });
-    if (rivals) w.rivals = { arrived: 0, name: 'Nobody' }; // flagged, but no rival builder lives
+    if (rivals) w.rivals = { arrived: 1e9, name: 'Nobody' }; // flagged (the rivals never arrived), but no rival builder lives
     return w;
   };
   it('are untouched: identical state and random stream, with or without the flag, and no new fields', () => {
@@ -642,7 +642,7 @@ describe('worlds without rivals', () => {
   });
   it('a default world is identical with an empty rival flag over a long run', () => {
     const a = createWorld('quiet'), b = createWorld('quiet');
-    b.rivals = { arrived: 0, name: 'Nobody' };
+    b.rivals = { arrived: 1e9, name: 'Nobody' };
     run(a, 400);
     run(b, 400);
     delete b.rivals;

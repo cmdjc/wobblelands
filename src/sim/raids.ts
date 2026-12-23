@@ -66,7 +66,7 @@ export const CAPTURE_EVERY = 10;
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Counts something that happened between the tribes; the record is made when the first thing does. */
-function bump(world: World, key: keyof RivalStats, n = 1): void {
+export function bump(world: World, key: keyof RivalStats, n = 1): void {
   const r = world.rivals;
   if (!r) return;
   const s = (r.stats ??= { raids: 0, stolen: 0, fights: 0, kills: 0, captures: 0 });

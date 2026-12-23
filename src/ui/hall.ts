@@ -49,7 +49,7 @@ export function titanHall(world: World): HallRow[] {
 
 /** One line of the hall of fame. */
 export function hallLine(r: HallRow): string {
-  const life = r.alive ? `alive, ${r.days} days so far` : `${r.days} days, ${r.cause}`;
+  const life = r.alive ? `alive, ${r.days} days so far` : `${r.days} days, ${r.cause === 'rival' ? 'killed by a rival' : r.cause}`;
   const memorial = r.monument === 'built' ? ' · monument built' : r.monument === 'rising' ? ' · monument rising' : '';
   const babies = r.babies === 1 ? '1 baby' : `${r.babies} babies`;
   const crown = r.grandfather ? '👑 ' : '';

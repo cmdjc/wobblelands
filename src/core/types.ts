@@ -44,7 +44,7 @@ export const BRAIN_OUTPUTS = [
 ] as const;
 
 export type DeathCause =
-  | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose' | 'mobbed' | 'pricked' | 'fought';
+  | 'starved' | 'old age' | 'eaten' | 'poisoned' | 'exposure' | 'smitten' | 'meteor' | 'goose' | 'mobbed' | 'pricked' | 'fought' | 'rival';
 
 /** Body plan. Blobs are the evolving ancestors; brutes and darts are the boxy hunter and its triangle counter; a titan is a peaceful giant that stomps brutes; builders are tiny hard-hatted creatures that raise forts; magpies are small blue-black thieves that carry blocks off to a nest; guards are tiny armoured bugs that hatch from big cabbages and bite whoever overgrazes them. */
 export const FORMS = ['blob', 'brute', 'dart', 'titan', 'builder', 'magpie', 'guard'] as const;
@@ -100,8 +100,10 @@ export interface Creature {
   /** Titans: the committed destination, what it is (food, wander or rest) and the tick it holds until. */
   goalX?: number;
   goalY?: number;
-  goalKind?: 'food' | 'wander' | 'rest';
+  goalKind?: 'food' | 'wander' | 'rest' | 'rival' | 'flee';
   goalUntil?: number;
+  /** Titans: the enemy titan a 'rival' or 'flee' goal is about. */
+  goalTarget?: number;
   /** Titans: the size it was born or resized with; its size grows from this with age. Absent in old saves. */
   baseSize?: number;
   /** Titans: its age when it last had a baby. Absent means never. */

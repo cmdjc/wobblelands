@@ -20,7 +20,11 @@ import type { SpatialHash } from './spatial';
 import { PATCH_STRESS } from './patch';
 import { OVERHEAT_ABOVE, OVERHEAT_MULT, localTemperature } from './season';
 import { isBlocked, terrainAt } from './terrain';
+import { RIVAL_STOMP_SHARE, hasCannons } from './duel';
 import { tribeOf } from './tribe';
+
+/** Whether titan `c` may stomp titan `o`: the other tribe's, and with no guns to answer. */
+const duelFoe = (world: World, c: Creature, o: Creature): boolean => !!world.rivals && tribeOf(o) !== tribeOf(c) && !hasCannons(world, o);
 
 // An output counts as "wants to" above its threshold. Basic needs are lenient so
 // that random-brained ancestors eat and breed; aggression has to be meant.
@@ -224,14 +228,14 @@ function bitable(world: World, c: Creature, allAdjacent: Creature[], mob: Map<nu
   // Builders inside a fort's shelter cannot be picked as a target by anyone. A titan is only worth biting for a hostile
   // creature, and only when enough of its kind are around to make a difference.
   const adjacent = allAdjacent.filter((o) => o.rideOn == null && !inShelter(world, o)
-    && (o.form !== 'titan' || (isHostile(c) && (mob.get(o.id)?.hostile ?? 0) >= mobNeeded(o.genome.size))));
+    && (o.form !== 'titan' || (c.form === 'titan' ? duelFoe(world, c, o) : isHostile(c) && (mob.get(o.id)?.hostile ?? 0) >= mobNeeded(o.genome.size))));
   const wants = c.outputs[OUT.attack] > ATTACK_ABOVE;
   if (c.form === 'guard') return wants ? adjacent.find((o) => o.form === 'blob') : undefined;
   // A pack member goes for the titan its pack hunts, whoever else is in reach.
   const hunted = c.packTarget === undefined ? undefined : adjacent.find((o) => o.id === c.packTarget);
   if (hunted && wants) return hunted;
   if (c.form === 'brute') return wants ? adjacent.find((o) => isPrey(c, o, world)) : undefined;
-  if (c.form === 'dart' || c.form === 'titan') return wants ? adjacent.find((o) => o.form === 'brute') : undefined;
+  if (c.form === 'dart' || c.form === 'titan') return wants ? adjacent.find((o) => o.form === 'brute' || o.form === 'titan') : undefined;
   // A hungry ordinary creature snaps at any dart in reach, whatever its brain says.
   const snack = c.energy < maxEnergy(c.genome) * SNACK_HUNGER ? adjacent.find((o) => o.form === 'dart') : undefined;
   if (!wants && !snack) return undefined;
@@ -252,6 +256,9 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
     // Only a pack of darts, biting together, can hurt a brute.
     const pack = c.form === 'dart' ? dartsAround(tick.creatures.query(target.x, target.y, radiusOf(target.genome) + 30), target, inReach) : 0;
     damage = c.form === 'titan' ? stompDamage(c.genome.size) : pack >= PACK_SIZE ? PACK_BITE : damage * BRUTE_ARMOUR;
+  } else if (target.form === 'titan' && c.form === 'titan') {
+    // A stomp on a titan of the other tribe that has no guns: a finisher, not a slaughter.
+    damage = stompDamage(c.genome.size) * RIVAL_STOMP_SHARE;
   } else if (target.form === 'titan') {
     // Bites only count once a whole mob is on it, and a bigger titan shrugs them off more.
     const touching = tick.mob.get(target.id)?.touching ?? 0;
@@ -265,7 +272,7 @@ function attack(tick: Tick, c: Creature, adjacent: Creature[]): void {
   c.energy -= ATTACK_COST;
   c.mood = 'attacking';
   const wound = Math.min(damage, target.health);
-  hurt(tick, target, damage, target.form === 'titan' ? 'mobbed' : 'eaten');
+  hurt(tick, target, damage, target.form === 'titan' ? (c.form === 'titan' ? 'rival' : 'mobbed') : 'eaten');
   if (target.form === 'titan' && damage > 0) wearBite(tick.world, target.id);
   // A transfer, not new energy: what the biter gains the bitten loses.
   // Brutes and darts are proper meals for whoever manages to catch them, whatever the biter's usual diet.

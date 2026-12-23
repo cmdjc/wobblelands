@@ -1,6 +1,7 @@
 /** A titan's legacy: its record in the hall of fame, and the memorial builders raise when it dies. */
 import { WORLD_H, WORLD_W } from '../core/config';
 import type { Creature, DeathCause, Monument, TitanRecord, World } from '../core/types';
+import { radiusOf } from './lifecycle';
 import { isBlocked, terrainAt } from './terrain';
 
 /** Titan records kept (the living and the latest dead). */
@@ -54,8 +55,21 @@ function dryNear(world: World, x: number, y: number): { x: number; y: number } {
   return { x: Math.min(WORLD_W - 30, Math.max(30, x)), y: Math.min(WORLD_H - 30, Math.max(30, y)) };
 }
 
+/** Where and how big titans that died lately stood, for the fort they carried (not saved: only the tick of death matters). */
+const fallen = new WeakMap<World, Map<number, { x: number; y: number; r: number }>>();
+export function fallenTitan(world: World, id: number): { x: number; y: number; r: number } | undefined {
+  return fallen.get(world)?.get(id);
+}
+export function forgetFallen(world: World, id: number): void { fallen.get(world)?.delete(id); }
+
 /** A titan has died: its record is closed and a monument site is marked where it fell. */
 export function titanDied(world: World, c: Creature, cause: DeathCause): void {
+  if (world.rivals) {
+    let m = fallen.get(world);
+    if (!m) fallen.set(world, (m = new Map()));
+    if (m.size > 16) m.clear();
+    m.set(c.id, { x: c.x, y: c.y, r: radiusOf(c.genome) });
+  }
   const r = recordOf(world, c.id);
   if (r) {
     r.died = world.tick;
