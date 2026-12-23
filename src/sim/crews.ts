@@ -20,6 +20,7 @@ import { active } from './legacy';
 import { hungryNow } from './motion';
 import { isMother } from './mother';
 import { fortSlot } from './titanbody';
+import { farmPausedAt, restingAt, updateShelter } from './shelter';
 import { sproutBaby } from './vines';
 import { raidInstincts } from './raids';
 import { tribeOf } from './tribe';
@@ -141,6 +142,7 @@ export function blocksWanted(world: World, c: Creature): boolean {
 export function jobOf(world: World, c: Creature): Job | null {
   if (c.job !== 'farm' && c.job !== 'haul') return null;
   if (!teamOf(world, c) || blocksWanted(world, c)) return null;
+  if (c.job === 'farm' && farmPausedAt(world, c.x, c.y)) return null; // too hot or cold to farm: haul carries on
   return c.job;
 }
 
@@ -262,18 +264,19 @@ function updateMaintenance(world: World): void {
     if (forts.length === 0) continue;
     list.sort((a, b) => a.id - b.id);
     const r = radiusOf(t.genome);
+    const resting = restingAt(world, t, forts); // an extreme: the crew sits in the shade or the hut instead of mending
     forts.forEach((f, j) => {
       const many = !!t.grandfather && forts.length > 1;
       const crew = many ? list.filter((b) => b.id % forts.length === j) : list;
       const wear = wearOf(f);
       let team = crew.filter((b) => b.job === 'maintain');
-      if (team.length === 0 && wear >= MEND_START && crew.length >= TEAM_MIN) {
+      if (team.length === 0 && !resting && wear >= MEND_START && crew.length >= TEAM_MIN) {
         team = crew.slice(0, mendTeamSize(crew.length));
         for (const b of team) { b.crewId = team[0].id; b.job = 'maintain'; }
         once(world, 'job:maintain', { kind: 'build', detail: 'maintain', actor: team[0].name, actorId: team[0].id, speciesId: team[0].speciesId, target: t.name });
       }
       if (team.length === 0) return;
-      const stand = crew.length < TEAM_MIN || wear < MEND_STOP;
+      const stand = resting || crew.length < TEAM_MIN || wear < MEND_STOP;
       const at = many ? fortSlot(j, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
       team.forEach((b, m) => {
         let goal: { dx: number; dy: number; angle: number };
@@ -318,6 +321,7 @@ function updateMaintenance(world: World): void {
 export function updateCrews(world: World): void {
   if (world.tick % TEAM_INTERVAL === TEAM_PHASE) formTeams(world);
   updateWear(world);
+  updateShelter(world);
   updateMaintenance(world);
 }
 

@@ -11,8 +11,9 @@ import {
 } from '../sim/titanbody';
 import { tribeOf } from '../sim/tribe';
 import { RIVAL_BANNER, RIVAL_BANNER_TRIM, TAU } from './creature';
-import { drawGroundBanners, drawLongDecor } from './decor';
-import { type Decor, decorSlots } from '../sim/decor';
+import { DECOR_MIN_ZOOM, drawCover, drawGroundBanners, drawLongDecor } from './decor';
+import { type Decor, coverSlots, decorSlots } from '../sim/decor';
+import { coverShare } from '../sim/shelter';
 
 const INK = '#3a2a1c';
 const STONE = ['#a9a5b0', '#c3c0c9', '#8b8794'];
@@ -350,6 +351,8 @@ export interface FortLook {
   tribe?: number;
   /** What the fort carries (sim/decor.ts's decorOf); absent: none is drawn. */
   decor?: Decor;
+  /** Weather cover its riders have put up: awnings in heat, roofed huts in cold (a long fort only). Absent: none. */
+  cover?: 'awning' | 'roof';
   /** How dark it is, 0..1 (lanterns and campfire glow brighter). Default 0. */
   night?: number;
   /** The camera's zoom, for the decor's level of detail. Default 1. */
@@ -594,6 +597,9 @@ function drawLongFort(ctx: CanvasRenderingContext2D, f: Fort, tr: number, scale:
     drawLongDecor(ctx, decorSlots(b, capacity, tr, look.decor), look.decor, {
       k, hw, timeMs, tribe, wear: f.wear ?? 0, night: look.night ?? 0, zoom: look.zoom ?? 1, keepFlag: b >= READY_BLOCKS || !!tribe,
     });
+  }
+  if (look.cover && (look.zoom ?? 1) >= DECOR_MIN_ZOOM) {
+    drawCover(ctx, coverSlots(b, capacity, tr, f.id, coverShare(b)), look.cover, k, timeMs, look.night ?? 0, look.zoom ?? 1);
   }
 }
 

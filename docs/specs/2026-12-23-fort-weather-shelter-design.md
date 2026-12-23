@@ -1,6 +1,6 @@
 # Fort weather shelter (design)
 
-Status: agreed with the user 2026-12-23, not yet built. Build after the rival balance branch merges (both touch crew.ts / decor.ts).
+Status: agreed with the user 2026-12-23, built (src/sim/shelter.ts). Build after the rival balance branch merges (both touch crew.ts / decor.ts).
 
 ## Goal
 Builders and forts adapt to heat and cold. The user said "builders die at extremes", so protection is strong.

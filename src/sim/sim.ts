@@ -21,6 +21,7 @@ import { seasonChanges, seasonName } from './season';
 import { updateMothers } from './mother';
 import { crewCounts, titanShares, updateCrew, updateHandover } from './crew';
 import { moraleByTitan } from './decor';
+import { shelterByTitan } from './shelter';
 import { updateTitanLife } from './titanlife';
 import { updateGrandfather } from './grandfather';
 import { packDrive, updatePacks } from './packs';
@@ -125,6 +126,7 @@ export function stepWorld(world: World): void {
   }
   tick.mob = mobCounts(world, tick.creatures);
   tick.morale = moraleByTitan(world, tick.crew);
+  tick.shelter = shelterByTitan(world);
   const titans = updatePacks(world);
 
   for (const c of world.creatures) {

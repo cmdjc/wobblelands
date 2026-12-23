@@ -7,6 +7,7 @@ import { builderGenome } from '../src/sim/forms';
 import { addCreature, addTitan, maxEnergy } from '../src/sim/lifecycle';
 import { mendTeamSize, MEND_MAX } from '../src/sim/crews';
 import { createWorld, stepWorld } from '../src/sim/sim';
+import { localTemperature } from '../src/sim/season';
 
 type Output = (typeof BRAIN_OUTPUTS)[number];
 function brain(out: Partial<Record<Output, number>> = {}): number[] {
@@ -29,8 +30,10 @@ function lab(n: number, temperature: number, breed = false, size = 5, blocks = R
   const w = createWorld('crew-survival', { initialCreatures: 0, plantGrowth: 0, randomEvents: false, mutationRate: 0 });
   w.terrain.cells.fill(TERRAIN.indexOf('grass'));
   w.food = [];
-  w.settings.temperature = temperature;
-  const t = addTitan(w, 2000, 800); t.genome.size = size;
+  const t = addTitan(w, 2000, 800);
+  // `temperature` is the local temperature at the titan (hot extremes pause mending and raise awnings; these tests are about upkeep)
+  w.settings.temperature = 0;
+  w.settings.temperature = temperature - localTemperature(w, t.x, t.y); t.genome.size = size;
   t.brain = brain({ thrust: -1 });
   t.goalKind = 'rest';
   t.goalUntil = 1e9;
@@ -51,13 +54,15 @@ function lab(n: number, temperature: number, breed = false, size = 5, blocks = R
 
 /** Sustained fire: a protected brute 120 units off keeps the fort's cannons shooting. Returns peak and final wear. */
 function underFire(n: number, size: number, blocks: number, ticks = 4000) {
-  const { w, t } = lab(n, 0.5, false, size, blocks);
+  const { w, t } = lab(n, 0, false, size, blocks);
   w.forts[0].wear = 0;
   const bait = addCreature(w, { x: t.x + 120, y: t.y, form: 'brute', genome: { ...GENES, size: 1, diet: 1 }, brain: brain({ thrust: -1 }) });
   bait.protected = true;
   let peak = 0;
+  const [x0, y0] = [t.x, t.y];
   for (let i = 0; i < ticks; i++) {
     t.energy = maxEnergy(t.genome);
+    t.x = x0; t.y = y0; // stay where the climate is mild: extremes pause mending (see fort-shelter.test.ts)
     bait.x = t.x + 120; bait.y = t.y; bait.health = 1; bait.energy = 1; bait.mood = 'attacking';
     stepWorld(w);
     peak = Math.max(peak, w.forts[0].wear ?? 0);
@@ -80,14 +85,14 @@ describe('fort upkeep', () => {
     expect(mendTeamSize(40)).toBeGreaterThan(MEND_MAX);
   });
   it('two riders form no team', () => {
-    const { w } = lab(2, 0.5, false, 5, 12);
+    const { w } = lab(2, 0, false, 5, 12);
     w.forts[0].wear = 0.5;
     for (let i = 0; i < 50; i++) stepWorld(w);
     expect(w.creatures.filter((c) => c.job === 'maintain').length).toBe(0);
     expect(w.crewStats?.hammers ?? 0).toBe(0);
   });
   it('a size 25 fort at wear 0.6 at rest is mended below 0.05 within 800 ticks', () => {
-    const { w, t } = lab(40, 0.5, false, 25, 120);
+    const { w, t } = lab(40, 0, false, 25, 120);
     w.forts[0].wear = 0.6;
     for (let i = 0; i < 800; i++) { t.energy = maxEnergy(t.genome); stepWorld(w); }
     expect(w.forts[0].wear ?? 1).toBeLessThan(0.05);

@@ -4,7 +4,7 @@
  * sim/decor.ts's decorSlots.
  */
 import { TAU, RIVAL_BANNER, RIVAL_BANNER_TRIM } from './creature';
-import type { Decor, DecorSlots } from '../sim/decor';
+import type { CoverSlot, Decor, DecorSlots } from '../sim/decor';
 
 const INK = '#3a2a1c';
 /** Below this zoom nothing is drawn; up to FULL only banners and lantern glows; from FULL everything. */
@@ -263,4 +263,100 @@ export function drawGroundBanners(ctx: CanvasRenderingContext2D, decor: Decor, h
     banner(ctx, Math.max(5, h * 0.24), timeMs, i * 1.7 + decor.seed % 7, decor.style, tribe, tattered);
     ctx.restore();
   }
+}
+
+const AWNING = ['#e4572e', '#f4e9d0'];
+const THATCH = ['#8a5a34', '#6b4426'];
+
+/** A striped awning on four poles: a scalloped canopy that stirs a little in the breeze. */
+function awning(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, timeMs: number, v: number): void {
+  const w = r * 1.5, h = r * 1.1, sway = Math.sin(timeMs / 600 + v * 6) * r * 0.04;
+  ctx.lineWidth = Math.max(0.6, r * 0.08);
+  ctx.strokeStyle = INK;
+  for (const [px, py] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    ctx.beginPath();
+    ctx.arc(x + px * w * 0.9, y + py * h * 0.9, Math.max(0.8, r * 0.07), 0, TAU);
+    ctx.fillStyle = '#5a4632';
+    ctx.fill();
+  }
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const x0 = x - w + (i * 2 * w) / n + sway, x1 = x0 + (2 * w) / n;
+    ctx.beginPath();
+    ctx.moveTo(x0, y - h);
+    ctx.lineTo(x1, y - h);
+    ctx.lineTo(x1, y + h * 0.85);
+    ctx.quadraticCurveTo((x0 + x1) / 2, y + h * 1.2, x0, y + h * 0.85);
+    ctx.closePath();
+    ctx.fillStyle = AWNING[i % 2];
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+/** A small roofed hut with a chimney: smoke drifts up, and the stove glows (more at night) through the door. */
+function hut(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, timeMs: number, night: number, v: number, soft: boolean): void {
+  const w = r * 1.3, h = r * 1.0;
+  ctx.lineWidth = Math.max(0.6, r * 0.08);
+  ctx.strokeStyle = INK;
+  ctx.beginPath();
+  ctx.roundRect(x - w, y - h, w * 2, h * 2, r * 0.18);
+  ctx.fillStyle = THATCH[0];
+  ctx.fill();
+  ctx.stroke();
+  // ridge and thatch lines
+  ctx.beginPath();
+  ctx.moveTo(x - w, y);
+  ctx.lineTo(x + w, y);
+  ctx.strokeStyle = THATCH[1];
+  ctx.lineWidth = Math.max(0.8, r * 0.14);
+  ctx.stroke();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = Math.max(0.5, r * 0.05);
+  for (const f of [-0.55, 0.55]) {
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.9, y + h * f);
+    ctx.lineTo(x + w * 0.9, y + h * f);
+    ctx.stroke();
+  }
+  // chimney
+  const cx = x + w * 0.55, cy = y - h * 0.55, cr = Math.max(1.2, r * 0.22);
+  ctx.beginPath();
+  ctx.rect(cx - cr, cy - cr, cr * 2, cr * 2);
+  ctx.fillStyle = '#8b8794';
+  ctx.fill();
+  ctx.lineWidth = Math.max(0.5, r * 0.06);
+  ctx.stroke();
+  const flick = 0.85 + 0.15 * Math.sin(timeMs / 90 + v * 9) * Math.sin(timeMs / 143 + 1);
+  ctx.beginPath();
+  ctx.arc(cx, cy, cr * 0.55 * flick, 0, TAU);
+  ctx.fillStyle = '#ff9a2e';
+  ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    const ph = (timeMs / 2000 + i / 3 + v) % 1;
+    ctx.beginPath();
+    ctx.arc(cx + ph * r * 0.9 + Math.sin(ph * 7 + i) * r * 0.1, cy - ph * r * 1.5, r * (0.2 + 0.4 * ph), 0, TAU);
+    ctx.fillStyle = `rgba(225,222,218,${0.75 * (1 - ph)})`;
+    ctx.fill();
+  }
+  glow(ctx, cx, cy, r * 2.2, '255,150,50', (0.12 + 0.3 * night) * flick, soft);
+}
+
+/**
+ * Draws a long fort's weather cover: awnings in heat, huts with chimney smoke and a glowing stove in cold, at the slots from
+ * sim/decor.ts's coverSlots (px in the titan's frame, `k` to drawing units). Nothing below DECOR_MIN_ZOOM; below
+ * DECOR_FULL_ZOOM plain shapes without the glow.
+ */
+export function drawCover(ctx: CanvasRenderingContext2D, slots: CoverSlot[], cover: 'awning' | 'roof', k: number, timeMs: number, night: number, zoom: number): void {
+  if (zoom < DECOR_MIN_ZOOM) return;
+  const full = zoom >= DECOR_FULL_ZOOM;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  slots.forEach((s, i) => {
+    const r = Math.max(2, s.r * k), v = ((i * 0.37 + s.x * 0.013) % 1 + 1) % 1;
+    if (cover === 'awning') awning(ctx, s.x * k, s.y * k, r, timeMs, v);
+    else hut(ctx, s.x * k, s.y * k, r, timeMs, night, v, full);
+  });
+  ctx.restore();
 }

@@ -211,3 +211,57 @@ function place(blocks: number, capacity: number, tr: number, decor: Decor): Deco
   }
   return { banners, gardens, lanterns, campfire };
 }
+
+// ----- shelter placement -----
+export interface CoverSlot { x: number; y: number; r: number }
+const coverCache = new Map<string, CoverSlot[]>();
+
+/**
+ * Where a fort's awnings or huts go, px in the titan's frame: on the deck near the spine, off the towers and the keep and
+ * clear of the cannons where there is room. Their count and size grow with the fort so together they take about
+ * `share` of the deck (at most about half). Pure and cached.
+ */
+export function coverSlots(blocks: number, capacity: number, tr: number, seed: number, share: number): CoverSlot[] {
+  const key = `${Math.round(blocks)}|${capacity}|${Math.round(tr * 10)}|${seed}|${Math.round(share * 100)}`;
+  const hit = coverCache.get(key);
+  if (hit) return hit;
+  if (coverCache.size > 200) coverCache.clear();
+  const out = placeCover(blocks, capacity, tr, seed, share);
+  coverCache.set(key, out);
+  return out;
+}
+
+function placeCover(blocks: number, capacity: number, tr: number, seed: number, share: number): CoverSlot[] {
+  const d = longFortDims(blocks, capacity, tr);
+  const towers = fortTowers(blocks, capacity, tr);
+  const big = tr >= 300;
+  const cannons = Array.from({ length: big ? BIG_SLOTS : 12 }, (_, i) => longCannonSlot(i, blocks, capacity, tr, big));
+  const n = Math.max(2, Math.min(5, Math.round(2 + (share - 0.25) * 12)));
+  const r0 = Math.min(0.26 * d.hw, Math.sqrt((share * 2.6 * d.hl * d.hw) / (n * Math.PI)));
+  const order = [0.5, -0.5, 0.2, -0.2, 0.7, -0.7, 0.35, -0.35, 0.05, 0.85, -0.85];
+  const rot = hash32(seed) % order.length;
+  let out: CoverSlot[] = [];
+  // a crowded deck gets smaller canopies rather than none
+  for (const shrink of [1, 0.75, 0.55, 0.4]) {
+    const r = r0 * shrink;
+    const free = (x: number, y: number, gap: number) =>
+      Math.abs(y) + r * 1.2 <= fortHalfWidthAt(d, x, tr) * 0.85 && towers.every((t) => Math.hypot(x - t.x, y - t.y) > t.r * 1.25 + r * 1.5)
+      && cannons.every((c) => Math.hypot(x - c.cx, y - c.cy) >= gap * d.hw * DECOR_CLEAR + r * 0.5);
+    const got: CoverSlot[] = [];
+    for (const gap of [1, 0.4, 0]) {
+      for (let i = 0; i < order.length && got.length < n; i++) {
+        const u = order[(i + rot) % order.length];
+        for (const dy of [0, 0.25, -0.25, 0.4, -0.4, 0.55, -0.55]) {
+          const x = d.cx + u * d.hl, y = dy * d.hw;
+          if (!free(x, y, gap) || got.some((o) => Math.hypot(o.x - x, o.y - y) < (o.r + r) * 1.1)) continue;
+          got.push({ x, y, r });
+          break;
+        }
+      }
+      if (got.length >= n) break;
+    }
+    if (got.length > out.length) out = got;
+    if (out.length >= Math.min(n, 2)) break;
+  }
+  return out;
+}
