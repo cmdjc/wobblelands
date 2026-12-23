@@ -7,6 +7,7 @@ import { WORLD_H, WORLD_W } from '../core/config';
 import { BLOCKS } from '../core/types';
 import type { Creature, Fort, World } from '../core/types';
 import { emit } from './events';
+import { halveUpgrades } from './upgrades';
 import { MAX_PILES, QUARRY_TICKS, READY_BLOCKS, addBlocks, blockCount, fortBlocks, scarcest } from './forts';
 import { lifespanTicks, maxEnergy, once, radiusOf } from './lifecycle';
 import { fallenTitan, forgetFallen, noteFort } from './legacy';
@@ -313,7 +314,7 @@ export function captureOnDeath(world: World, deadId: number, titans: Map<number,
   const deadName = nameOf(world, deadId);
   for (const { fort: f, by: t } of taken) {
     const enemy = tribeOf(t) !== tribeOf(f);
-    if (enemy) { if (tribeOf(t) === 0) delete f.tribe; else f.tribe = tribeOf(t); }
+    if (enemy) { if (tribeOf(t) === 0) delete f.tribe; else f.tribe = tribeOf(t); halveUpgrades(f); }
     f.carrierId = t.id;
     f.loaderId = null;
     f.loadStart = null;

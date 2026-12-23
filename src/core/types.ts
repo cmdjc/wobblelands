@@ -183,6 +183,10 @@ export interface Fort {
   tribe?: number;
   /** A ground fort being taken: the tribe that outnumbers its defenders, and the tick it began. Absent when nobody is. */
   capture?: { tribe: number; since: number };
+  /** Cannon tech levels (0..4 per track); absent: all 0. */
+  upgrades?: { range: number; rate: number; armor: number };
+  /** Ticks of the last enemy hit on the carrying titan and of the last hit its cannons landed on an enemy titan: what the crew upgrade for. */
+  battle?: { hit?: number; shot?: number };
 }
 
 /** Giant food: a ham slab (meat) or a cabbage (a plant that regrows). */
@@ -306,6 +310,8 @@ export interface Effect {
   /** Where a cannonball lands. */
   tx?: number;
   ty?: number;
+  /** A cannonball: the firing fort's top upgrade level, for its colour. Absent: 0. */
+  tier?: number;
   radius: number;
   age: number;
   duration: number;

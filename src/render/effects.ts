@@ -217,6 +217,9 @@ function dust(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
   }
 }
 
+/** Cannonball colour by the firing fort's top upgrade level: iron, then bronze, brass, steel blue and gold. */
+const BALL_COLOURS = ['#2a2a32', '#6b4a2b', '#b8892c', '#3f6fa8', '#e0b020'];
+
 /** A cannonball: a dark ball with a streak behind it, and a small burst where it lands. */
 function cannonball(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
   const tx = e.tx ?? e.x, ty = e.ty ?? e.y;
@@ -233,7 +236,7 @@ function cannonball(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
     ctx.moveTo(sx, sy);
     ctx.lineTo(bx, by);
     ctx.stroke();
-    ctx.fillStyle = '#2a2a32';
+    ctx.fillStyle = BALL_COLOURS[Math.min(4, e.tier ?? 0)];
     disc(ctx, bx, by, Math.max(2.5, e.radius * 0.8));
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
     disc(ctx, bx - 1, by - 1, 1);

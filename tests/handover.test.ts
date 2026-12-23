@@ -159,7 +159,10 @@ describe('a dying titan hands its fort over', () => {
     expect(f.carrierId).toBe(small.id);
     expect(fortBlocks(f)).toBe(90);
     run(w, 600);
-    expect(fortBlocks(f)).toBeGreaterThanOrEqual(90 - shelterCost(90)); // the crew may spend a few on an awning or roof
+    // Nothing is lost to the handover itself; the crew may spend surplus above capacity on cannon upgrades (3n blocks a level).
+    const spent = (['range', 'rate', 'armor'] as const).reduce((s, k) => s + [0, 3, 9, 18, 30][f.upgrades?.[k] ?? 0], 0);
+    expect(fortBlocks(f) + spent).toBeGreaterThanOrEqual(90 - shelterCost(90)); // the crew may also spend a few on an awning or roof
+    expect(fortBlocks(f)).toBeGreaterThanOrEqual(fortCapacity(3));
   });
 
   it('is deterministic', () => {

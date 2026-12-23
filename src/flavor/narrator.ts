@@ -430,6 +430,12 @@ const BUILD_DUEL_RIVAL = pool(`
   {actor} lands a hit on {target}. The other tribe is not just here to look at the cabbages.
   {target} has been struck by a shell from {actor}. Two walking castles now disagree in public.`);
 
+const BUILD_UPGRADE = pool(`
+  The crew of {actor} has spent a stack of blocks on better cannons. The first upgrade is {target}. The blocks will not be missed, they say.
+  {actor} now has improved {target} on its cannons. A foreman has written "much better" on the receipt.
+  Somebody aboard {actor} has bolted brass onto a cannon. The upgrade is {target}, and the brass is for morale.
+  The builders of {actor} have traded part of a wall for a better gun: {target}. They are very pleased with the arithmetic.`);
+
 const BUILD_TAKEN = pool(`
   {actor} is down, and {target} has taken the fort and {n} builders with it. They changed hats on the way up.
   The fort on {actor} has changed owners in the fall: {target} caught it, along with {n} builders who now fly a different banner.
@@ -826,7 +832,7 @@ function templates(event: SimEvent): [string[], number] {
     case 'season': return [event.detail && Object.hasOwn(SEASONS, event.detail) ? SEASONS[event.detail] : SEASONS.spring, 1];
     case 'mother': return [event.detail === 'destroyed' ? MOTHER_DESTROYED : MOTHER_BORN, 1];
     case 'steal': return [event.detail === 'rivals' ? STEAL_RIVALS : event.detail === 'first' ? STEAL_FIRST : STEAL_AGAIN, 1];
-    case 'build': return [event.detail === 'duel' ? (event.value === 1 ? BUILD_DUEL_RIVAL : BUILD_DUEL_HOME) : event.detail === 'taken' ? BUILD_TAKEN : event.detail === 'defected' ? BUILD_DEFECTED : event.detail === 'rivals-gone' ? BUILD_RIVALS_GONE : event.detail === 'home-gone' ? BUILD_HOME_GONE : event.detail === 'capture' ? BUILD_CAPTURE : event.detail === 'awning' ? SHELTER_AWNING : event.detail === 'roof' ? SHELTER_ROOF : event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
+    case 'build': return [event.detail === 'duel' ? (event.value === 1 ? BUILD_DUEL_RIVAL : BUILD_DUEL_HOME) : event.detail === 'upgrade' ? BUILD_UPGRADE : event.detail === 'taken' ? BUILD_TAKEN : event.detail === 'defected' ? BUILD_DEFECTED : event.detail === 'rivals-gone' ? BUILD_RIVALS_GONE : event.detail === 'home-gone' ? BUILD_HOME_GONE : event.detail === 'capture' ? BUILD_CAPTURE : event.detail === 'awning' ? SHELTER_AWNING : event.detail === 'roof' ? SHELTER_ROOF : event.detail === 'maintain' ? JOB_MAINTAIN : event.detail === 'farm' ? JOB_FARM : event.detail === 'haul' ? JOB_HAUL : event.detail === 'grandfather' ? BUILD_GRANDFATHER : event.detail === 'seeds' ? BUILD_SEEDS : event.detail === 'handover' ? BUILD_HANDOVER : event.detail === 'monument' ? BUILD_MONUMENT : event.detail === 'funeral' ? BUILD_FUNERAL : event.detail === 'ready' ? BUILD_READY : event.detail === 'loaded' ? BUILD_LOADED : event.detail === 'orphaned' ? BUILD_ORPHANED : event.detail === 'toppled' ? BUILD_TOPPLED : BUILD_FIRST, 1];
   }
 }
 
