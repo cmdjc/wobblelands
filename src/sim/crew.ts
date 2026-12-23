@@ -13,7 +13,7 @@ import { fallenTitan, forgetFallen, noteFort } from './legacy';
 import { bump } from './raids';
 import { isBlocked, terrainAt } from './terrain';
 import { TITAN_HALF_LEN, TITAN_HALF_WID, fortSeatPoint, fortSlot } from './titanbody';
-import { GRANDFATHER_CREW, MAX_GRANDFATHER_FORTS } from './forms';
+import { GRANDFATHER_CREW } from './forms';
 import { tribeOf } from './tribe';
 
 /** A free titan goes for the nearest ready fort within this distance (the whole 2400 x 1600 world). */
@@ -50,11 +50,13 @@ const FEED_CAP_CREW = 5;
 
 /** Blocks a carried fort can hold: bigger titans can carry bigger forts. */
 export const fortCapacity = (size: number) => Math.round(30 + 8 * size);
-/** Blocks one of a grandfather's forts holds: its whole capacity (round(fortCapacity(37) / 4) = 82) shared among four. */
+/** Blocks one of an old world's several small grandfather forts holds: round(fortCapacity(37) / 4) = 82. */
 export const GRANDFATHER_FORT_CAPACITY = 82;
-/** Blocks a fort carried by this titan can hold. */
-export const fortCapacityOf = (t: Pick<Creature, 'genome' | 'grandfather'>) =>
-  t.grandfather ? GRANDFATHER_FORT_CAPACITY : fortCapacity(t.genome.size);
+/** Blocks a fort carried by this titan can hold; `forts` is how many it carries (a grandfather with several is an old world's). */
+export const fortCapacityOf = (t: Pick<Creature, 'genome' | 'grandfather'>, forts = 1) =>
+  t.grandfather && forts > 1 ? GRANDFATHER_FORT_CAPACITY : fortCapacity(t.genome.size);
+/** Whether this is a legacy grandfather carrying several small square forts (only an old save has one). */
+export const isMultiFort = (world: World, t: Creature): boolean => !!t.grandfather && carriedForts(world, t).length > 1;
 /** Builders that can ride this titan. */
 const crewCap = (t: Creature) => (t.grandfather ? GRANDFATHER_CREW : Infinity);
 /** Speed factor of a titan with n builders aboard. */
@@ -83,8 +85,7 @@ export function loadTarget(world: World, t: Creature): Fort | null {
   let bestD = TITAN_SEEK_RANGE;
   let have = 0;
   for (const f of world.forts) if (f.carrierId === t.id) have++;
-  // A grandfather keeps loading until it carries its fill; anyone else stops at one.
-  if (have > 0 && !(t.grandfather && have < MAX_GRANDFATHER_FORTS)) return null;
+  if (have > 0) return null; // one fort per titan, the grandfather's too
   for (const f of world.forts) {
     if (f.carrierId !== null || fortBlocks(f) < READY_BLOCKS || tribeOf(f) !== tribeOf(t)) continue;
     if (f.loaderId === t.id) return f; // already on it
@@ -247,7 +248,7 @@ export const CAPTURE_REACH = 400;
  * CAPTURE_REACH (edge to edge) takes the fort and the riders who survived the death: a titan of its own tribe first,
  * otherwise one of the other tribe, in which case fort and riders change tribe (the capture the design asks for: a fort on
  * a titan is lost only when the titan dies). A taker is a living titan that is not dying, not loading a fort and has room:
- * none carried, or a grandfather with fewer than MAX_GRANDFATHER_FORTS. A titan takes as many of a grandfather's forts as it
+ * none carried. A titan takes as many of a grandfather's forts as it
  * has room for; the riders of those forts go with them, the rest fall with the forts left behind. Riders keep their health.
  * Does nothing without rivals, and takes nothing with nobody aboard. Moves riders in `riders` (by carrier id) too.
  */
@@ -264,7 +265,7 @@ export function captureOnDeath(world: World, deadId: number, titans: Map<number,
     if (g.carrierId !== null) carried.set(g.carrierId, (carried.get(g.carrierId) ?? 0) + 1);
     else if (g.loaderId != null) loading.add(g.loaderId);
   }
-  const room = (t: Creature) => (t.grandfather ? MAX_GRANDFATHER_FORTS : 1) - (carried.get(t.id) ?? 0);
+  const room = (t: Creature) => 1 - (carried.get(t.id) ?? 0);
   const edge = (t: Creature) => dist(t, spot) - radiusOf(t.genome) - spot.r;
   const taken: { fort: Fort; by: Creature }[] = [];
   for (let k = 0; k < forts.length; k++) {
@@ -414,8 +415,7 @@ export function updateCrew(world: World): void {
   for (const f of world.forts) if (f.carrierId !== null) carrying.set(f.carrierId, (carrying.get(f.carrierId) ?? 0) + 1);
   for (const f of world.forts) {
     if (f.carrierId !== null) {
-      // A grandfather with room for another fort is free to load it.
-      if (!(titans.get(f.carrierId)?.grandfather && (carrying.get(f.carrierId) ?? 0) < MAX_GRANDFATHER_FORTS)) busy.add(f.carrierId);
+      busy.add(f.carrierId);
       f.loaderId = null;
       f.loadStart = null;
     } else if (f.loaderId != null) busy.add(f.loaderId);
@@ -429,7 +429,7 @@ export function updateCrew(world: World): void {
     const r = radiusOf(t.genome);
     const slot = slotOf.get(t.id) ?? 0;
     slotOf.set(t.id, slot + 1);
-    if (t.grandfather) {
+    if (t.grandfather && (carrying.get(t.id) ?? 0) > 1) {
       const at = fortSlot(slot, r, t.heading);
       f.x = t.x + at.dx;
       f.y = t.y + at.dy;
@@ -452,10 +452,11 @@ export function updateCrew(world: World): void {
     const t = titans.get(id)!;
     const r = radiusOf(t.genome);
     const n = slotOf.get(id) ?? 0;
-    const own = t.grandfather ? undefined : carriedFort(world, t);
+    const multi = n > 1 && !!t.grandfather;
+    const own = multi ? undefined : carriedFort(world, t);
     const shape = own ? { blocks: fortBlocks(own), capacity: fortCapacityOf(t) } : undefined;
     for (const b of list) {
-      const s = t.grandfather && n > 0 ? fortSeat(b.id, r, t.heading, b.id % n) : seat(b.id, r, t.heading, shape);
+      const s = multi ? fortSeat(b.id, r, t.heading, b.id % n) : seat(b.id, r, t.heading, shape);
       if ((b.work ?? 0) < 0) b.work = (b.work ?? 0) + 1;
       if (b.crewId !== undefined) continue; // a maintenance team walks the wall (see crews.ts)
       b.x = t.x + s.dx;
@@ -476,7 +477,7 @@ export function updateCrew(world: World): void {
     // A grandfather's riders each work for the fort they sit on.
     const n = slotOf.get(t.id) ?? 1;
     const crew = t.grandfather && n > 1 ? everyone.filter((b) => b.id % n === slot) : everyone;
-    const capacity = fortCapacityOf(t);
+    const capacity = fortCapacityOf(t, n);
     let ground: ReturnType<typeof quarryAround> | null = null;
     for (const b of crew) {
       if ((world.tick + b.id) % MARKET_TICKS !== 0 || fortBlocks(f) >= capacity || b.energy < 1 || b.job === 'maintain') continue;

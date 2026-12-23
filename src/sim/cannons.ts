@@ -96,13 +96,13 @@ export const carriedHalf = (f: Fort, titanSize: number, grandfather = false) =>
 
 /**
  * Where cannon i stands on fort f carried by a titan of this size facing `heading`, as offsets from the titan's centre
- * (a grandfather's fort ignores its slot offset here). A long fort's cannons are spread round its whole wall; a
- * grandfather's small square forts keep the old square layout. The sim's shot origin and the drawing both use this.
+ * (a legacy grandfather's fort ignores its slot offset here). A long fort's cannons are spread round its whole wall (`single`
+ * says a grandfather's is one long fort); only an old world's several small square forts keep the old square layout. The sim's shot origin and the drawing both use this.
  */
-export function fortCannonLayout(f: Fort, titanSize: number, grandfather: boolean, i: number, heading = 0): CannonLayout {
+export function fortCannonLayout(f: Fort, titanSize: number, grandfather: boolean, i: number, heading = 0, single = false): CannonLayout {
   const tr = BODY_PER_SIZE * titanSize;
-  if (grandfather) return cannonLayout(i, tr, carriedHalf(f, titanSize, true), heading);
-  const l = longCannonSlot(i, fortBlocks(f), fortCapacity(titanSize), tr);
+  if (grandfather && !single) return cannonLayout(i, tr, carriedHalf(f, titanSize, true), heading);
+  const l = longCannonSlot(i, fortBlocks(f), fortCapacity(titanSize), tr, grandfather);
   const c = Math.cos(heading), s = Math.sin(heading);
   const rot = (x: number, y: number): [number, number] => [x * c - y * s, x * s + y * c];
   const [cx, cy] = rot(l.cx, l.cy), [mx, my] = rot(l.mx, l.my);
@@ -136,6 +136,8 @@ export function updateCannons(tick: Tick): void {
   let titans: Map<number, Creature> | null = null;
   let riders: Map<number, Creature[]> | null = null;
   const slotOf = new Map<number, number>();
+  const carriedCount = new Map<number, number>();
+  for (const f of world.forts) if (f.carrierId !== null) carriedCount.set(f.carrierId, (carriedCount.get(f.carrierId) ?? 0) + 1);
   for (const f of world.forts) {
     if (f.carrierId === null) continue;
     const slot = slotOf.get(f.carrierId) ?? 0;
@@ -155,6 +157,7 @@ export function updateCannons(tick: Tick): void {
     if (!t) continue;
     const n = cannonCount(f, t.genome.size);
     if (n === 0) continue;
+    const many = carriedCount.get(f.carrierId) ?? 1;
     const r = radiusOf(t.genome);
     const range = CANNON_RANGE + r;
     // A new cannon starts partway through its cooldown, so a fort does not fire all its guns at once.
@@ -176,8 +179,8 @@ export function updateCannons(tick: Tick): void {
       if (!target) break;
       shots[i] = world.tick;
       addWear(f, WEAR_PER_SHOT);
-      const spot = fortCannonLayout(f, t.genome.size, !!t.grandfather, i, t.heading);
-      const at = t.grandfather ? fortSlot(slot, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
+      const spot = fortCannonLayout(f, t.genome.size, !!t.grandfather, i, t.heading, many === 1);
+      const at = t.grandfather && many > 1 ? fortSlot(slot, BODY_PER_SIZE * t.genome.size, t.heading) : { dx: 0, dy: 0 };
       const mx = t.x + at.dx + spot.mx, my = t.y + at.dy + spot.my;
       const who = gunner(world, t, riders!.get(t.id) ?? []);
       world.effects.push({ kind: 'cannonball', x: mx, y: my, tx: target.x, ty: target.y, radius: 5, age: 0, duration: CANNONBALL_LIFE });

@@ -278,28 +278,36 @@ export function fortTowers(blocks: number, capacity: number, tr: number): FortTo
 const CANNON_MUZZLE = 0.14;
 /** Slots round the wall in firing order: any prefix is spread evenly (twelve slots a twelfth of the perimeter apart). */
 const SLOT_ORDER = [0, 6, 3, 9, 1, 7, 4, 10, 2, 8, 5, 11];
+/** A big titan's wall (the grandfather's) shows this many slots: golden-ratio steps round the rim, so any prefix is spread. */
+export const BIG_SLOTS = 20;
 
 export interface LongCannonSlot { cx: number; cy: number; mx: number; my: number; nx: number; ny: number; unit: number }
 
 /** Where cannon i stands on a long fort (px, titan's frame): on the wall, spread evenly round the whole perimeter. */
-export function longCannonSlot(i: number, blocks: number, capacity: number, tr: number): LongCannonSlot {
+export function longCannonSlot(i: number, blocks: number, capacity: number, tr: number, big = false): LongCannonSlot {
   const rim = fortRim(blocks, capacity, tr);
   const d = longFortDims(blocks, capacity, tr);
-  const p = rimAt(rim, (SLOT_ORDER[i % 12] + 0.5) / 12);
+  const p = rimAt(rim, big ? (((i % BIG_SLOTS) * 0.6180339887) % 1) : (SLOT_ORDER[i % 12] + 0.5) / 12);
   const inset = 0.2 * d.hw, reach = CANNON_MUZZLE * d.hw;
   const cx = p.x - p.nx * inset, cy = p.y - p.ny * inset;
   return { cx, cy, mx: cx + p.nx * reach, my: cy + p.ny * reach, nx: p.nx, ny: p.ny, unit: d.hw };
 }
 
-/** A rider's seat on a long fort (px, titan's frame): along its length in two rows, inside the walls, fixed by id. */
+/** Seat rows on a fort: two, or four on a body this big (the grandfather's), so many riders have room. */
+export const seatRows = (tr: number) => (tr >= 300 ? 4 : 2);
+
+/** A rider's seat on a long fort (px, titan's frame): along its length in rows, inside the walls, fixed by id. */
 export function fortSeatPoint(id: number, blocks: number, capacity: number, tr: number): { x: number; y: number } {
   const d = longFortDims(blocks, capacity, tr);
   const along = (id * 0.6180339887) % 1;
   const x = d.cx + d.hl * 0.72 * (2 * along - 1);
   const room = fortHalfWidthAt(d, x, tr);
-  const row = id % 2 === 0 ? 1 : -1;
+  const rows = seatRows(tr);
   const jitter = (((id * 0.754877666) % 1) - 0.5) * 0.3;
-  return { x, y: row * room * (0.45 + jitter * 0.5) };
+  if (rows === 2) return { x, y: (id % 2 === 0 ? 1 : -1) * room * (0.45 + jitter * 0.5) };
+  // four rows, at 0.3 and 0.72 of the room either side of the spine
+  const k = id % 4;
+  return { x, y: (k < 2 ? 1 : -1) * room * ((k % 2 === 0 ? 0.3 : 0.72) + jitter * 0.3) };
 }
 
 /** Plank strips from a long fort's two ends toward the face and the tail root (same shape as Walkways; tailFrom is the tail end, px, positive). */

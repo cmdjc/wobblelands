@@ -52,8 +52,10 @@ export const FORM_CAP: Record<Form, number> = { blob: Infinity, brute: 3, dart: 
 
 /** The most builders there can be while a grandfather titan lives. */
 export const GRANDFATHER_BUILDERS = 60;
-/** The grandfather titan's size, and the forts it carries at most. */
+/** The grandfather titan's size, and the forts it carries: one long one, like any titan's. */
 export const GRANDFATHER_SIZE = 37;
+export const GRANDFATHER_FORTS = 1;
+/** Most forts an old world's grandfather may still carry (worlds saved when it carried up to four small ones). Tolerated, never loaded. */
 export const MAX_GRANDFATHER_FORTS = 4;
 /** The most builders that can ride a grandfather. */
 export const GRANDFATHER_CREW = 45;
