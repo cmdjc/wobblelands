@@ -101,6 +101,13 @@ export const legScale = (size: number) => Math.min(Math.max(Math.sqrt(size / 5),
 
 /** Phase of the gait clock per radian of the pose's animation phase. */
 const GAIT_RATE = 1.1;
+/**
+ * Half the sweep of a planted foot, in radii: at gait g the foot travels 2*strideRadii back relative to the body during
+ * one stance (half a cycle), so the body advances that far in the same time and the foot stays still on the ground.
+ */
+export const strideRadii = (size: number, gait: number) => 0.2 * Math.sqrt(legScale(size)) * Math.min(1, 0.25 + gait);
+/** Animation phase gained per px walked, for a titan of body radius `tr` px: one full leg cycle is 4 strides of ground. */
+export const phasePerPx = (size: number, gait: number, tr: number) => (2 * Math.PI) / GAIT_RATE / (4 * strideRadii(size, gait) * tr);
 /** Index of the step the titan is in: it changes each time a tripod plants. */
 export const stepIndex = (phase: number) => Math.floor((phase * GAIT_RATE) / Math.PI);
 /** The tripod that has just planted when step k began (the other one lifts). */
@@ -129,7 +136,7 @@ export function legFoot(leg: number, size: number, phase: number, gait: number):
   const hx = x * 0.96, hy = side * edge * 0.55;
   // cycle position 0..1: swing in the first half, stance in the second; the two tripods are half a cycle apart
   const cycle = (((phase * GAIT_RATE) / (2 * Math.PI) + tripodOf(leg) * 0.5) % 1 + 1) % 1;
-  const stride = 0.2 * Math.sqrt(k) * Math.min(1, 0.25 + gait);
+  const stride = strideRadii(size, gait);
   let along: number, lift = 0;
   if (gait < 0.05) along = 0;
   else if (cycle < 0.5) { along = -stride + 2 * stride * smooth(cycle * 2); lift = Math.sin(cycle * 2 * Math.PI); }
