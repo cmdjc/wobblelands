@@ -14,6 +14,7 @@ import { MOTHER_VINE_REACH, VINE_REACH, drawCabbages, drawFood, drawVines } from
 import { drawMonument, monumentRadius } from './legacy';
 import { corpseRadius } from '../sim/food';
 import { drawBlockPile, drawCannons, drawCaptureBar, drawFort, drawLoadBar, drawShelter, drawWalkways } from './fort';
+import { createGait } from './gait';
 import { PUFF_LIFE, createStepFx } from './steps';
 
 /** A fight mark stays over a builder this many ticks after its last blow. */
@@ -60,6 +61,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let groundAge = 0, groundCommands = -1;
   let gooseSeen: { x: number; facing: number }[] = [];
   const stepFx = createStepFx();
+  /** Each titan's stride phase, driven by ground covered so the feet do not skate. */
+  const gaits = createGait();
 
   const size = (): View => ({ w: canvas.clientWidth || canvas.width || 1, h: canvas.clientHeight || canvas.height || 1 });
   const dpr = () => globalThis.devicePixelRatio || 1;
@@ -254,7 +257,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         } else ctx.translate(c.x, c.y);
         const pose: Pose = {
           r, heading: c.heading, mood: c.mood, youth, health: c.health,
-          phase: view.timeMs * 0.012 + c.id * 1.7,
+          phase: c.form === 'titan' ? gaits.advance(c.id, c.x, c.y, c.genome.size, clamp(c.speed, 0, 1)) : view.timeMs * 0.012 + c.id * 1.7,
           gait: clamp(c.speed, 0, 1),
           lod: px < 3.6 ? 0 : px < 12 ? 1 : 2, form: c.form,
           seed: c.id, hunger: 1 - clamp(c.energy / maxEnergy(c.genome), 0, 1),
@@ -298,7 +301,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         const gf = !!t.grandfather;
         const scale = carriedScale(tr, gf);
         // the whole fort sways a little with each stride (a grandfather's four forts stay put)
-        const sway = gf ? { dy: 0, rot: 0 } : fortSway(view.timeMs * 0.012 + t.id * 1.7, clamp(t.speed, 0, 1), tr);
+        const sway = gf ? { dy: 0, rot: 0 } : fortSway(gaits.phaseOf(t.id) ?? t.id * 1.7, clamp(t.speed, 0, 1), tr);
         if (!gf) swayOf.set(t.id, { x: t.x, y: t.y, heading: t.heading, ...sway });
         const capacity = fortCapacityOf(t);
         // The fort sits on the middle of the back and turns with the titan; plank walkways run to the head and the tail.
@@ -344,6 +347,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       }
       gooseSeen = geese;
       stepFx.endFrame();
+      gaits.endFrame();
       // The season washes over everything, in screen space: blue-white in deep winter, warm in high summer.
       ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
       drawSeasonTint(ctx, v.w, v.h, climateShift(world));
