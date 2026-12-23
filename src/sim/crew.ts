@@ -32,8 +32,18 @@ export const TITAN_LOAD_FLOOR = 0.2; // loading also starts at this share (not T
 export const MARKET_TICKS = QUARRY_TICKS * 2;
 /** Ticks a rider stands hammering after adding a block. */
 export const MARKET_WORK = 12;
-/** Energy a rider gets per tick from the titan's food delivery. */
-export const RIDER_FEED = 0.045;
+/**
+ * Energy a rider gets per tick from the titan's food delivery when the titan is well fed (it was 0.045 and paid no heed
+ * to the titan: a builder's basal cost is about 0.03, a hot or cold day added up to 0.03 more, so crews slowly starved
+ * in the heat while the titan was full and were never hurt by a titan that was starving).
+ */
+export const RIDER_FEED = 0.06;
+/** A titan with at least this share of its energy gives its riders the full RIDER_FEED; below it the ration shrinks in proportion. */
+export const RIDER_FED_ABOVE = 0.5;
+/** A fort-carrying titan's shade and bulk shelter its riders: they pay this share of the heat-and-cold energy cost. */
+export const RIDER_SHADE = 0.5;
+/** A rider's ration: the share of RIDER_FEED the titan it rides can give, from its energy share (0..1). */
+export const riderRation = (titanShare: number) => Math.min(1, Math.max(0, titanShare / RIDER_FED_ABOVE));
 /** Health a titan with no crew loses per tick. Without natural regrowth, about 8000 ticks to die. */
 export const CREWLESS_DECAY = 0.00012;
 /** Extra share of basal energy a builder spends per tick away from a titan and every fort. */
@@ -518,6 +528,16 @@ export function updateCrew(world: World): void {
       world.effects.push({ kind: 'dust', x: f.x + Math.cos(a) * 16, y: f.y + Math.sin(a) * 5, radius: 12, age: 0, duration: 14 });
     }
   }
+}
+
+/** Energy share (0..1) of each titan that has riders, taken at the start of the tick. O(creatures). */
+export function titanShares(world: World, crew: Map<number, number>): Map<number, number> {
+  const shares = new Map<number, number>();
+  if (crew.size === 0) return shares;
+  for (const c of world.creatures) {
+    if (c.form === 'titan' && crew.has(c.id)) shares.set(c.id, c.energy / maxEnergy(c.genome));
+  }
+  return shares;
 }
 
 /** A tick-wide count of riders per titan, built in one pass. */
