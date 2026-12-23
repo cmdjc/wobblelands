@@ -4,7 +4,7 @@ import { BRAIN_INPUTS, BRAIN_OUTPUTS, TERRAIN } from '../src/core/types';
 import type { Creature, Fort, Genome, World } from '../src/core/types';
 import { applyCommand } from '../src/sim/commands';
 import {
-  FORM_CAP, GRANDFATHER_SIZE, MAX_GRANDFATHER_FORTS, GRANDFATHER_CREW, TITAN_MAX_SIZE, builderGenome, formCap, pinGenome,
+  FORM_CAP, GRANDFATHER_FORTS, GRANDFATHER_SIZE, MAX_GRANDFATHER_FORTS, GRANDFATHER_CREW, TITAN_MAX_SIZE, builderGenome, formCap, pinGenome,
 } from '../src/sim/forms';
 import { addBuilderCrew, addCreature, addTitan, lifespanTicks, maxAge, maxEnergy } from '../src/sim/lifecycle';
 import {
@@ -331,7 +331,7 @@ function riders(w: World, t: Creature, n: number): Creature[] {
   return Array.from({ length: n }, () => { const b = builder(w, t.x, t.y); b.rideOn = t.id; return b; });
 }
 
-describe('many forts', () => {
+describe('many forts (old worlds)', () => {
   it('carriedForts lists every fort, carriedFort the first', () => {
     const w = lab();
     const t = grand(w);
@@ -341,17 +341,16 @@ describe('many forts', () => {
     expect(carriedFort(w, t)).toBe(a);
   });
 
-  it('keeps loading ready forts until it carries four, and no more', () => {
+  it('loads one fort like any titan and no second, however many are ready (old worlds may still carry up to four)', () => {
     const w = lab();
     const t = grand(w);
     carried(w, t);
     riders(w, t, 12);
     for (let i = 0; i < 5; i++) groundFort(w, t.x + 120 + i * 40, t.y + (i % 2 ? 90 : -90));
     run(w, 4 * LOAD_TICKS + 100);
-    expect(carriedForts(w, t)).toHaveLength(MAX_GRANDFATHER_FORTS);
-    expect(w.forts.filter((f) => f.carrierId === null)).toHaveLength(2);
-    run(w, 3 * LOAD_TICKS);
-    expect(carriedForts(w, t)).toHaveLength(MAX_GRANDFATHER_FORTS);
+    expect(carriedForts(w, t)).toHaveLength(GRANDFATHER_FORTS);
+    expect(w.forts.filter((f) => f.carrierId === null)).toHaveLength(5);
+    expect(MAX_GRANDFATHER_FORTS).toBe(4);
   });
 
   it('an ordinary titan still carries just one fort', () => {
